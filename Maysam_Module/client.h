@@ -2,6 +2,7 @@
 #define CLIENT_H
 
 #include <QString>
+#include <QDate>
 #include <QSqlQuery>
 
 class Client
@@ -9,8 +10,9 @@ class Client
 public:
     Client() {}
     explicit Client(int id) : id(id) {}
-    Client(int id, const QString &nom, const QString &email,
-           const QString &tel, const QString &cin);
+    Client(int id, const QString &nom, const QString &prenom, const QString &email,
+           const QString &tel, const QString &cin,
+           const QDate &naissance = QDate());
 
     bool ajouter();
     bool modifier();
@@ -21,7 +23,8 @@ public:
 
 private:
     int id = 0;
-    QString nom, email, tel, cin;
+    QString nom, prenom, email, tel, cin;
+    QDate naissance;
     QString erreur;
 };
 
