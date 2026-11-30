@@ -6,6 +6,9 @@
 #include <QVector>
 #include <QStringList>
 #include <QDate>
+#include <QMap>
+#include <QtGlobal>
+#include <QSettings>
 #include <algorithm>
 
 // ---------------------------------------------------------------------------
@@ -37,6 +40,70 @@ static QString statutDepuisDb(const QString &s)
 {
     return s == "Termine" ? QString::fromUtf8("Terminé") : s;
 }
+
+// Employe assigne : stocke LOCALEMENT (QSettings), cle = reference du service.
+// La base Oracle n'est pas modifiee (aucune colonne ajoutee).
+static QString employeAssigneLocal(const QString &reference)
+{
+    if (reference.isEmpty()) return QString();
+    QSettings st("AtelierVintageCouture", "Services");
+    return st.value("employe_assigne/" + reference).toString().trimmed();
+}
+
+static void enregistrerEmployeLocal(const QString &reference, const QString &employe)
+{
+    if (reference.isEmpty()) return;
+    QSettings st("AtelierVintageCouture", "Services");
+    if (employe.trimmed().isEmpty())
+        st.remove("employe_assigne/" + reference);
+    else
+        st.setValue("employe_assigne/" + reference, employe.trimmed());
+}
+
+// Date de restitution REELLE : memorisee localement la premiere fois que le service passe a
+// "Termine" (la base n'a pas de colonne pour ca), effacee s'il est rouvert.
+static void memoriserFinReelle(const QString &reference, const QString &statut)
+{
+    if (reference.isEmpty()) return;
+    QSettings st("AtelierVintageCouture", "Services");
+    const QString cle = "date_fin_reelle/" + reference;
+    if (statut == QString::fromUtf8("Terminé")) {
+        if (!st.contains(cle))
+            st.setValue(cle, QDate::currentDate().toString(Qt::ISODate));
+    } else {
+        st.remove(cle);
+    }
+}
+
+static QDate finReelleLocale(const QString &reference)
+{
+    if (reference.isEmpty()) return QDate();
+    QSettings st("AtelierVintageCouture", "Services");
+    return QDate::fromString(st.value("date_fin_reelle/" + reference).toString(), Qt::ISODate);
+}
+
+// Caution : stockee LOCALEMENT (QSettings), cle = reference. Oracle n'est pas modifie.
+static void enregistrerCautionLocale(const QString &reference, const QString &type, double caution)
+{
+    if (reference.isEmpty()) return;
+    QSettings st("AtelierVintageCouture", "Services");
+    if (type == "Location")
+        st.setValue("caution/" + reference, caution);
+    else
+        st.remove("caution/" + reference);
+}
+
+static bool lireCautionLocale(const QString &reference, double &caution)
+{
+    if (reference.isEmpty()) return false;
+    QSettings st("AtelierVintageCouture", "Services");
+    if (!st.contains("caution/" + reference)) return false;
+    caution = st.value("caution/" + reference).toDouble();
+    return true;
+}
+
+static double arrondi2(double v) { return qRound(v * 100.0) / 100.0; }
+static QString montant(double v) { return QString::number(v, 'f', 2) + " DT"; }
 
 // Constructeur par défaut
 Service::Service()
@@ -119,6 +186,9 @@ bool Service::ajouter()
     }
     id = QString::number(nouvelId);
     reference = nouvelleRef;
+    enregistrerEmployeLocal(reference, employe);
+    memoriserFinReelle(reference, statut);
+    enregistrerCautionLocale(reference, type, caution);
     return true;
 }
 
@@ -156,6 +226,9 @@ bool Service::modifier()
         qDebug() << "Erreur COMMIT :" << db.lastError().text();
         return false;
     }
+    enregistrerEmployeLocal(reference, employe);
+    memoriserFinReelle(reference, statut);
+    enregistrerCautionLocale(reference, type, caution);
     return true;           // la référence ne change jamais
 }
 
@@ -235,6 +308,12 @@ QVector<Service> Service::chargerDepuisDb()
         if (s.reference.isEmpty())                 // ancienne ligne sans référence : on la calcule
             s.reference = construireReference(idNum, s.debut);
         s.idClient  = q.value(9).toInt();          // NULL -> 0
+        s.employe   = employeAssigneLocal(s.reference);   // employe assigne (stockage local)
+        double cautionStockee = 0;                         // caution (stockage local)
+        if (lireCautionLocale(s.reference, cautionStockee))
+            s.caution = cautionStockee;
+        else if (s.type == "Location")
+            s.caution = cautionParDefaut(s.tarif);
         liste.append(s);
     }
     return liste;
@@ -261,6 +340,10 @@ bool Service::valider(QString &erreur) const
     }
     if (acompte < 0) {
         erreur = "L'acompte ne peut pas être négatif.";
+        return false;
+    }
+    if (caution < 0) {
+        erreur = "La caution ne peut pas être négative.";
         return false;
     }
     if (acompte > tarif) {
@@ -397,4 +480,264 @@ QVector<AlerteService> Service::genererAlertes() const
     std::stable_sort(a.begin(), a.end(),
                      [](const AlerteService &x, const AlerteService &y) { return x.niveau < y.niveau; });
     return a;
+}
+
+// 10. CHARGE PAR EMPLOYE (jauges du Planning)
+//     Un service non termine occupe son employe de DATE_DEBUT a DATE_FIN_PREVUE
+//     (jusqu'a aujourd'hui s'il est en retard).
+QVector<ChargeEmploye> Service::chargeParEmploye(const QVector<Service> &services,
+                                                 const QDate &jour,
+                                                 const QStringList &employes)
+{
+    QMap<QString, ChargeEmploye> m;
+    for (const QString &nom : employes) {
+        ChargeEmploye c;
+        c.nom = nom;
+        m.insert(nom, c);
+    }
+    const QDate auj = QDate::currentDate();
+    for (const Service &s : services) {
+        if (s.employe.isEmpty() || s.statut == QString::fromUtf8("Terminé"))
+            continue;
+        if (!s.debut.isValid() || !s.fin.isValid())
+            continue;
+        const QDate finEff = (s.statut == "En retard") ? qMax(s.fin, auj) : s.fin;
+        if (jour < s.debut || jour > finEff)
+            continue;
+        ChargeEmploye &c = m[s.employe];     // cree l'entree si l'employe n'est plus dans la liste
+        c.nom = s.employe;
+        c.actifs++;
+        if (s.statut == "En retard")
+            c.enRetard++;
+    }
+    QVector<ChargeEmploye> r;
+    for (auto it = m.cbegin(); it != m.cend(); ++it)
+        r.append(it.value());
+    std::stable_sort(r.begin(), r.end(), [](const ChargeEmploye &a, const ChargeEmploye &b) {
+        return a.actifs != b.actifs ? a.actifs > b.actifs : a.nom < b.nom;
+    });
+    return r;
+}
+
+// 11. LIENS QUI BLOQUENT LA SUPPRESSION (lecture seule, aucune modification de la base)
+bool Service::liensBloquants(const QString &id, int &employes, int &articles)
+{
+    employes = articles = 0;
+    QSqlQuery q;
+    q.prepare("SELECT (SELECT COUNT(*) FROM employe WHERE id_service = :e), "
+              "(SELECT COUNT(*) FROM article WHERE id_service = :a) FROM dual");
+    q.bindValue(":e", id.toInt());
+    q.bindValue(":a", id.toInt());
+    if (!q.exec() || !q.next()) {
+        qDebug() << "Erreur liensBloquants :" << q.lastError().text();
+        return false;
+    }
+    employes = q.value(0).toInt();
+    articles = q.value(1).toInt();
+    return true;
+}
+
+// 12. E-MAIL DU CLIENT (lecture seule)
+// 12-bis. DETECTION D'ANOMALIES (controle qualite des donnees, calcul local)
+//   - perte (cout > tarif), acompte > tarif, cout non renseigne
+//   - tarif tres eloigne de la moyenne des services du meme type (< 50 % ou > 200 %)
+//   - duree anormale : > 90 jours, ou tres differente de la duree moyenne du type
+//   La comparaison au type n'a lieu qu'avec au moins 3 autres services du meme type.
+QVector<AlerteService> Service::detecterAnomalies(const Service &s, const QVector<Service> &tous)
+{
+    QVector<AlerteService> a;
+
+    if (s.tarif > 0 && s.cout > s.tarif)
+        a.append({0, QString("Perte : le coût (%1) dépasse le tarif (%2).").arg(montant(s.cout), montant(s.tarif))});
+    if (s.acompte > s.tarif + 0.005)
+        a.append({0, QString("Acompte (%1) supérieur au tarif (%2).").arg(montant(s.acompte), montant(s.tarif))});
+
+    // moyennes du type (hors ce service)
+    int n = 0;
+    double sommeTarif = 0, sommeDuree = 0;
+    for (const Service &o : tous) {
+        if (o.type != s.type || (!s.id.isEmpty() && o.id == s.id)) continue;
+        if (o.tarif <= 0 || !o.debut.isValid() || !o.fin.isValid() || o.fin < o.debut) continue;
+        ++n;
+        sommeTarif += o.tarif;
+        sommeDuree += o.debut.daysTo(o.fin);
+    }
+
+    if (n >= 3 && s.tarif > 0) {
+        const double moy = sommeTarif / n;
+        if (s.tarif < 0.5 * moy)
+            a.append({1, QString("Tarif très inférieur à la moyenne : %1 contre %2 en moyenne pour « %3 » (%4 services comparés).")
+                             .arg(montant(s.tarif), montant(moy), s.type).arg(n)});
+        else if (s.tarif > 2.0 * moy)
+            a.append({1, QString("Tarif très supérieur à la moyenne : %1 contre %2 en moyenne pour « %3 » (%4 services comparés).")
+                             .arg(montant(s.tarif), montant(moy), s.type).arg(n)});
+    }
+
+    if (s.debut.isValid() && s.fin.isValid() && s.fin >= s.debut) {
+        const int d = s.debut.daysTo(s.fin);
+        if (d > 90) {
+            a.append({1, QString("Durée anormale : %1 jours (plus de 90 jours).").arg(d)});
+        } else if (n >= 3) {
+            const double moyD = sommeDuree / n;
+            if (d > 2.0 * moyD && d - moyD >= 5)
+                a.append({1, QString("Durée anormalement longue : %1 jours contre %2 en moyenne pour « %3 ».")
+                                 .arg(d).arg(moyD, 0, 'f', 1).arg(s.type)});
+            else if (moyD >= 6 && d < 0.25 * moyD)
+                a.append({1, QString("Durée anormalement courte : %1 jours contre %2 en moyenne pour « %3 ».")
+                                 .arg(d).arg(moyD, 0, 'f', 1).arg(s.type)});
+        }
+    }
+
+    if (s.tarif > 0 && s.cout <= 0)
+        a.append({2, "Coût non renseigné : la marge ne peut pas être contrôlée."});
+
+    std::stable_sort(a.begin(), a.end(),
+                     [](const AlerteService &x, const AlerteService &y) { return x.niveau < y.niveau; });
+    return a;
+}
+
+// 12a. CAUTION ET PENALITE DE RETARD (location) : calculs locaux, aucune ecriture dans Oracle
+double Service::cautionParDefaut(double tarif)
+{
+    return tarif <= 0 ? 0.0 : arrondi2(tarif * TAUX_CAUTION);
+}
+
+PenaliteLocation Service::calculerPenalite(const Service &s, const QDate &retourReel)
+{
+    PenaliteLocation p;
+    if (s.type != "Location")
+        return p;
+    p.applicable = true;
+    p.termine = (s.statut == QString::fromUtf8("Terminé"));
+    p.caution = qMax(0.0, s.caution);
+
+    // Date de restitution : reelle si le service est termine, sinon aujourd'hui (le retard continue)
+    QDate retour;
+    if (retourReel.isValid())
+        retour = retourReel;
+    else if (p.termine) {
+        retour = finReelleLocale(s.reference);
+        if (!retour.isValid()) retour = s.fin;          // ancien service sans date reelle : pas de retard connu
+    } else {
+        retour = QDate::currentDate();
+    }
+    p.joursRetard = s.fin.isValid() ? qMax(0, s.fin.daysTo(retour)) : 0;
+
+    p.penaliteJour = arrondi2(s.tarif * TAUX_PENALITE_JOUR);
+    const double brut    = s.tarif * TAUX_PENALITE_JOUR * p.joursRetard;
+    const double plafond = s.tarif * PLAFOND_PENALITE;
+    p.plafonnee = brut > plafond + 0.005;
+    p.penalite  = arrondi2(qMin(brut, plafond));
+    p.retenue   = arrondi2(qMin(p.penalite, p.caution));
+    p.cautionARendre = arrondi2(p.caution - p.retenue);
+    p.resteAPayer    = arrondi2(p.penalite - p.retenue);
+    return p;
+}
+
+// 12b. E-MAILS AU CLIENT (confirmation / rappel / retard)
+ModeleMail Service::modeleMailAuto(const Service &s)
+{
+    const QDate auj = QDate::currentDate();
+    const bool termine = (s.statut == QString::fromUtf8("Terminé"));
+    const PenaliteLocation p = calculerPenalite(s);
+    if (p.applicable && p.joursRetard > 0)
+        return ModeleMail::Retard;
+    if (!termine && s.fin.isValid()) {
+        if (s.fin < auj)
+            return ModeleMail::Retard;
+        if (auj.daysTo(s.fin) <= 1)
+            return ModeleMail::Rappel;
+    }
+    return ModeleMail::Confirmation;
+}
+
+void Service::composerMail(const Service &s, ModeleMail m, const QString &nomClient,
+                           QString &sujet, QString &corps)
+{
+    if (m == ModeleMail::Auto)
+        m = modeleMailAuto(s);
+    const PenaliteLocation p = calculerPenalite(s);
+    const QString ref  = s.reference.isEmpty() ? QString("(nouveau)") : s.reference;
+    const QString fin  = s.fin.toString("dd/MM/yyyy");
+    const QString salut = QString("Bonjour %1,\n\n").arg(nomClient.isEmpty() ? QString("cher client") : nomClient);
+    const QString signature = "\n\nCordialement,\nAtelier Vintage Couture";
+
+    // Rappel des regles de la location (reprises dans confirmation et rappel)
+    QString regles;
+    if (p.applicable)
+        regles = QString("Conditions de la location : caution de %1. En cas de retard, une pénalité de %2 % du tarif "
+                         "(%3) par jour est retenue sur la caution.")
+                     .arg(montant(p.caution)).arg(TAUX_PENALITE_JOUR * 100.0, 0, 'f', 0).arg(montant(p.penaliteJour));
+
+    if (m == ModeleMail::Confirmation) {
+        sujet = "Atelier Vintage Couture - Confirmation de votre service " + ref;
+        corps = salut + QString("Nous confirmons votre service %1 (%2).\n"
+                                "Tarif : %3 - Acompte versé : %4 - Reste à payer : %5.\n"
+                                "Date de fin prévue : %6.")
+                            .arg(ref, s.type, montant(s.tarif), montant(s.acompte), montant(s.tarif - s.acompte), fin);
+        if (!regles.isEmpty())
+            corps += "\n\n" + regles;
+        corps += signature;
+    } else if (m == ModeleMail::Rappel) {
+        const int j = QDate::currentDate().daysTo(s.fin);
+        const QString quand = (j <= 0) ? "aujourd'hui" : "demain";
+        sujet = "Atelier Vintage Couture - Rappel : restitution " + quand + " (" + ref + ")";
+        corps = salut + QString("Nous vous rappelons que votre service %1 (%2) arrive à échéance %3 (%4).")
+                            .arg(ref, s.type, quand, fin);
+        if (!regles.isEmpty())
+            corps += "\n\nMerci de rapporter l'article à temps pour récupérer votre caution en totalité.\n" + regles;
+        corps += signature;
+    } else {   // Retard
+        const int jours = p.applicable ? p.joursRetard
+                                       : qMax(0, s.fin.daysTo(QDate::currentDate()));
+        sujet = QString("Atelier Vintage Couture - Retard sur votre service %1").arg(ref);
+        corps = salut + QString("Votre service %1 (%2) devait se terminer le %3 : il est en retard de %4 jour(s).")
+                            .arg(ref, s.type, fin).arg(jours);
+        if (p.applicable) {
+            corps += QString("\n\nPénalité de retard : %1 jour(s) x %2 = %3%4.")
+                         .arg(jours).arg(montant(p.penaliteJour), montant(p.penalite),
+                              p.plafonnee ? QString(" (plafond atteint)") : QString());
+            corps += QString("\nCaution : %1 - Retenue : %2 - Caution à vous rendre : %3.")
+                         .arg(montant(p.caution), montant(p.retenue), montant(p.cautionARendre));
+            if (p.resteAPayer > 0)
+                corps += QString("\nLa pénalité dépasse la caution : il vous reste %1 à régler.").arg(montant(p.resteAPayer));
+            if (!p.termine)
+                corps += "\n\nChaque jour de retard supplémentaire augmente la pénalité : merci de rapporter l'article rapidement.";
+        } else {
+            corps += "\n\nMerci de nous contacter pour convenir d'une nouvelle date.";
+        }
+        corps += signature;
+    }
+}
+
+static QString cleMail(const QString &reference, ModeleMail m)
+{
+    const char *nom = (m == ModeleMail::Rappel) ? "rappel" : (m == ModeleMail::Retard) ? "retard" : "confirmation";
+    return QString("mail_envoye/%1/%2").arg(reference, nom);
+}
+
+QDate Service::dernierMail(const QString &reference, ModeleMail m)
+{
+    if (reference.isEmpty() || m == ModeleMail::Auto) return QDate();
+    QSettings st("AtelierVintageCouture", "Services");
+    return QDate::fromString(st.value(cleMail(reference, m)).toString(), Qt::ISODate);
+}
+
+void Service::noterMailPrepare(const QString &reference, ModeleMail m)
+{
+    if (reference.isEmpty() || m == ModeleMail::Auto) return;
+    QSettings st("AtelierVintageCouture", "Services");
+    st.setValue(cleMail(reference, m), QDate::currentDate().toString(Qt::ISODate));
+}
+
+QString Service::emailClient(int idClient)
+{
+    QSqlQuery q;
+    q.prepare("SELECT email FROM client WHERE id = :id");
+    q.bindValue(":id", idClient);
+    if (!q.exec() || !q.next()) {
+        qDebug() << "Erreur emailClient :" << q.lastError().text();
+        return QString();
+    }
+    return q.value(0).toString().trimmed();
 }

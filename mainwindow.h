@@ -24,6 +24,8 @@ class QListWidgetItem;
 class QTextEdit;
 class QPushButton;
 class QComboBox;
+class QSpinBox;
+class QDoubleSpinBox;
 class QScrollArea;
 class QBoxLayout;
 class QResizeEvent;
@@ -120,10 +122,12 @@ private slots:
     void onModifier();
     void onSupprimer();
     void onPlanning();
+    void onPreparerMailClient();       // e-mail au client (confirmation / rappel / retard) via mailto:
 
 
 private:
     void initialiserModuleService();
+    void remplirListesService();   // combos Article / Client / Employe (Oracle)
     void setupSidebar();
     void setupHeader();
     void setupFiche();
@@ -139,6 +143,9 @@ private:
     void fillForm(int idx);
     void updateChart();
     void updateBanner();
+    void trierServices(int col, Qt::SortOrder ordre);   // tri du tableau (clic sur un en-tete)
+    int m_triCol = -1;                                  // colonne de tri courante (-1 = aucun)
+    Qt::SortOrder m_triOrdre = Qt::AscendingOrder;
     void updateCount();
     QVector<int> trouverConflits(const Service &s, int ignore) const;
     void verifierConflit();
@@ -152,7 +159,12 @@ private:
     QLabel      *lblSoldeVal = nullptr;
     QLabel      *lblBenefVal = nullptr;
     QLabel      *lblCount = nullptr;
-    QTextEdit   *txtAlertes = nullptr;
+    QTextEdit   *txtAlertes = nullptr;          // panneau "Caution & penalite de retard"
+    QDoubleSpinBox *spinCaution = nullptr;      // caution demandee (Location)
+    QComboBox   *cmbModeleMail = nullptr;       // Automatique / Confirmation / Rappel / Retard
+    bool m_cautionManuelle = false;             // true si la caution a ete saisie a la main
+    Service serviceDepuisFormulaire() const;    // service courant avec les valeurs du formulaire
+    QPushButton *btnMailClient = nullptr;
     QPushButton *btnExportPDF = nullptr;
     QPushButton *btnRappels = nullptr;
     QPushButton *btnGenerer = nullptr;
