@@ -1,8 +1,0 @@
-<RCC>
-    <qresource prefix="/">
-        <file>style.qss</file>
-        <file alias="2A25_Smart_Fashion_Management/images/logo.jpeg.jpeg">logo.jpeg.jpeg</file>
-        <file>atelier_vintage.png</file>
-    </qresource>
-    <qresource prefix="/images"/>
-</RCC>
