@@ -46,6 +46,7 @@ INCLUDEPATH += $$PWD/Clients
 SOURCES += $$files($$PWD/Clients/*.cpp)
 HEADERS += $$files($$PWD/Clients/*.h)
 RESOURCES += Clients/ressources_clients.qrc
+FORMS += $$files($$PWD/Clients/*.ui)
 
 # === MODULE EVENEMENT ===
    INCLUDEPATH += $$PWD/Evenements

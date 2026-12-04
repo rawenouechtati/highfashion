@@ -18,6 +18,7 @@
 
 namespace Mat { class ModuleMatieres; }   // module Matieres premieres (dossier Matieres/)
 namespace Art { class ModuleArticles; }   // module Articles (dossier Articles/)
+namespace Cli { class ModuleClients; }    // module Clients (dossier Clients/)
 
 class QLabel;
 class QListWidgetItem;
@@ -252,6 +253,8 @@ private slots:
 
 private:
     void initialiserModuleClient();     // ex-constructeur du module : connexions, interface, style
+    void ouvrirModuleClients();         // nouvelle interface Clients (Clients/moduleclients.*), creee au 1er affichage
+    Cli::ModuleClients *m_moduleClients = nullptr;
     void viderChampsClient();
     bool emailClientValide(const QString &email) const;
     void chargerClients();              // SELECT via Client::afficher, appele a chaque affichage de la page
