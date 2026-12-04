@@ -8,6 +8,8 @@
 #include <QMap>
 #include <QSet>
 #include <QWidget>
+#include <QListWidget>
+#include <QPlainTextEdit>
 
 class QComboBox;
 class QDateEdit;
@@ -45,7 +47,8 @@ public:
     static bool ecrireCertificat(const Article &a, double prixEstime, const QString &chemin, const QString &lien,
                                  QString *erreur = nullptr);
     static QString lienFiche(const QString &cheminFiche, const QString &adresseEnLigne);   // contenu du QR code
-    bool genererDocuments(const QString &dossier);   // fiche d'origine + certificat dans ce dossier
+    bool genererDocuments(const QString &dossier);
+    bool exporterCatalogue(const QString &chemin);   // fiche d'origine + certificat dans ce dossier
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -64,12 +67,22 @@ private slots:
     void onCertificat();
     void onOuvrirFiche();
     void onArticleEstimation(int index);
+    void onCatArticle();
+    void onCatPhoto();
+    void onCatRetirerPhoto();
+    void onCatDescription();
+    void onCatDescriptionAuto();
+    void onCatExporter();
+    void onCatOuvrir();
 
 private:
     void construire();
     QWidget *construireCatalogue();
     QWidget *construireStatistiques();
     QWidget *construireEstimation();
+    QWidget *construireCatalogueIllustre();
+    void remplirCatalogueIllustre();
+    void afficherArticleIllustre();
     void recharger(int idASelectionner = 0);
     void remplirListes();
     void mettreAJourStatistiques();
@@ -87,7 +100,8 @@ private:
     int idCourant_ = 0;                 // 0 = nouvel article (mode ajout)
     QSet<QString> touches_;             // champs déjà modifiés : leur erreur est affichée
     double derniereEstimation_ = 0;
-    QString derniereFiche_;             // chemin de la dernière fiche d'origine générée
+    QString derniereFiche_;
+    QString dernierCatalogue_;             // chemin de la dernière fiche d'origine générée
 
     // --- structure ---
     QStackedWidget *stack_ = nullptr;
@@ -120,6 +134,13 @@ private:
     QLineEdit *estLien_ = nullptr;
     QPushButton *btnAppliquer_ = nullptr, *btnCertificat_ = nullptr, *btnOuvrirFiche_ = nullptr;
 
+    QListWidget *catListe_ = nullptr;
+    QLineEdit *catRecherche_ = nullptr;
+    QLabel *catTitre_ = nullptr, *catPhoto_ = nullptr, *catInfo_ = nullptr, *catCompte_ = nullptr;
+    QPlainTextEdit *catDescription_ = nullptr;
+    QPushButton *btnCatPhoto_ = nullptr, *btnCatRetirer_ = nullptr, *btnCatDescription_ = nullptr, *btnCatAuto_ = nullptr;
+    QPushButton *btnCatExporter_ = nullptr, *btnCatOuvrir_ = nullptr;
+    int catIdCourant_ = 0;
     QLabel *toast_ = nullptr;
     QTimer *toastTimer_ = nullptr;
 };
