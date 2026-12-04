@@ -153,16 +153,25 @@ static QString ligneFiche(const QString &libelle, const QString &valeur)
 
 static QString texteCarte(const Article &a, const QString &description)
 {
+    const Article::Prescription presc = Article::prescriptionEntretien(a);
     QString desc = description.toHtmlEscaped();
     desc.replace('\n', "<br/>");
     return QString("<div style='font-size:14pt;color:#1e2f47'><b>%1</b></div>"
                    "<div style='font-size:10pt;color:#8b2635'>%2 — %3s</div>"
-                   "<table cellspacing='0' cellpadding='1' style='font-size:9pt;margin-top:6px'>%4%5%6%7</table>"
-                   "<p style='font-size:9pt;margin-top:6px;margin-bottom:4px'>%8</p>"
-                   "<div style='font-size:12pt;color:#8b2635'><b>%9</b></div>")
-        .arg(a.getNom().toHtmlEscaped(), a.getMaison().toHtmlEscaped(), QString::number(a.getDecennie()),
-             ligneFiche("Catégorie", a.getCategorie()), ligneFiche("État", a.getEtat()))
-        .arg(ligneFiche("Statut", a.getStatut()), ligneFiche("Origine", a.getOrigine()), desc, formatPrix(a.getPrix()));
+                   "<table cellspacing='0' cellpadding='1' style='font-size:8.5pt;margin-top:6px'>%4%5%6%7%8%9</table>"
+                   "<p style='font-size:8.5pt;margin-top:6px;margin-bottom:4px;color:#3d4b55'><i>%10</i></p>"
+                   "<div style='font-size:12pt;color:#8b2635'><b>%11</b></div>")
+        .arg(a.getNom().toHtmlEscaped(),
+             a.getMaison().toHtmlEscaped(),
+             QString::number(a.getDecennie()),
+             ligneFiche("Catégorie", a.getCategorie()),
+             ligneFiche("Origine", a.getOrigine()),
+             ligneFiche("Matière première", presc.matierePremiere),
+             ligneFiche("Température de lavage", presc.temperatureLavage))
+        .arg(ligneFiche("Température de repassage", presc.temperatureRepassage),
+             ligneFiche("Mode d'emploi", presc.modeEmploi),
+             desc,
+             formatPrix(a.getPrix()));
 }
 
 // Une « carte » : photo à gauche (cadre portrait, image entière sans déformation), fiche et description à droite.

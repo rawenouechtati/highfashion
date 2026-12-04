@@ -39,7 +39,7 @@ public:
     // --- export ---
     // PDF A4, 3 articles par page : photo, fiche et description. Renvoie false (et un message) en cas d'échec.
     static bool ecrire(const QVector<Article> &articles, const QString &chemin, QString *erreur = nullptr);
-    static int articlesParPage() { return 3; }
+    static int articlesParPage() { return 2; }
 };
 
 }  // namespace Art

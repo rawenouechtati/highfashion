@@ -66,6 +66,15 @@ public:
     static QStringList maisons();
     static QList<int> decennies();
 
+    // --- prescription d'entretien (certificat d'authenticité & catalogue PDF) ---
+    struct Prescription {
+        QString matierePremiere;
+        QString temperatureLavage;
+        QString temperatureRepassage;
+        QString modeEmploi;
+    };
+    static Prescription prescriptionEntretien(const Article &a);
+
     // --- métier innovant : estimation du prix (aucun SQL) ---
     struct Estimation { double total = 0; double base = 0, maison = 0, decennie = 0, etat = 0; };
     static Estimation estimerPrix(const QString &maison, int decennie, const QString &etat);

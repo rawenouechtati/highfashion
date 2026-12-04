@@ -47,8 +47,7 @@ public:
     static bool ecrireFicheOrigine(const Article &a, double prixEstime, const QString &chemin, QString *erreur = nullptr);
     static bool ecrireCertificat(const Article &a, double prixEstime, const QString &chemin, const QString &lien,
                                  QString *erreur = nullptr);
-    static QString lienFiche(const QString &cheminFiche, const QString &adresseEnLigne);   // contenu du QR code
-    bool genererDocuments(const QString &dossier);   // fiche d'origine + certificat dans ce dossier
+    bool genererDocuments(const QString &cheminImage);   // enregistre l’image du certificat à l’emplacement choisi
     bool exporterCatalogue(const QString &chemin);   // catalogue illustré (tous les articles, avec photos) en PDF
 
 protected:
@@ -119,7 +118,7 @@ private:
     QComboBox *tri_ = nullptr;
     QLabel *compte_ = nullptr;
     QLabel *ficheTitre_ = nullptr;
-    QLineEdit *nom_ = nullptr, *prix_ = nullptr, *origine_ = nullptr;
+    QLineEdit *nom_ = nullptr, *prix_ = nullptr;
     QComboBox *maison_ = nullptr, *decennie_ = nullptr, *categorie_ = nullptr, *etat_ = nullptr, *statut_ = nullptr;
     QDateEdit *date_ = nullptr;
     QMap<QString, QLabel *> erreurs_;
@@ -132,7 +131,6 @@ private:
     // estimation
     QComboBox *estArticle_ = nullptr, *estMaison_ = nullptr, *estDecennie_ = nullptr, *estEtat_ = nullptr;
     QLabel *estResultat_ = nullptr, *estQr_ = nullptr, *estLienInfo_ = nullptr;
-    QLineEdit *estLien_ = nullptr;
     QPushButton *btnAppliquer_ = nullptr, *btnCertificat_ = nullptr, *btnOuvrirFiche_ = nullptr;
 
     // catalogue illustré

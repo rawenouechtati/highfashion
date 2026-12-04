@@ -253,7 +253,6 @@ QString Article::verifierChamp(const QString &champ, const Saisie &s)
 {
     static const QRegularExpression nomRe(QString::fromUtf8(R"(^[\p{L}\p{N}][\p{L}\p{N} '’\-«».,&/()]*$)"));
     static const QRegularExpression lettresRe(QString::fromUtf8(R"(^\p{L}[\p{L} '’\-.&]*$)"));
-    static const QRegularExpression origineRe(QString::fromUtf8(R"(^[\p{L}\p{N}][\p{L}\p{N} '’\-«».,&/()]*$)"));
 
     if (champ == "nom") {
         const QString v = s.nom.simplified();
@@ -279,14 +278,9 @@ QString Article::verifierChamp(const QString &champ, const Saisie &s)
         if (!nombreValide(s.prix, &p)) return "Nombre positif (3 décimales maximum).";
     } else if (champ == "categorie") {
         const QString v = s.categorie.simplified();
-        if (v.isEmpty()) return "Choisissez ou saisissez une catégorie.";
+        if (v.isEmpty()) return "Choisissez une catégorie.";
         if (v.size() > 40) return "40 caractères maximum.";
         if (!lettresRe.match(v).hasMatch()) return "La catégorie ne peut contenir que des lettres.";
-    } else if (champ == "origine") {
-        const QString v = s.origine.simplified();
-        if (v.isEmpty()) return "L'origine est obligatoire (provenance).";
-        if (v.size() > 100) return "100 caractères maximum.";
-        if (!contientLettre(v) || !origineRe.match(v).hasMatch()) return "Provenance : lettres, chiffres et , . - ' autorisés.";
     } else if (champ == "statut") {
         if (s.statut.isEmpty()) return "Choisissez un statut.";
         if (!statuts().contains(s.statut)) return "Statut invalide.";
@@ -300,7 +294,7 @@ QString Article::verifierChamp(const QString &champ, const Saisie &s)
 QMap<QString, QString> Article::verifier(const Saisie &s, Article *out)
 {
     QMap<QString, QString> e;
-    for (const char *c : {"nom", "maison", "decennie", "etat", "prix", "categorie", "origine", "statut", "date"}) {
+    for (const char *c : {"nom", "maison", "decennie", "etat", "prix", "categorie", "statut", "date"}) {
         const QString m = verifierChamp(c, s);
         if (!m.isEmpty()) e[c] = m;
     }
@@ -345,4 +339,43 @@ Article::Estimation Article::estimerPrix(const QString &maisonTexte, int decenni
 
     e.total = e.base + e.maison + e.decennie + e.etat;
     return e;
+}
+
+// ----------------------------------------------------------------------------------------------------------
+// Prescription d'entretien (matière première, lavage, repassage, mode d'emploi)
+// ----------------------------------------------------------------------------------------------------------
+
+Article::Prescription Article::prescriptionEntretien(const Article &a)
+{
+    Prescription p;
+    const QString cat = a.getCategorie().toLower();
+    const QString nom = a.getNom().toLower();
+
+    if (cat.contains("robe") || nom.contains("soie") || nom.contains("mousseline") || nom.contains("dentelle")) {
+        p.matierePremiere = "100 % Soie naturelle et doublure en pongé de soie";
+        p.temperatureLavage = "Nettoyage à sec délicat uniquement (0 °C — lavage à l'eau interdit)";
+        p.temperatureRepassage = "110 °C maximum (fer doux, sans vapeur, avec pattemouille)";
+        p.modeEmploi = "Conserver sur cintre rembourré sous housse respirante en coton, à l'abri de la lumière directe et de l'humidité.";
+    } else if (cat.contains("veste") || cat.contains("tailleur") || cat.contains("manteau") || nom.contains("tweed") || nom.contains("laine")) {
+        p.matierePremiere = "Tweed de laine vierge tissée, ganses tressées et doublure en soie";
+        p.temperatureLavage = "Pressing spécialisé haute couture à sec uniquement (ne pas laver en machine)";
+        p.temperatureRepassage = "130 °C à 150 °C (défroissage vapeur doux à distance sur l'envers)";
+        p.modeEmploi = "Aérer 24 h après chaque port, brosser délicatement dans le sens du tissage avec une brosse à poils souples et ranger sur cintre large.";
+    } else if (cat.contains("costume") || nom.contains("smoking")) {
+        p.matierePremiere = "Grain de poudre de laine mérinos fine et revers en satin de soie";
+        p.temperatureLavage = "Nettoyage à sec professionnel cycle doux uniquement";
+        p.temperatureRepassage = "140 °C maximum sous pattemouille humide (éviter tout contact direct sur le satin)";
+        p.modeEmploi = "Suspendre sur cintre anatomique en bois de cèdre, vider les poches après usage et protéger des mites avec des sachets de lavande.";
+    } else if (cat.contains("jupe")) {
+        p.matierePremiere = "Crêpe de laine et viscose haute couture";
+        p.temperatureLavage = "Lavage à la main à froid (20 °C max) ou nettoyage à sec doux";
+        p.temperatureRepassage = "110 °C à 130 °C sur l'envers";
+        p.modeEmploi = "Suspendre par les ganses intérieures à l'aide d'un cintre à pinces feutrées afin de préserver le tombé du plissé.";
+    } else {
+        p.matierePremiere = "Fibres nobles sélectionnées (soie, laine vierge et finitions artisanales)";
+        p.temperatureLavage = "Nettoyage à sec délicat par un spécialiste vintage (30 °C max si lavage main autorisé)";
+        p.temperatureRepassage = "110 °C maximum (fer doux sur l'envers avec linge protecteur)";
+        p.modeEmploi = "Manipuler avec soin, éviter tout contact direct avec parfums ou solvants et conserver à plat ou sur cintre adapté.";
+    }
+    return p;
 }

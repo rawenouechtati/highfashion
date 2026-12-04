@@ -57,70 +57,71 @@ namespace Art {
 
 // Thème du module (feuille de style portée par ce widget : elle ne touche pas les autres modules)
 static const char *kStyle = R"QSS(
-QWidget#artRoot, QWidget#artPage, QWidget#artErreur, QScrollArea#artScroll, QWidget#artScrollInner { background: #f5f3ef; }
+QWidget#artRoot, QWidget#artPage, QWidget#artErreur { background: rgba(247, 243, 236, 0.34); }
+QScrollArea#artScroll, QWidget#artScrollInner { background: rgba(255, 255, 255, 0.86); }
 * { font-family: "Lato", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 9pt; color: #1d2b36; }
 QScrollArea { background: transparent; border: 0; }
 QToolTip { background: #fffdf6; color: #1d2b36; border: 1px solid #1e2f47; }
-QLabel#h1 { font-size: 17pt; font-weight: 700; color: #1e2f47; }
-QLabel#panelTitle { font-size: 12pt; font-weight: 700; color: #1e2f47; }
-QLabel#hint { color: #5d6b75; font-size: 8.5pt; }
-QLabel#fieldLabel { font-weight: 700; }
+QLabel#h1 { font-size: 18pt; font-weight: 800; color: #18293d; background: transparent; }
+QLabel#panelTitle { font-size: 12pt; font-weight: 700; color: #18293d; }
+QLabel#hint { color: #243442; font-size: 8.5pt; font-weight: 600; background: transparent; }
+QLabel#fieldLabel { font-weight: 700; color: #18293d; }
 QLabel#err { color: #b3261e; font-size: 8pt; }
-QFrame#panel { background: #ffffff; border: 1px solid #e3e0da; border-radius: 4px; }
+QFrame#panel { background: rgba(255, 255, 255, 0.86); border: 1px solid rgba(214, 197, 163, 0.85); border-radius: 10px; }
 QFrame#panel QLabel { background: transparent; }
-QFrame#kpi { background: #ffffff; border: 1px solid #1e2f47; }
-QLabel#kpiHead { background: #1e2f47; color: white; padding: 4px 8px; font-weight: 600; }
-QLabel#kpiValue { font-size: 16pt; font-weight: 700; padding: 6px 8px 6px 8px; background: transparent; }
-QLabel#resultat { background: #ffffff; border: 1px solid #e3e0da; padding: 12px; }
-QPushButton { background: #1e2f47; color: white; border: 0; border-radius: 3px; padding: 6px 14px; min-height: 16px; }
-QPushButton:hover { background: #31496b; }
+QFrame#kpi { background: rgba(255, 255, 255, 0.88); border: 1px solid #1e2f47; border-radius: 8px; }
+QLabel#kpiHead { background: #1e2f47; color: white; padding: 5px 8px; font-weight: 700; border-top-left-radius: 7px; border-top-right-radius: 7px; }
+QLabel#kpiValue { font-size: 15pt; font-weight: 700; padding: 6px 8px 6px 8px; background: transparent; }
+QLabel#resultat { background: rgba(255, 255, 255, 0.88); border: 1px solid rgba(214, 197, 163, 0.85); border-radius: 10px; padding: 12px; }
+QPushButton { background: #1e2f47; color: white; border: 0; border-radius: 12px; padding: 6px 15px; min-height: 18px; font-weight: 700; }
+QPushButton:hover { background: #2d4669; }
 QPushButton:pressed { background: #14202f; }
-QPushButton:disabled { background: #b8b3a8; }
-QPushButton[variant="red"] { background: #8b2635; }
-QPushButton[variant="red"]:hover { background: #721e2b; }
-QPushButton[variant="light"] { background: #ece8e0; color: #1d2b36; border: 1px solid #d9d5ce; }
-QPushButton[variant="light"]:hover { background: #e2ddd2; }
-QLineEdit, QComboBox, QDateEdit { background: white; border: 1px solid #b8b3a8; border-radius: 2px; padding: 2px 6px; min-height: 20px;
+QPushButton:disabled { background: rgba(184, 179, 168, 0.85); color: #f5f5f5; }
+QPushButton[variant="red"] { background: #8b2232; }
+QPushButton[variant="red"]:hover { background: #721b28; }
+QPushButton[variant="light"] { background: rgba(255, 255, 255, 0.90); color: #1d2b36; border: 1px solid #c9c1b4; }
+QPushButton[variant="light"]:hover { background: #f2ede4; }
+QLineEdit, QComboBox, QDateEdit { background: rgba(255, 255, 255, 0.94); border: 1px solid #c2b9aa; border-radius: 6px; padding: 3px 8px; min-height: 22px;
     selection-background-color: #1e2f47; selection-color: white; }
-QLineEdit:focus, QComboBox:focus, QDateEdit:focus { border: 1px solid #8b2635; }
-QLineEdit[invalid="true"], QComboBox[invalid="true"], QDateEdit[invalid="true"] { border: 1px solid #b3261e; background: #fff3f1; }
+QLineEdit:focus, QComboBox:focus, QDateEdit:focus { border: 1.5px solid #8b2232; }
+QLineEdit[invalid="true"], QComboBox[invalid="true"], QDateEdit[invalid="true"] { border: 1.5px solid #b3261e; background: #fff3f1; }
 QComboBox QAbstractItemView { background: white; selection-background-color: #f1dfe2; selection-color: #1d2b36; }
 QComboBox::drop-down, QDateEdit::drop-down { border: 0; width: 20px; subcontrol-origin: padding; subcontrol-position: center right; }
-QTableView { font-size: 8.5pt; background: #ffffff; border: 1px solid #1e2f47; gridline-color: #ece8e0; alternate-background-color: #faf8f4;
-    selection-background-color: #f1dfe2; selection-color: #1d2b36; }
-QTableView::item { padding: 2px 4px; border-bottom: 1px solid #ece8e0; }
-QTableView::item:hover { background: #f7eef0; }
+QTableView { font-size: 8.5pt; background: rgba(255, 255, 255, 0.86); border: 1px solid #1e2f47; border-radius: 8px; gridline-color: rgba(210, 204, 194, 0.7);
+    alternate-background-color: rgba(250, 248, 244, 0.75); selection-background-color: #f1dfe2; selection-color: #1d2b36; }
+QTableView::item { padding: 3px 5px; border-bottom: 1px solid rgba(225, 220, 210, 0.7); }
+QTableView::item:hover { background: rgba(247, 238, 240, 0.85); }
 QHeaderView { background: #1e2f47; }
-QHeaderView::section { font-size: 8.5pt; background: #1e2f47; color: white; padding: 5px 6px; border: 0;
-    border-right: 1px solid #3a4f6b; font-weight: 600; }
+QHeaderView::section { font-size: 8.5pt; background: #1e2f47; color: white; padding: 6px 6px; border: 0;
+    border-right: 1px solid #3a4f6b; font-weight: 700; }
 QTableCornerButton::section { background: #1e2f47; border: 0; }
-QScrollBar:vertical { background: #ece8e0; width: 12px; margin: 0; }
-QScrollBar::handle:vertical { background: #c9c4bb; min-height: 24px; border-radius: 3px; margin: 2px; }
-QScrollBar:horizontal { background: #ece8e0; height: 12px; margin: 0; }
-QScrollBar::handle:horizontal { background: #c9c4bb; min-width: 24px; border-radius: 3px; margin: 2px; }
+QScrollBar:vertical { background: rgba(236, 232, 224, 0.7); width: 10px; margin: 0; border-radius: 5px; }
+QScrollBar::handle:vertical { background: #b8b0a2; min-height: 24px; border-radius: 5px; margin: 2px; }
+QScrollBar:horizontal { background: rgba(236, 232, 224, 0.7); height: 10px; margin: 0; border-radius: 5px; }
+QScrollBar::handle:horizontal { background: #b8b0a2; min-width: 24px; border-radius: 5px; margin: 2px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QLabel#toast { color: white; padding: 9px 14px; border-radius: 3px; }
+QLabel#toast { color: white; padding: 9px 14px; border-radius: 8px; font-weight: 600; }
 QLabel#toast[type="ok"] { background: #2e7d32; }
 QLabel#toast[type="err"] { background: #b3261e; }
 QLabel#toast[type="warn"] { background: #b86e00; }
 QLabel#toast[type="info"] { background: #1e2f47; }
-QListWidget { background: #ffffff; border: 1px solid #1e2f47; outline: 0; }
+QListWidget { background: rgba(255, 255, 255, 0.88); border: 1px solid #1e2f47; border-radius: 8px; outline: 0; }
 QListWidget::item { padding: 4px 6px; border-bottom: 1px solid #ece8e0; }
 QListWidget::item:hover { background: #f7eef0; }
 QListWidget::item:selected { background: #f1dfe2; color: #1d2b36; }
-QPlainTextEdit { background: white; border: 1px solid #b8b3a8; border-radius: 2px; padding: 2px 6px;
+QPlainTextEdit { background: rgba(255, 255, 255, 0.94); border: 1px solid #c2b9aa; border-radius: 6px; padding: 3px 6px;
     selection-background-color: #1e2f47; selection-color: white; }
-QPlainTextEdit:focus { border: 1px solid #8b2635; }
+QPlainTextEdit:focus { border: 1.5px solid #8b2232; }
 QPlainTextEdit:disabled { background: #f1eee8; }
-QFrame#panel QLabel#photoCadre { background: #f1eee8; border: 1px dashed #b8b3a8; color: #5d6b75; }
+QFrame#panel QLabel#photoCadre { background: rgba(241, 238, 232, 0.85); border: 1px dashed #b8b3a8; border-radius: 6px; color: #5d6b75; }
 QMessageBox, QDialog { background: #f5f3ef; }
 QMessageBox QLabel, QDialog QLabel { background: transparent; }
-QTabWidget#sections::pane { border: 0; background: #f5f3ef; }
-QTabBar { background: #f5f3ef; }
-QTabBar::tab { background: transparent; color: #1e2f47; padding: 9px 16px; margin-right: 2px; border: 0;
-               border-bottom: 3px solid transparent; font-weight: 600; }
-QTabBar::tab:hover { background: #ece8e0; }
-QTabBar::tab:selected { color: #8b2635; border-bottom: 3px solid #8b2635; }
+QTabWidget#sections::pane { border: 0; background: transparent; }
+QTabBar { background: rgba(255, 255, 255, 0.82); border-radius: 8px; }
+QTabBar::tab { background: transparent; color: #1e2f47; padding: 8px 16px; margin-right: 2px; border: 0;
+               border-bottom: 3px solid transparent; font-weight: 700; }
+QTabBar::tab:hover { background: rgba(236, 232, 224, 0.85); }
+QTabBar::tab:selected { color: #8b2232; border-bottom: 3px solid #8b2232; }
 )QSS";
 
 static QPushButton *bouton(const QString &texte, const char *variante = nullptr)
@@ -254,8 +255,7 @@ QWidget *ModuleArticles::construireCatalogue()
     recherche_->setPlaceholderText("🔍  Rechercher par nom, maison, catégorie...");
     recherche_->setClearButtonEnabled(true);
     tri_ = new QComboBox;
-    tri_->addItems({"Trier par : Ordre d'ajout", "Trier par : Nom (A → Z)", "Trier par : Maison", "Trier par : Décennie",
-                    "Trier par : Prix croissant", "Trier par : Prix décroissant"});
+    tri_->addItems({"Trier par : Prix croissant", "Trier par : Prix décroissant"});
     barre->addWidget(recherche_, 1);
     barre->addWidget(tri_);
     gauche->addLayout(barre);
@@ -335,7 +335,7 @@ QWidget *ModuleArticles::construireCatalogue()
     nom_ = new QLineEdit;       nom_->setMaxLength(80);
     maison_ = new QComboBox;    // liste deroulante des grandes maisons (remplie dans remplirListes)
     decennie_ = new QComboBox;
-    categorie_ = new QComboBox; categorie_->setEditable(true); categorie_->lineEdit()->setMaxLength(40);
+    categorie_ = new QComboBox;
     etat_ = new QComboBox;
     statut_ = new QComboBox;
     prix_ = new QLineEdit;
@@ -350,8 +350,6 @@ QWidget *ModuleArticles::construireCatalogue()
     date_->setButtonSymbols(QAbstractSpinBox::NoButtons);
     date_->setFocusPolicy(Qt::NoFocus);
     date_->setToolTip("Date d'entree remplie automatiquement");
-    origine_ = new QLineEdit;   origine_->setMaxLength(100);
-    origine_->setPlaceholderText("Provenance et historique");
     for (QComboBox *cb : {maison_, decennie_, categorie_, etat_, statut_}) {   // colonnes de même largeur
         cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         cb->setMinimumContentsLength(6);
@@ -364,14 +362,13 @@ QWidget *ModuleArticles::construireCatalogue()
     champ(4, 1, 1, "statut", "Statut *", statut_);
     champ(5, 0, 1, "prix", "Prix (DT) *", prix_);
     champ(5, 1, 1, "date", "Date d'entrée (automatique)", date_);
-    champ(6, 0, 2, "origine", "Origine *", origine_);
     auto *boutons = new QHBoxLayout;
     btnEnregistrer_ = bouton("Enregistrer", "red");
     auto *btnAnnuler = bouton("Annuler", "light");
     boutons->addWidget(btnEnregistrer_, 1);
     boutons->addWidget(btnAnnuler, 1);
-    grid->addLayout(boutons, 8, 0, 1, 2);
-    grid->setRowStretch(9, 1);
+    grid->addLayout(boutons, 6, 0, 1, 2);
+    grid->setRowStretch(7, 1);
     scroll->setWidget(inner);
     pv->addWidget(scroll);
     root->addWidget(panel, 2);
@@ -387,38 +384,37 @@ QWidget *ModuleArticles::construireCatalogue()
     connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this] { onLigneChoisie(); });
     connect(nom_, &QLineEdit::textEdited, this, [this] { validerChamp("nom", true); });
     connect(maison_, QOverload<int>::of(&QComboBox::activated), this, [this] { validerChamp("maison", true); });
-    connect(categorie_, &QComboBox::editTextChanged, this, [this] { if (categorie_->lineEdit() && (categorie_->hasFocus() || categorie_->lineEdit()->hasFocus())) validerChamp("categorie", true); });
     connect(categorie_, QOverload<int>::of(&QComboBox::activated), this, [this] { validerChamp("categorie", true); });
     connect(decennie_, QOverload<int>::of(&QComboBox::activated), this, [this] { validerChamp("decennie", true); });
     connect(etat_, QOverload<int>::of(&QComboBox::activated), this, [this] { validerChamp("etat", true); });
     connect(statut_, QOverload<int>::of(&QComboBox::activated), this, [this] { validerChamp("statut", true); });
     connect(prix_, &QLineEdit::textEdited, this, [this] { validerChamp("prix", true); });
-    connect(origine_, &QLineEdit::textEdited, this, [this] { validerChamp("origine", true); });
     connect(date_, &QDateEdit::dateChanged, this, [this] { validerChamp("date", true); });
     return w;
 }
 
 void ModuleArticles::remplirListes()
 {
-    auto garder = [](QComboBox *cb) { return cb->currentText(); };
-    // listes éditables : valeurs proposées + celles déjà utilisées dans la table
+    // Listes de sélection : valeurs proposées et valeurs déjà présentes dans la table.
     QStringList maisons = Article::maisons(), cats = Article::categories();
     for (const Article &a : cache_) {
         if (!maisons.contains(a.getMaison(), Qt::CaseInsensitive)) maisons << a.getMaison();
-        if (!Article::categoriesFermees() && !cats.contains(a.getCategorie(), Qt::CaseInsensitive)) cats << a.getCategorie();
+        if (!cats.contains(a.getCategorie(), Qt::CaseInsensitive)) cats << a.getCategorie();
     }
     maisons.sort(Qt::CaseInsensitive);
     cats.sort(Qt::CaseInsensitive);
-    categorie_->setEditable(!Article::categoriesFermees());   // liste imposée par un CHECK : pas de saisie libre
-    const QString m = maison_->currentData().toString(), c = garder(categorie_);
+    categorie_->setEditable(false);
+    const QString m = maison_->currentData().toString(), c = categorie_->currentData().toString();
     maison_->blockSignals(true);
     maison_->clear();
     maison_->addItem("— Choisir —", "");
     for (const QString &x : maisons) maison_->addItem(x, x);
     maison_->setCurrentIndex(std::max(0, maison_->findData(m)));
     maison_->blockSignals(false);
-    categorie_->blockSignals(true); categorie_->clear(); categorie_->addItems(cats); categorie_->setCurrentIndex(-1);
-    if (categorie_->isEditable()) categorie_->setEditText(c); else categorie_->setCurrentIndex(categorie_->findText(c));
+    categorie_->blockSignals(true); categorie_->clear();
+    categorie_->addItem("— Choisir —", "");
+    for (const QString &x : cats) categorie_->addItem(x, x);
+    categorie_->setCurrentIndex(std::max(0, categorie_->findData(c)));
     categorie_->blockSignals(false);
 
     auto remplirSimple = [](QComboBox *cb, const QString &vide, const QStringList &items) {
@@ -453,7 +449,7 @@ void ModuleArticles::recharger(int idASelectionner)
     delete model_;
     model_ = nouveau;
     model_->setParent(this);
-    // colonnes visibles : ID, Nom, Maison, Décennie, État, Prix, Catégorie, Statut (Origine et Date restent dans la fiche)
+    // Colonnes visibles : ID, Nom, Maison, Décennie, État, Prix, Catégorie, Statut.
     // colonne 0 (ID) cachee : l'ID reste utilise en interne pour modifier / supprimer
     for (int c : {0, 7, 9}) table_->setColumnHidden(c, true);
     onTri(tri_->currentIndex());
@@ -489,11 +485,8 @@ const Article *ModuleArticles::trouver(int id) const
 
 void ModuleArticles::onTri(int index)
 {
-    static const int colonnes[] = {0, 1, 2, 3, 5, 5};
-    static const Qt::SortOrder ordres[] = {Qt::AscendingOrder, Qt::AscendingOrder, Qt::AscendingOrder, Qt::AscendingOrder,
-                                           Qt::AscendingOrder, Qt::DescendingOrder};
-    if (index < 0 || index > 5) return;
-    proxy_->sort(colonnes[index], ordres[index]);
+    if (index < 0 || index > 1) return;
+    proxy_->sort(5, index == 0 ? Qt::AscendingOrder : Qt::DescendingOrder);
 }
 
 void ModuleArticles::onRecherche(const QString &texte)
@@ -513,15 +506,14 @@ void ModuleArticles::viderFiche()
     ficheTitre_->setText("Nouvel article");
     nom_->clear();
     prix_->clear();
-    origine_->clear();
     maison_->setCurrentIndex(0);
-    categorie_->setCurrentIndex(-1); if (categorie_->isEditable()) categorie_->setEditText(QString());
+    categorie_->setCurrentIndex(0);
     decennie_->setCurrentIndex(0);
     etat_->setCurrentIndex(0);
     statut_->setCurrentIndex(0);
     date_->setDate(QDate::currentDate());
     for (auto it = erreurs_.begin(); it != erreurs_.end(); ++it) it.value()->clear();
-    for (QWidget *w : QList<QWidget *>{nom_, prix_, origine_, maison_, categorie_, decennie_, etat_, statut_, date_}) marquer(w, false);
+    for (QWidget *w : QList<QWidget *>{nom_, prix_, maison_, categorie_, decennie_, etat_, statut_, date_}) marquer(w, false);
     table_->clearSelection();
     table_->setCurrentIndex(QModelIndex());   // sinon un clic sur la meme ligne ne rouvrirait pas la fiche
     btnEnregistrer_->setText("Enregistrer");
@@ -536,16 +528,14 @@ void ModuleArticles::remplirFiche(const Article &a)
     int im = maison_->findText(a.getMaison(), Qt::MatchFixedString);   // insensible a la casse
     if (im < 0) { maison_->addItem(a.getMaison(), a.getMaison()); im = maison_->count() - 1; }
     maison_->setCurrentIndex(im);
-    if (categorie_->isEditable()) categorie_->setEditText(a.getCategorie());
-    else categorie_->setCurrentIndex(categorie_->findText(a.getCategorie()));
+    categorie_->setCurrentIndex(categorie_->findText(a.getCategorie()));
     decennie_->setCurrentIndex(std::max(0, decennie_->findData(QString::number(a.getDecennie()))));
     etat_->setCurrentIndex(std::max(0, etat_->findData(a.getEtat())));
     statut_->setCurrentIndex(std::max(0, statut_->findData(a.getStatut())));
     prix_->setText(QString::number(a.getPrix(), 'f', 3).replace('.', ','));
     date_->setDate(a.getDate().isValid() ? a.getDate() : QDate::currentDate());
-    origine_->setText(a.getOrigine());
     for (auto it = erreurs_.begin(); it != erreurs_.end(); ++it) it.value()->clear();
-    for (QWidget *w : QList<QWidget *>{nom_, prix_, origine_, maison_, categorie_, decennie_, etat_, statut_, date_}) marquer(w, false);
+    for (QWidget *w : QList<QWidget *>{nom_, prix_, maison_, categorie_, decennie_, etat_, statut_, date_}) marquer(w, false);
     btnEnregistrer_->setText("Enregistrer les modifications");
 }
 
@@ -557,8 +547,8 @@ Article::Saisie ModuleArticles::lireSaisie() const
     s.decennie = decennie_->currentData().toString();
     s.etat = etat_->currentData().toString();
     s.prix = prix_->text();
-    s.categorie = categorie_->currentText();
-    s.origine = origine_->text();
+    s.categorie = categorie_->currentData().toString();
+    s.origine.clear();
     s.statut = statut_->currentData().toString();
     s.date = date_->date();
     return s;
@@ -570,7 +560,7 @@ void ModuleArticles::validerChamp(const QString &cle, bool force)
     QWidget *w = nullptr;
     if (cle == "nom") w = nom_; else if (cle == "maison") w = maison_; else if (cle == "decennie") w = decennie_;
     else if (cle == "etat") w = etat_; else if (cle == "prix") w = prix_; else if (cle == "categorie") w = categorie_;
-    else if (cle == "origine") w = origine_; else if (cle == "statut") w = statut_;
+    else if (cle == "statut") w = statut_;
     else if (cle == "date") w = date_;
     if (!w || !touches_.contains(cle)) return;
     const QString msg = Article::verifierChamp(cle, lireSaisie());
@@ -580,7 +570,7 @@ void ModuleArticles::validerChamp(const QString &cle, bool force)
 
 bool ModuleArticles::validerTout()
 {
-    for (const char *c : {"nom", "maison", "decennie", "categorie", "etat", "statut", "prix", "date", "origine"})
+    for (const char *c : {"nom", "maison", "decennie", "categorie", "etat", "statut", "prix", "date"})
         validerChamp(c, true);
     const Article::Saisie s = lireSaisie();
     return Article::verifier(s).isEmpty();
@@ -787,11 +777,12 @@ QWidget *ModuleArticles::construireEstimation()
         pl->addWidget(e);
     };
     estArticle_ = new QComboBox;
-    estMaison_ = new QComboBox;  estMaison_->setEditable(true);
+    estMaison_ = new QComboBox;
     estDecennie_ = new QComboBox;
     estEtat_ = new QComboBox;
-    for (const QString &m : Article::maisons()) estMaison_->addItem(m);
-    estMaison_->setCurrentIndex(-1);
+    estMaison_->addItem("— Choisir —", "");
+    for (const QString &m : Article::maisons()) estMaison_->addItem(m, m);
+    estMaison_->setCurrentIndex(0);
     for (int d : Article::decennies()) estDecennie_->addItem(QString::number(d), d);
     for (const QString &e : Article::etats()) estEtat_->addItem(e, e);
     etiquette("Article", estArticle_);
@@ -814,10 +805,10 @@ QWidget *ModuleArticles::construireEstimation()
     estResultat_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     droite->addWidget(estResultat_, 1);
 
-    // certificat : le QR code renvoie vers la fiche d'origine (PDF) de l'article
+    // Le QR code ouvre l’image du certificat via une URL publique.
     auto *cadreQr = new QFrame;
     cadreQr->setObjectName("panel");
-    cadreQr->setMinimumHeight(200);
+    cadreQr->setMinimumHeight(180);
     auto *ql = new QHBoxLayout(cadreQr);
     ql->setContentsMargins(14, 12, 14, 12);
     ql->setSpacing(14);
@@ -829,34 +820,20 @@ QWidget *ModuleArticles::construireEstimation()
     auto *colQr = new QVBoxLayout;
     auto *titreQr = new QLabel("Certificat d'authenticité");
     titreQr->setObjectName("panelTitle");
-    auto *texteQr = new QLabel("Le certificat (PDF) porte un QR code. Il renvoie vers la fiche d'origine de l'article, "
-                               "un second PDF : provenance, historique, état et prix.");
-    texteQr->setObjectName("hint");
-    texteQr->setWordWrap(true);
-    estLien_ = new QLineEdit;
-    estLien_->setPlaceholderText("Adresse en ligne des fiches (facultatif), ex. https://mon-site.tn/fiches");
-    estLien_->setToolTip("Si vous publiez les PDF sur un site, saisissez l'adresse du dossier : le QR contiendra ce lien "
-                         "et pourra être lu avec un téléphone. Sinon, le QR ouvre le fichier sur cet ordinateur.");
     estLienInfo_ = new QLabel;
     estLienInfo_->setObjectName("hint");
     estLienInfo_->setWordWrap(true);
     colQr->addWidget(titreQr);
-    colQr->addWidget(texteQr);
-    colQr->addWidget(estLien_);
     colQr->addWidget(estLienInfo_);
     colQr->addStretch();
     ql->addWidget(estQr_);
     ql->addLayout(colQr, 1);
     droite->addWidget(cadreQr);
-    {
-        QSettings reglages;
-        estLien_->setText(reglages.value("articles/lienFiches").toString());
-    }
 
     auto *bas = new QHBoxLayout;
     btnAppliquer_ = bouton("Appliquer ce prix à l'article", "light");
-    btnCertificat_ = bouton("Générer le certificat + la fiche d'origine (PDF)");
-    btnOuvrirFiche_ = bouton("Ouvrir la fiche d'origine", "light");
+    btnCertificat_ = bouton("Générer le certificat (image)");
+    btnOuvrirFiche_ = bouton("Ouvrir le certificat", "light");
     btnAppliquer_->setEnabled(false);
     btnCertificat_->setEnabled(false);
     btnOuvrirFiche_->setEnabled(false);
@@ -872,10 +849,7 @@ QWidget *ModuleArticles::construireEstimation()
     connect(btnCertificat_, &QPushButton::clicked, this, &ModuleArticles::onCertificat);
     connect(btnOuvrirFiche_, &QPushButton::clicked, this, &ModuleArticles::onOuvrirFiche);
     connect(estArticle_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ModuleArticles::onArticleEstimation);
-    connect(estLien_, &QLineEdit::editingFinished, this, [this] {
-        QSettings reglages;
-        reglages.setValue("articles/lienFiches", estLien_->text().trimmed());
-    });
+
     return w;
 }
 
@@ -891,7 +865,7 @@ void ModuleArticles::onArticleEstimation(int)
     estQr_->setText("QR code");
     estLienInfo_->clear();
     if (!a) return;
-    estMaison_->setEditText(a->getMaison());
+    estMaison_->setCurrentIndex(estMaison_->findText(a->getMaison(), Qt::MatchFixedString));
     estDecennie_->setCurrentIndex(std::max(0, estDecennie_->findData(a->getDecennie())));
     estEtat_->setCurrentIndex(std::max(0, estEtat_->findData(a->getEtat())));
     derniereEstimation_ = 0;
@@ -902,7 +876,7 @@ void ModuleArticles::onArticleEstimation(int)
 void ModuleArticles::onEstimer()
 {
     const QString maison = estMaison_->currentText().simplified();
-    if (maison.isEmpty()) {
+    if (estMaison_->currentData().toString().isEmpty()) {
         montrerToast("Choisissez ou saisissez la maison de couture.", "warn");
         return;
     }
@@ -937,41 +911,66 @@ void ModuleArticles::onAppliquerPrix()
 
 void ModuleArticles::onCertificat()
 {
-    if (!trouver(estArticle_->currentData().toInt())) {
+    const Article *article = trouver(estArticle_->currentData().toInt());
+    if (!article) {
         montrerToast("Choisissez d'abord un article dans la liste.", "warn");
         return;
     }
-    const QString dossier = QFileDialog::getExistingDirectory(this, "Dossier où enregistrer le certificat et la fiche d'origine",
-                                                              QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
-    if (dossier.isEmpty()) return;
-    genererDocuments(dossier);
+    const QString nomImage = QString("Certificat_%1.png").arg(article->getId(), 4, 10, QChar('0'));
+    const QString chemin = QFileDialog::getSaveFileName(this, "Enregistrer le certificat PNG",
+        QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(nomImage),
+        "Image PNG (*.png)");
+    if (chemin.isEmpty()) return;
+    genererDocuments(chemin);
 }
 
-// Écrit dans le dossier : la fiche d'origine (PDF) puis le certificat (PDF) dont le QR code renvoie vers cette fiche.
-bool ModuleArticles::genererDocuments(const QString &dossier)
+static QString contenuQrCertificat(const Article &a, double prix)
+{
+    const Article::Prescription presc = Article::prescriptionEntretien(a);
+    const QString ref = QString("CERT-%1-%2").arg(a.getId(), 4, 10, QChar('0')).arg(QDate::currentDate().year());
+    return QString(
+        "CERTIFICAT D'AUTHENTICITE - Atelier Vintage Couture\n"
+        "Ref: %1\n"
+        "Article: %2\n"
+        "Maison: %3 (%4s)\n"
+        "Categorie: %5 | Etat: %6\n"
+        "Matiere: %7\n"
+        "Lavage: %8\n"
+        "Repassage: %9\n"
+        "Prix estime: %10\n"
+        "Delivre le: %11")
+        .arg(ref,
+             a.getNom(),
+             a.getMaison(),
+             QString::number(a.getDecennie()),
+             a.getCategorie(),
+             a.getEtat(),
+             presc.matierePremiere,
+             presc.temperatureLavage,
+             presc.temperatureRepassage)
+        .arg(formatPrix(prix),
+             QDate::currentDate().toString("dd/MM/yyyy"));
+}
+
+// Écrit dans le dossier le certificat d'authenticité (PDF) avec un QR code lisible par tout smartphone.
+bool ModuleArticles::genererDocuments(const QString &cheminCert)
 {
     const Article *a = trouver(estArticle_->currentData().toInt());
     if (!a) return false;
     const double prix = derniereEstimation_ > 0 ? derniereEstimation_ : a->getPrix();
-    const QDir d(dossier);
-    const QString cheminFiche = d.filePath(QString("Fiche_origine_%1.pdf").arg(a->getId(), 4, 10, QChar('0')));
-    const QString cheminCert = d.filePath(QString("Certificat_%1.pdf").arg(a->getId(), 4, 10, QChar('0')));
     QString err;
-    if (!ecrireFicheOrigine(*a, prix, cheminFiche, &err)) { montrerToast(err, "err"); return false; }
-    const QString lien = lienFiche(cheminFiche, estLien_->text());
-    if (!ecrireCertificat(*a, prix, cheminCert, lien, &err)) { montrerToast(err, "err"); return false; }
+    const QString donneesQr = contenuQrCertificat(*a, prix);
+    if (!ecrireCertificat(*a, prix, cheminCert, donneesQr, &err)) { montrerToast(err, "err"); return false; }
 
     CodeQr qr;
-    if (CodeQr::encoder(lien.toUtf8(), qr)) {
+    if (CodeQr::encoder(donneesQr.toUtf8(), qr, CodeQr::L)) {
         estQr_->setText(QString());
-        estQr_->setPixmap(QPixmap::fromImage(qr.image(4, 2)).scaled(estQr_->size() - QSize(8, 8), Qt::KeepAspectRatio, Qt::FastTransformation));
+        estQr_->setPixmap(QPixmap::fromImage(qr.image(6, 4)).scaled(estQr_->size() - QSize(6, 6), Qt::KeepAspectRatio, Qt::FastTransformation));
     }
-    derniereFiche_ = cheminFiche;
+    derniereFiche_ = cheminCert;
     btnOuvrirFiche_->setEnabled(true);
-    estLienInfo_->setText(estLien_->text().trimmed().isEmpty()
-                              ? "Le QR ouvre la fiche d'origine sur cet ordinateur : " + QDir::toNativeSeparators(cheminFiche)
-                              : "Le QR renvoie vers : " + lien);
-    montrerToast("Certificat et fiche d'origine enregistrés dans " + QDir::toNativeSeparators(dossier), "ok");
+    estLienInfo_->setText("Le QR contient les informations du certificat. Image : " + QDir::toNativeSeparators(cheminCert));
+    montrerToast("Image enregistrée : " + QDir::toNativeSeparators(cheminCert), "ok");
     return true;
 }
 
@@ -982,15 +981,6 @@ void ModuleArticles::onOuvrirFiche()
         return;
     }
     QDesktopServices::openUrl(QUrl::fromLocalFile(derniereFiche_));
-}
-
-// Adresse contenue dans le QR : adresse en ligne (si saisie) + nom du fichier, sinon fichier local (file:///...)
-QString ModuleArticles::lienFiche(const QString &cheminFiche, const QString &base)
-{
-    QString b = base.trimmed();
-    if (b.isEmpty()) return QUrl::fromLocalFile(QFileInfo(cheminFiche).absoluteFilePath()).toString();
-    while (b.endsWith('/')) b.chop(1);
-    return b + "/" + QFileInfo(cheminFiche).fileName();
 }
 
 // Écrit un document HTML dans un PDF A4 (résolution 96 ppp : les tailles en pt et px du HTML sont respectées)
@@ -1044,15 +1034,13 @@ bool ModuleArticles::ecrireFicheOrigine(const Article &a, double prixEstime, con
         "<hr/>"
         "<h2 style='color:#1e2f47;font-size:16pt'>%2</h2>"
         "<table style='font-size:11pt'>%3%4%5%6%7%8</table>"
-        "<h3 style='color:#1e2f47;font-size:13pt;margin-top:18px'>Provenance et historique</h3>"
-        "<p style='font-size:11pt;line-height:140%'>%9</p>"
         "<p style='font-size:11pt'>Prix estimé : <b style='color:#8b2635;font-size:13pt'>%10</b></p>"
         "<p style='font-size:9pt;color:#5d6b75'>Fiche n° %11 — éditée le %12 — document consulté depuis le QR code du certificat d'authenticité.</p>")
         .arg(enteteLogo(images), a.getNom().toHtmlEscaped(),
              lignePdf("Maison de couture", a.getMaison()), lignePdf("Décennie", QString::number(a.getDecennie()) + "s"),
              lignePdf("Catégorie", a.getCategorie()), lignePdf("État de conservation", a.getEtat()),
              lignePdf("Statut", a.getStatut()), lignePdf("Date d'entrée à l'atelier", a.getDate().toString("dd/MM/yyyy")))
-        .arg(a.getOrigine().toHtmlEscaped(), formatPrix(prixEstime), referencePdf(a), QDate::currentDate().toString("dd/MM/yyyy"));
+        .arg(formatPrix(prixEstime), referencePdf(a), QDate::currentDate().toString("dd/MM/yyyy"));
     return htmlVersPdf(html, images, chemin, QString("Fiche d'origine — %1").arg(a.getNom()), erreur);
 }
 
@@ -1060,34 +1048,49 @@ bool ModuleArticles::ecrireCertificat(const Article &a, double prixEstime, const
                                       QString *erreur)
 {
     CodeQr qr;
-    if (!CodeQr::encoder(lien.toUtf8(), qr)) {
-        if (erreur) *erreur = "Le lien est trop long pour être placé dans un QR code.";
+    if (!CodeQr::encoder(lien.toUtf8(), qr, CodeQr::L)) {
+        if (erreur) *erreur = "L’adresse est trop longue pour être placée dans un QR code.";
         return false;
     }
-    QMap<QString, QImage> images;
-    const QString logo = enteteLogo(images);
-    images["qr"] = qr.image(10, 4);          // 10 pixels par module : net à l'impression comme à l'écran
-    const QString html = QString(
-        "<div align='center'>%1"
-        "<h1 style='color:#1e2f47;font-size:26pt;margin-bottom:0'>Certificat d'authenticité</h1>"
-        "<p style='color:#8b2635;font-size:12pt;margin-top:2px'>Atelier Vintage Couture</p></div>"
-        "<hr/><p style='font-size:11pt'>L'atelier certifie que l'article ci-dessous figure à son catalogue "
-        "et a été examiné par ses soins.</p>"
-        "<table style='font-size:11pt'>%2%3%4%5%6%7</table>"
-        "<p style='font-size:11pt'>Prix estimé : <b style='color:#8b2635;font-size:14pt'>%8</b></p>"
-        "<table style='margin-top:14px'><tr>"
-        "<td style='padding-right:18px'><img src='qr' width='170' height='170'/></td>"
-        "<td style='vertical-align:middle'><p style='font-size:12pt;color:#1e2f47'><b>Fiche d'origine</b></p>"
-        "<p style='font-size:10pt'>Scannez ce QR code pour consulter la fiche d'origine de l'article "
-        "(provenance et historique) au format PDF.</p>"
-        "<p style='font-size:8pt;color:#5d6b75'>%9</p></td></tr></table>"
-        "<p style='font-size:9pt;color:#5d6b75'>Référence du certificat : <b>CERT-%10</b> — délivré le %11</p>"
-        "<br/><p style='font-size:10pt'>Signature de l'atelier : ______________________</p>")
-        .arg(logo, lignePdf("Article", a.getNom()), lignePdf("Maison de couture", a.getMaison()),
-             lignePdf("Décennie", QString::number(a.getDecennie()) + "s"), lignePdf("Catégorie", a.getCategorie()),
-             lignePdf("État", a.getEtat()), lignePdf("Statut", a.getStatut()))
-        .arg(formatPrix(prixEstime), lien.toHtmlEscaped(), referencePdf(a), QDate::currentDate().toString("dd/MM/yyyy"));
-    return htmlVersPdf(html, images, chemin, QString("Certificat d'authenticité — %1").arg(a.getNom()), erreur);
+    const Article::Prescription presc = Article::prescriptionEntretien(a);
+    QImage image(1240, 1754, QImage::Format_ARGB32_Premultiplied);
+    image.fill(QColor("#fffdf8"));
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(QColor("#d6c5a3"), 5));
+    p.drawRoundedRect(QRect(28, 28, 1184, 1698), 24, 24);
+    const QImage logo(":/images/logo.png");
+    if (!logo.isNull()) p.drawImage(QRect(90, 75, 360, 145), logo.scaled(360, 145, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    p.setPen(QColor("#1e2f47"));
+    p.setFont(QFont("Georgia", 34, QFont::Bold));
+    p.drawText(QRect(80, 255, 1080, 70), Qt::AlignCenter, "CERTIFICAT D’AUTHENTICITÉ");
+    p.setPen(QColor("#8b2232"));
+    p.setFont(QFont("Segoe UI", 22, QFont::DemiBold));
+    p.drawText(QRect(80, 330, 1080, 45), Qt::AlignCenter, "Atelier Vintage Couture");
+    p.setPen(QColor("#d6c5a3")); p.drawLine(100, 405, 1140, 405);
+    p.setPen(QColor("#1e2f47")); p.setFont(QFont("Segoe UI", 22, QFont::Bold));
+    p.drawText(QRect(110, 460, 1020, 60), Qt::AlignLeft, a.getNom());
+    p.setFont(QFont("Segoe UI", 17));
+    const QStringList rows = {"Maison de couture : " + a.getMaison(),
+        "Décennie : " + QString::number(a.getDecennie()) + "s", "Catégorie : " + a.getCategorie(),
+        "État : " + a.getEtat(), "Matière : " + presc.matierePremiere,
+        "Lavage : " + presc.temperatureLavage, "Repassage : " + presc.temperatureRepassage,
+        "Prix estimé : " + formatPrix(prixEstime), "Référence : CERT-" + referencePdf(a),
+        "Délivré le : " + QDate::currentDate().toString("dd/MM/yyyy")};
+    int y = 565;
+    for (const QString &row : rows) { p.drawText(QRect(120, y, 1000, 42), Qt::AlignLeft | Qt::AlignVCenter, row); y += 62; }
+    p.setPen(QColor("#5d6b75")); p.setFont(QFont("Segoe UI", 15));
+    p.drawText(QRect(120, y + 5, 650, 100), Qt::AlignLeft | Qt::TextWordWrap,
+        "Scannez le QR code pour afficher les informations du certificat.");
+    p.drawImage(QRect(830, y - 15, 280, 280), qr.image(8, 4));
+    p.setPen(QColor("#1e2f47"));
+    p.drawText(QRect(120, 1600, 1000, 50), Qt::AlignLeft, "Signature de l’atelier : __________________________");
+    p.end();
+    if (!image.save(chemin, "PNG")) {
+        if (erreur) *erreur = "Impossible d’enregistrer l’image du certificat : " + chemin;
+        return false;
+    }
+    return true;
 }
 
 // ----------------------------------------------------------------------------------------------------------
