@@ -1,8 +1,8 @@
-// article.h — entité « Article » (table SQLite ARTICLE, base locale).
+// article.h — entité « Article » (table Oracle ARTICLE, modèle physique v5).
 //
 // TOUTES les requêtes SQL du module Articles sont dans cette classe (architecture modèle-vue du prof) :
 // la page (ModuleArticles) ne fait qu'appeler ajouter() / afficher() / modifier() / supprimer() et les
-// méthodes de lecture ci-dessous. La connexion SQLite unique est ouverte dans main.cpp.
+// méthodes de lecture ci-dessous. La connexion Oracle unique est ouverte dans main.cpp.
 #pragma once
 #include <QDate>
 #include <QList>
@@ -18,12 +18,13 @@ public:
     // Saisie brute venant du formulaire (texte tel que tapé) : validée par verifier() avant tout accès SQL.
     struct Saisie {
         QString nom, maison, decennie, etat, prix, categorie, origine, statut;
+        int idService = 0;
         QDate date;
     };
 
     Article() = default;
     Article(int id, const QString &nom, const QString &maison, int decennie, const QString &etat, double prix,
-            const QString &categorie, const QString &origine, const QString &statut, const QDate &date);
+            const QString &categorie, const QString &origine, const QString &statut, int idService, const QDate &date);
 
     int getId() const { return id; }
     QString getNom() const { return nom; }
@@ -34,13 +35,14 @@ public:
     QString getCategorie() const { return categorie; }
     QString getOrigine() const { return origine; }
     QString getStatut() const { return statut; }
+    int getIdService() const { return idService; }
     QDate getDate() const { return date; }
     void setId(int v) { id = v; }
     void setPrix(double v) { prix = v; }
     QString erreur() const { return erreur_; }
 
     // --- CRUD (SQL préparé, bindValue) ---
-    bool ajouter();                 // INSERT ... ; renseigne l'ID généré
+    bool ajouter();                 // INSERT ... ARTICLE_SEQ.NEXTVAL ; renseigne l'ID généré
     QSqlQueryModel *afficher();     // SELECT pour le tableau (l'appelant détruit le modèle)
     bool modifier();                // UPDATE ... WHERE ID = :id
     bool supprimer(int idArticle);  // DELETE ... WHERE ID = :id
@@ -49,7 +51,8 @@ public:
     static QVector<Article> tous(QString *erreur = nullptr);     // lit via afficher()
     static bool tableAccessible(QString *erreur = nullptr);
     static bool existe(const QString &nom, const QString &maison, int ignorerId = 0);
-    static QString messageErreur(const QString &texteErreur);    // message lisible pour une erreur SQL
+    static QList<int> services(QString *erreur = nullptr);       // ID des services (clé étrangère ID_SERVICE)
+    static QString messageErreur(const QString &texteOracle);    // message lisible pour une erreur ORA-xxxxx
 
     // --- contrôle de saisie (aucun SQL) : champ -> message ; vide = saisie valide ; remplit *out ---
     static QMap<QString, QString> verifier(const Saisie &s, Article *out = nullptr);
@@ -66,7 +69,6 @@ public:
     static QStringList maisons();
     static QList<int> decennies();
 
-    // --- prescription d'entretien (certificat d'authenticité & catalogue PDF) ---
     struct Prescription {
         QString matierePremiere;
         QString temperatureLavage;
@@ -74,7 +76,6 @@ public:
         QString modeEmploi;
     };
     static Prescription prescriptionEntretien(const Article &a);
-
     // --- métier innovant : estimation du prix (aucun SQL) ---
     struct Estimation { double total = 0; double base = 0, maison = 0, decennie = 0, etat = 0; };
     static Estimation estimerPrix(const QString &maison, int decennie, const QString &etat);
@@ -86,6 +87,7 @@ private:
     QString etat;
     double prix = 0;
     QString categorie, origine, statut;
+    int idService = 0;
     QDate date;
     QString erreur_;
 };

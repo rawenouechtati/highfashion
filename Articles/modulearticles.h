@@ -1,21 +1,20 @@
 // modulearticles.h — widget « Articles » à placer dans la page PArticle de la fenêtre principale.
 //
-// Quatre sections dans un QTabWidget : Catalogue (tableau + fiche : CRUD avec contrôle de saisie),
-// Statistiques (articles par décennie), Estimation (métier innovant : estimation du prix + certificat PDF)
-// et Catalogue illustré (photo + description de chaque article, export du catalogue complet en PDF).
-// Toute la persistance passe par la classe entité Article (table SQLite ARTICLE) : aucune requête SQL ici.
+// Trois sections dans un QTabWidget : Catalogue (tableau + fiche : CRUD avec contrôle de saisie),
+// Statistiques (articles par décennie) et Estimation (métier innovant : estimation du prix + certificat PDF).
+// Toute la persistance passe par la classe entité Article (table Oracle ARTICLE) : aucune requête SQL ici.
 #pragma once
 #include "article.h"
 #include <QMap>
 #include <QSet>
 #include <QWidget>
+#include <QListWidget>
+#include <QPlainTextEdit>
 
 class QComboBox;
 class QDateEdit;
 class QLabel;
 class QLineEdit;
-class QListWidget;
-class QPlainTextEdit;
 class QPushButton;
 class QSortFilterProxyModel;
 class QSqlQueryModel;
@@ -39,7 +38,7 @@ class ModuleArticles : public QWidget
 public:
     explicit ModuleArticles(QWidget *parent = nullptr);
 
-    bool charger();       // premier chargement depuis la base (false = page d'erreur affichée)
+    bool charger();       // premier chargement depuis Oracle (false = page d'erreur affichée)
     void rafraichir();    // relit la table : à appeler à chaque affichage de la page
 
     // métier innovant : certificat d'authenticité (PDF) avec QR code -> fiche d'origine de l'article (PDF).
@@ -47,8 +46,9 @@ public:
     static bool ecrireFicheOrigine(const Article &a, double prixEstime, const QString &chemin, QString *erreur = nullptr);
     static bool ecrireCertificat(const Article &a, double prixEstime, const QString &chemin, const QString &lien,
                                  QString *erreur = nullptr);
-    bool genererDocuments(const QString &cheminImage);   // enregistre l’image du certificat à l’emplacement choisi
-    bool exporterCatalogue(const QString &chemin);   // catalogue illustré (tous les articles, avec photos) en PDF
+    static QString lienFiche(const QString &cheminFiche, const QString &adresseEnLigne);   // contenu du QR code
+    bool genererDocuments(const QString &dossier);
+    bool exporterCatalogue(const QString &chemin);   // fiche d'origine + certificat dans ce dossier
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -100,8 +100,8 @@ private:
     int idCourant_ = 0;                 // 0 = nouvel article (mode ajout)
     QSet<QString> touches_;             // champs déjà modifiés : leur erreur est affichée
     double derniereEstimation_ = 0;
-    QString derniereFiche_;             // chemin de la dernière fiche d'origine générée
-    QString dernierCatalogue_;          // chemin du dernier catalogue PDF exporté
+    QString derniereFiche_;
+    QString dernierCatalogue_;             // chemin de la dernière fiche d'origine générée
 
     // --- structure ---
     QStackedWidget *stack_ = nullptr;
@@ -118,8 +118,8 @@ private:
     QComboBox *tri_ = nullptr;
     QLabel *compte_ = nullptr;
     QLabel *ficheTitre_ = nullptr;
-    QLineEdit *nom_ = nullptr, *prix_ = nullptr;
-    QComboBox *maison_ = nullptr, *decennie_ = nullptr, *categorie_ = nullptr, *etat_ = nullptr, *statut_ = nullptr;
+    QLineEdit *nom_ = nullptr, *prix_ = nullptr, *origine_ = nullptr;
+    QComboBox *maison_ = nullptr, *decennie_ = nullptr, *categorie_ = nullptr, *etat_ = nullptr, *statut_ = nullptr, *service_ = nullptr;
     QDateEdit *date_ = nullptr;
     QMap<QString, QLabel *> erreurs_;
     QPushButton *btnEnregistrer_ = nullptr, *btnModifier_ = nullptr, *btnSupprimer_ = nullptr;
@@ -131,9 +131,9 @@ private:
     // estimation
     QComboBox *estArticle_ = nullptr, *estMaison_ = nullptr, *estDecennie_ = nullptr, *estEtat_ = nullptr;
     QLabel *estResultat_ = nullptr, *estQr_ = nullptr, *estLienInfo_ = nullptr;
+    QLineEdit *estLien_ = nullptr;
     QPushButton *btnAppliquer_ = nullptr, *btnCertificat_ = nullptr, *btnOuvrirFiche_ = nullptr;
 
-    // catalogue illustré
     QListWidget *catListe_ = nullptr;
     QLineEdit *catRecherche_ = nullptr;
     QLabel *catTitre_ = nullptr, *catPhoto_ = nullptr, *catInfo_ = nullptr, *catCompte_ = nullptr;
@@ -141,7 +141,6 @@ private:
     QPushButton *btnCatPhoto_ = nullptr, *btnCatRetirer_ = nullptr, *btnCatDescription_ = nullptr, *btnCatAuto_ = nullptr;
     QPushButton *btnCatExporter_ = nullptr, *btnCatOuvrir_ = nullptr;
     int catIdCourant_ = 0;
-
     QLabel *toast_ = nullptr;
     QTimer *toastTimer_ = nullptr;
 };
