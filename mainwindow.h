@@ -10,16 +10,23 @@
 #include <QHash>
 #include <QRect>
 #include <QSize>
+#include <QStringList>
 #include "service.h"       // module Service
 #include "employe.h"       // module Employe
 #include "posteTravail.h"  // module Employe
 #include "evenement.h"      // module Evenement
+
+namespace Mat { class ModuleMatieres; }   // module Matieres premieres (dossier Matieres/)
+namespace Art { class ModuleArticles; }   // module Articles (dossier Articles/)
+namespace Cli { class ModuleClients; }    // module Clients (dossier Clients/)
 
 class QLabel;
 class QListWidgetItem;
 class QTextEdit;
 class QPushButton;
 class QComboBox;
+class QSpinBox;
+class QDoubleSpinBox;
 class QScrollArea;
 class QBoxLayout;
 class QResizeEvent;
@@ -37,7 +44,7 @@ namespace Ui { class MainWindow; }
 QT_END_NAMESPACE
 
 // ==========================================================================
-// === MODULE CLIENT : widget de diagramme (repartition des clients par tranche de points) ===
+// === MODULE CLIENT : widget de diagramme (repartition des clients par niveau) ===
 // ==========================================================================
 class DiagrammeWidget : public QWidget
 {
@@ -45,7 +52,8 @@ public:
     explicit DiagrammeWidget(QWidget *parent = nullptr) : QWidget(parent) {
         setMinimumHeight(120);
     }
-    void setDonnees(const QVector<int> &c, int sel) { comptes = c; trancheSel = sel; update(); }
+    void setDonnees(const QVector<int> &c, int sel, const QStringList &n = QStringList())
+    { comptes = c; trancheSel = sel; noms = n; update(); }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -53,6 +61,7 @@ protected:
 private:
     QVector<int> comptes = QVector<int>(5, 0);
     int trancheSel = -1;
+    QStringList noms;                       // noms des barres (Bronze, Argent, Or)
 };
 
 class MainWindow : public QMainWindow
@@ -114,10 +123,12 @@ private slots:
     void onModifier();
     void onSupprimer();
     void onPlanning();
+    void onPreparerMailClient();       // e-mail au client (confirmation / rappel / retard) via mailto:
 
 
 private:
     void initialiserModuleService();
+    void remplirListesService();   // combos Article / Client / Employe (Oracle)
     void setupSidebar();
     void setupHeader();
     void setupFiche();
@@ -133,9 +144,14 @@ private:
     void fillForm(int idx);
     void updateChart();
     void updateBanner();
+    void trierServices(int col, Qt::SortOrder ordre);   // tri du tableau (clic sur un en-tete)
+    int m_triCol = -1;                                  // colonne de tri courante (-1 = aucun)
+    Qt::SortOrder m_triOrdre = Qt::AscendingOrder;
     void updateCount();
     QVector<int> trouverConflits(const Service &s, int ignore) const;
     void verifierConflit();
+    void rafraichirAlertes(const Service &s);   // panneau "Alertes du service" (alertes intelligentes)
+    QTimer *m_timerAlertes = nullptr;           // re-verifie les alertes toutes les heures
 
     QVector<Service> m_services;
     int m_current = -1;
@@ -144,7 +160,12 @@ private:
     QLabel      *lblSoldeVal = nullptr;
     QLabel      *lblBenefVal = nullptr;
     QLabel      *lblCount = nullptr;
-    QTextEdit   *txtAlertes = nullptr;
+    QTextEdit   *txtAlertes = nullptr;          // panneau "Caution & penalite de retard"
+    QDoubleSpinBox *spinCaution = nullptr;      // caution demandee (Location)
+    QComboBox   *cmbModeleMail = nullptr;       // Automatique / Confirmation / Rappel / Retard
+    bool m_cautionManuelle = false;             // true si la caution a ete saisie a la main
+    Service serviceDepuisFormulaire() const;    // service courant avec les valeurs du formulaire
+    QPushButton *btnMailClient = nullptr;
     QPushButton *btnExportPDF = nullptr;
     QPushButton *btnRappels = nullptr;
     QPushButton *btnGenerer = nullptr;
@@ -202,8 +223,14 @@ private:
     QComboBox *m_comboServiceEmploye = nullptr;         // liste des services (SERVICE.ID memorise, TYPE_SERVICE affiche)
     ValidationFormulaire *m_validationEmploye = nullptr; // messages d'erreur sous les champs de la fiche
     RepartitionPostes *m_repartition = nullptr;   // "Statistiques des employes" : barre de repartition par poste
-    PlanPostes *m_planPostesGerant = nullptr;   // tableau de bord (page Gerant, lecture seule)
-    PlanPostes *m_planPostesEmploye = nullptr;  // tableau de bord (Mon espace, avec Prendre/Liberer)
+    PlanPostes *m_planPostesGerant = nullptr;   // plan de l'atelier (page Gerant, lecture seule)
+    PlanPostes *m_planPostesEmploye = nullptr;  // plan de l'atelier (Mon espace, avec Prendre/Liberer)
+    QPushButton *m_boutonMonPoste = nullptr;    // puce "Mon poste : ..." (Mon espace), ouvre le plan 3D
+    QLabel *m_pictoMonPoste = nullptr;          // carte "Mon poste de travail" (Mon espace)
+    QLabel *m_titreMonPoste = nullptr;
+    QLabel *m_detailMonPoste = nullptr;
+    QLabel *m_valeursStatut[3] = {nullptr, nullptr, nullptr};   // tuiles "Actifs / En conge / Inactifs"
+    QMap<int, QString> m_libellesServices;      // ID_SERVICE -> type de service (fiche d'un poste en 3D)
     QTimer *m_timerPostes = nullptr;        // rafraichit le plan : plusieurs instances partagent la base
     // === FIN MODULE EMPLOYE ===
 
@@ -226,6 +253,8 @@ private slots:
 
 private:
     void initialiserModuleClient();     // ex-constructeur du module : connexions, interface, style
+    void ouvrirModuleClients();         // nouvelle interface Clients (Clients/moduleclients.*), creee au 1er affichage
+    Cli::ModuleClients *m_moduleClients = nullptr;
     void viderChampsClient();
     bool emailClientValide(const QString &email) const;
     void chargerClients();              // SELECT via Client::afficher, appele a chaque affichage de la page
@@ -243,20 +272,36 @@ private:
     QString m_styleMenuActifClient;
     QString m_styleMenuNormalClient;
     DiagrammeWidget *m_diagrammeClient = nullptr;
+    QComboBox *m_cmbNiveauClient = nullptr;     // niveau de fidelite (Bronze, Argent, Or)
+    QComboBox *m_cmbStatutClient = nullptr;     // statut (Actif, Inactif)
     QHash<QWidget*, QRect> m_geomOrigClient;
     QSize m_baseSizeClient;
     // === FIN MODULE CLIENT ===
 
 
     // ==========================================================================
-    // === MODULE ARTICLE ===   (a integrer)
+    // === MODULE ARTICLE ===   (Aziz)
     // ==========================================================================
+private slots:
+    void onDeconnexionArticleClicked();
+
+private:
+    void initialiserModuleArticle();      // menu lateral : utilisateur, logo
+    void ouvrirModuleArticle();           // cree le widget au 1er affichage, puis relit Oracle a chaque affichage
+    Art::ModuleArticles *m_moduleArticles = nullptr;   // onglets Catalogue / Statistiques / Estimation (Articles/)
     // === FIN MODULE ARTICLE ===
 
 
     // ==========================================================================
-    // === MODULE MATIERE PREMIERE ===   (a integrer)
+    // === MODULE MATIERE PREMIERE ===   (Ahmed)
     // ==========================================================================
+private slots:
+    void onDeconnexionMatiereClicked();
+
+private:
+    void initialiserModuleMatiere();      // menu lateral : utilisateur, logo
+    void ouvrirModuleMatiere();           // cree le widget au 1er affichage, puis relit Oracle a chaque affichage
+    Mat::ModuleMatieres *m_moduleMatieres = nullptr;   // onglets Tableau de bord / Matieres / Mouvements (Matieres/)
     // === FIN MODULE MATIERE PREMIERE ===
 
 

@@ -1,11 +1,19 @@
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
 #include "service.h"
+#include "modulematieres.h"   // module Matieres premieres (dossier Matieres/)
+#include "modulearticles.h"    // module Articles (dossier Articles/)
+#include "moduleclients.h"     // module Clients (dossier Clients/)
 #include <QSqlQuery>
 #include <QSqlError>
 #include <algorithm>
 #include <QApplication>
 #include <QComboBox>
+#include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <QSignalBlocker>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QDebug>
 #include <QDirIterator>
 #include <QDateEdit>
@@ -29,6 +37,8 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QPixmap>
+#include <QImage>
+#include <QGraphicsDropShadowEffect>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
@@ -87,6 +97,18 @@
 #include "documentrh.h"
 #include "radarstatistiques.h"
 #include <QChartView>
+#include <QLineSeries>
+#include <QSplineSeries>
+#include <QCategoryAxis>
+#include <QTextBrowser>
+#include <QTime>
+#include <QPainterPath>
+#include <QStyle>
+#include <QToolTip>
+#include <QCursor>
+#include <QButtonGroup>
+#include <QPageLayout>
+#include <QMarginsF>
 #include <QDate>
 #include <QDesktopServices>
 #include <QDir>
@@ -124,6 +146,8 @@ MainWindow::MainWindow(const Employe &employeConnecte, QWidget *parent)
     initialiserModuleEmploye();   // zone MODULE EMPLOYE
     initialiserModuleClient();    // zone MODULE CLIENT
     initialiserModuleEvenement(); // zone MODULE EVENEMENT
+    initialiserModuleMatiere();   // zone MODULE MATIERE PREMIERE
+    initialiserModuleArticle();   // zone MODULE ARTICLE
 
     // Page d'accueil : la page Employes (elle s'adapte au poste de l'employe connecte).
     // La barre d'etat "Role : Responsable des services" ne concerne que la page Services.
@@ -172,21 +196,45 @@ void MainWindow::connecterNavigation()
     connect(ui->btnNavMatieresEvt,    &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
     connect(ui->btnNavDeconnexionEvt, &QPushButton::clicked, this, &MainWindow::onDeconnexionEvenementClicked);
 
-    // pages des modules pas encore integres : bouton "Retour" vers l'accueil
-    connect(ui->btnRetourArticle,   &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
-    connect(ui->btnRetourMatiere,   &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
+    // menu lateral du module Matieres premieres
+    connect(ui->btnNavEvenementsMat,  &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
+    connect(ui->btnNavArticlesMat,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
+    connect(ui->btnNavServicesMat,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
+    connect(ui->btnNavClientsMat,     &QPushButton::clicked, this, &MainWindow::allerVersClients);
+    connect(ui->btnNavEmployesMat,    &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
+    connect(ui->btnNavMatieresMat,    &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
+    connect(ui->btnNavDeconnexionMat, &QPushButton::clicked, this, &MainWindow::onDeconnexionMatiereClicked);
+
+    // menu lateral du module Articles
+    connect(ui->btnNavEvenementsArt,  &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
+    connect(ui->btnNavArticlesArt,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
+    connect(ui->btnNavServicesArt,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
+    connect(ui->btnNavClientsArt,     &QPushButton::clicked, this, &MainWindow::allerVersClients);
+    connect(ui->btnNavEmployesArt,    &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
+    connect(ui->btnNavMatieresArt,    &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
+    connect(ui->btnNavDeconnexionArt, &QPushButton::clicked, this, &MainWindow::onDeconnexionArticleClicked);
 
     // a chaque changement de page : la barre d'etat ("Role : Responsable des services") ne concerne
     // que la page Services, et la liste des clients est rechargee depuis la base
     connect(ui->SWSmartStitch, &QStackedWidget::currentChanged, this, [this](int index) {
         statusBar()->setVisible(index == PageService);
-        if (index == PageClient)
+        if (index == PageClient) {
             chargerClients();
+            ouvrirModuleClients();   // nouvelle interface Clients (Clients/)
+        }
+        if (index == PageMatiere)
+            ouvrirModuleMatiere();   // les matieres sont relues dans Oracle a chaque affichage
+        if (index == PageArticle)
+            ouvrirModuleArticle();   // les articles sont relus dans Oracle a chaque affichage
     });
 }
 
 void MainWindow::allerVersEmployes()   { ui->SWSmartStitch->setCurrentIndex(PageEmploye); }
-void MainWindow::allerVersServices()   { ui->SWSmartStitch->setCurrentIndex(PageService); }
+void MainWindow::allerVersServices()
+{
+    remplirListesService();   // relit articles, clients et employés à chaque ouverture de la page
+    ui->SWSmartStitch->setCurrentIndex(PageService);
+}
 void MainWindow::allerVersClients()    { ui->SWSmartStitch->setCurrentIndex(PageClient); }
 void MainWindow::allerVersArticles()   { ui->SWSmartStitch->setCurrentIndex(PageArticle); }
 void MainWindow::allerVersMatieres()   { ui->SWSmartStitch->setCurrentIndex(PageMatiere); }
@@ -260,6 +308,164 @@ static QString dt(double v)
     return QString("%1 DT").arg(v, 0, 'f', (v == qFloor(v)) ? 0 : 2);
 }
 
+// Libellé affiché à l'utilisateur pour un service : la référence (jamais l'ID interne)
+static QString refService(const Service &s)
+{
+    return s.reference.isEmpty() ? s.type : s.reference;
+}
+
+// Remplit les combos Article / Client / Employé avec les données Oracle (en gardant la sélection)
+void MainWindow::remplirListesService()
+{
+    auto remplir = [](QComboBox *c, const QStringList &liste, bool ligneVide) {
+        if (!c || liste.isEmpty()) return;          // base injoignable : on ne vide pas la liste
+        const QString courant = c->currentText();
+        QSignalBlocker blocage(c);
+        c->clear();
+        if (ligneVide) c->addItem("");              // première ligne vide (champ facultatif)
+        c->addItems(liste);
+        if (courant.isEmpty())
+            c->setCurrentIndex(ligneVide ? 0 : -1);
+        else
+            c->setCurrentIndex(c->findText(courant));
+    };
+    remplir(ui->cmbArticle, Service::listerArticles(), false);
+    {   // Client : l'ID Oracle de chaque client est mémorisé dans les données de la ligne
+        const ListeChoix clients = Service::listerClients();
+        if (!clients.isEmpty()) {
+            const int courant = ui->cmbClient->currentData().toInt();
+            QSignalBlocker blocage(ui->cmbClient);
+            ui->cmbClient->clear();
+            ui->cmbClient->addItem("", 0);               // ligne vide : client facultatif
+            for (const auto &c : clients)
+                ui->cmbClient->addItem(c.second, c.first);
+            const int i = ui->cmbClient->findData(courant);
+            ui->cmbClient->setCurrentIndex(i >= 0 ? i : 0);
+        }
+    }
+    remplir(cmbEmploye,     Service::listerEmployes(), false);
+}
+
+// ---------- Fond image de la page Services ----------
+// Dessine une image en fond d'un widget (remplit toute la surface, centrée, sans déformation),
+// puis un voile crème semi-transparent pour que le texte et le tableau restent lisibles.
+namespace {
+class FondImage : public QObject
+{
+public:
+    // voileAlpha : voile crème (0 à 255) ; flou : 1 = net, 3 = léger, 6 = fort ;
+    // desaturation : 0 à 100 (% de gris mélangé aux couleurs, pour les adoucir)
+    FondImage(QWidget *cible, const QPixmap &image, int voileAlpha, int flou = 3, int desaturation = 30)
+        : QObject(cible), m_src(image), m_alpha(voileAlpha),
+          m_flou(qMax(1, flou)), m_desat(qBound(0, desaturation, 100))
+    {
+        cible->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::Paint && !m_src.isNull()) {
+            QWidget *w = static_cast<QWidget *>(o);
+            const qreal dpr = w->devicePixelRatioF();
+            const QSize cible = (w->size() * dpr).expandedTo(QSize(1, 1));
+            if (cible != m_cibleCache || !qFuzzyCompare(dpr, m_dprCache)) {   // recalcul seulement si la taille change
+                m_cibleCache = cible;
+                m_dprCache = dpr;
+                // flou : on réduit l'image puis on la ré-agrandit (lissage), et on adoucit les couleurs
+                // sur la petite version (rapide, même pendant le redimensionnement)
+                QImage petit = m_src.scaled(cible / m_flou, Qt::KeepAspectRatioByExpanding,
+                                            Qt::SmoothTransformation)
+                                   .toImage().convertToFormat(QImage::Format_ARGB32);
+                for (int y = 0; y < petit.height(); ++y) {
+                    QRgb *ligne = reinterpret_cast<QRgb *>(petit.scanLine(y));
+                    for (int x = 0; x < petit.width(); ++x) {
+                        const int g = qGray(ligne[x]);
+                        ligne[x] = qRgb((qRed(ligne[x])   * (100 - m_desat) + g * m_desat) / 100,
+                                        (qGreen(ligne[x]) * (100 - m_desat) + g * m_desat) / 100,
+                                        (qBlue(ligne[x])  * (100 - m_desat) + g * m_desat) / 100);
+                    }
+                }
+                m_cache = QPixmap::fromImage(petit).scaled(cible, Qt::KeepAspectRatioByExpanding,
+                                                           Qt::SmoothTransformation);
+                m_cache.setDevicePixelRatio(dpr);
+            }
+            QPainter p(w);
+            const QSizeF s = QSizeF(m_cache.size()) / dpr;
+            p.drawPixmap(QPointF((w->width() - s.width()) / 2.0,
+                                 (w->height() - s.height()) / 2.0), m_cache);
+            if (m_alpha > 0)
+                p.fillRect(w->rect(), QColor(250, 245, 238, m_alpha));   // voile crème (0 = aucun)
+        }
+        return false;   // le widget se dessine ensuite normalement
+    }
+
+private:
+    QPixmap m_src, m_cache;
+    QSize   m_cibleCache;
+    qreal   m_dprCache = 0;
+    int     m_alpha;
+    int     m_flou;
+    int     m_desat;
+};
+
+// Cherche l'image de fond dans les ressources (.qrc), quel que soit son préfixe,
+// puis à côté de l'exécutable.
+QPixmap chargerFondService()
+{
+    const QStringList noms = { "atelier_vintage", "atelier_de_couture" };
+    QDirIterator it(":/", QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString chemin = it.next();
+        const QString nom = QFileInfo(chemin).fileName().toLower();
+        for (const QString &n : noms)
+            if (nom.startsWith(n)) {
+                QPixmap pm(chemin);
+                if (!pm.isNull()) {
+                    qDebug() << "Fond Services charge depuis :" << chemin << pm.size();
+                    return pm;
+                }
+            }
+    }
+    QPixmap pm(QCoreApplication::applicationDirPath() + "/atelier_vintage.png");
+    if (pm.isNull())
+        qWarning("Image de fond du module Services introuvable (atelier_vintage.png dans le .qrc)");
+    return pm;
+}
+
+// Ajoute une règle à la feuille de style existante d'un widget (sans écraser l'ancienne)
+void ajouterStyle(QWidget *w, const QString &regle)
+{
+    QString ss = w->styleSheet().trimmed();
+    if (!ss.isEmpty() && !ss.contains('{'))      // ancienne feuille sans sélecteur : on la conserve telle quelle
+        ss = "*{" + ss + "}";
+    w->setStyleSheet(ss + regle);
+}
+
+// Fin halo blanc autour d'un texte : le noir reste lisible même sur les zones sombres de la photo,
+// sans avoir besoin d'un fond blanc ou crème.
+void ajouterHalo(QWidget *w, int flou = 7)
+{
+    if (!w) return;
+    auto *ombre = new QGraphicsDropShadowEffect(w);
+    ombre->setOffset(0, 0);
+    ombre->setBlurRadius(flou);
+    ombre->setColor(QColor(255, 255, 255, 255));
+    w->setGraphicsEffect(ombre);
+}
+
+// Bouton en forme de pilule (coins très arrondis), couleurs d'origine conservées
+void arrondirBouton(QPushButton *b, int rayon = 15)
+{
+    if (!b) return;
+    ajouterStyle(b, QString("QPushButton{border-radius:%1px;}").arg(rayon));
+    b->setCursor(Qt::PointingHandCursor);
+}
+} // namespace
+
+// Cle de tri speciale : date de debut (pas de colonne dans le tableau)
+static const int kTriDebut = 100;
+
 void MainWindow::initialiserModuleService()
 {
     // métier innovant : planning intelligent (remplace les notifications système)
@@ -274,8 +480,14 @@ void MainWindow::initialiserModuleService()
     setupStatusBar();
     setupLayout();      // assemble tous les layouts (responsive)
 
+    remplirListesService();   // Article / Client / Employé depuis la base
+
     // Chargement via la classe Service
     m_services = Service::chargerDepuisDb();
+    for (Service &sv : m_services) {             // nom du client lié (table PASSER)
+        const int ic = ui->cmbClient->findData(sv.idClient);
+        if (sv.idClient > 0 && ic >= 0) sv.client = ui->cmbClient->itemText(ic);
+    }
     ui->tableServices->setRowCount(m_services.size());
     for (int r = 0; r < m_services.size(); ++r) fillRow(r);
 
@@ -284,57 +496,123 @@ void MainWindow::initialiserModuleService()
     updateCount();
     if (ui->tableServices->rowCount() > 0)
         ui->tableServices->selectRow(0);
+
+    // alertes intelligentes : re-verifiees toutes les heures pour le service affiche
+    m_timerAlertes = new QTimer(this);
+    connect(m_timerAlertes, &QTimer::timeout, this, [this]() {
+        if (m_current >= 0 && m_current < m_services.size())
+            rafraichirAlertes(m_services[m_current]);
+    });
+    m_timerAlertes->start(60 * 60 * 1000);
+
 }
 
-// ---------- Menu latéral : logo + navigation + profil (layout vertical) ----------
+// ---------- Menu latéral : logo + navigation avec pictogrammes (layout vertical) ----------
+// Pictogramme en couleur (emoji) dessiné dans une icône : aucun fichier image à ajouter au projet
+static QIcon iconeEmoji(const QString &emoji, int px = 22)
+{
+    QPixmap pm(px * 2, px * 2);
+    pm.fill(Qt::transparent);
+    pm.setDevicePixelRatio(2.0);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    QFont f;
+    f.setFamilies({"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"});
+    f.setPixelSize(int(px * 0.8));
+    p.setFont(f);
+    p.drawText(QRect(0, 0, px, px), Qt::AlignCenter, emoji);
+    p.end();
+    return QIcon(pm);
+}
+
 void MainWindow::setupSidebar()
 {
     QFrame *sb = ui->frameSidebar;
-    sb->setFixedWidth(190);
+    sb->setFixedWidth(240);
+    sb->setStyleSheet(
+        "QFrame#frameSidebar{background:rgba(31,46,74,185);}"   // bleu translucide : la photo de fond passe derrière
+        "QLabel{background:transparent;}"
+        "QPushButton{background:transparent; color:white; border:none; border-radius:8px;"
+        "            text-align:left; padding:0px 14px; font-size:14px; font-weight:bold;}"
+        "QPushButton:hover{background:#2F4060;}"
+        "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
+        "QPushButton[actif=\"true\"]:hover{background:#A02636;}");
 
     auto *lay = new QVBoxLayout(sb);
-    lay->setContentsMargins(10, 24, 10, 14);
-    lay->setSpacing(10);
+    lay->setContentsMargins(14, 20, 14, 18);
+    lay->setSpacing(6);
 
+    // ---- logo (coins arrondis) ----
     auto *logo = new QLabel(sb);
-    logo->setFixedHeight(72);
+    logo->setFixedHeight(92);
     logo->setAlignment(Qt::AlignCenter);
-    logo->setStyleSheet("background: transparent;");
 
-    // cherche le logo dans les ressources, quel que soit son dossier
-    QString path;
-    QDirIterator it(":/", QStringList() << "logo.jpeg*", QDir::Files,
-                    QDirIterator::Subdirectories);
+    QString path;                       // cherche le logo dans les ressources, quel que soit son dossier
+    QDirIterator it(":/", QStringList() << "logo.jpeg*", QDir::Files, QDirIterator::Subdirectories);
     if (it.hasNext()) path = it.next();
-    qDebug() << "Logo trouve :" << path;
     QPixmap pm(path);
     if (path.isEmpty() || pm.isNull()) {
         qWarning("Logo introuvable ou illisible");
         logo->setText("Atelier Vintage Couture");
         logo->setWordWrap(true);
-        logo->setStyleSheet("background:transparent; color:white; font-size:16px; font-weight:bold;");
+        logo->setStyleSheet("color:white; font-size:18px; font-weight:bold;");
     } else {
-        logo->setPixmap(pm.scaled(QSize(170, 72), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        const qreal dpr = logo->devicePixelRatioF();
+        QPixmap img = pm.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        img.setDevicePixelRatio(dpr);
+        QPixmap arrondi(img.size());
+        arrondi.setDevicePixelRatio(dpr);
+        arrondi.fill(Qt::transparent);
+        QPainter p(&arrondi);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPainterPath clip;
+        clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(img.size()) / dpr), 14, 14);
+        p.setClipPath(clip);
+        p.drawPixmap(0, 0, img);
+        p.end();
+        logo->setPixmap(arrondi);
     }
     lay->addWidget(logo);
-    lay->addSpacing(30);
+    lay->addSpacing(22);
 
-    const QList<QPushButton *> nav = {ui->navTableauBordServ, ui->navArticlesServ, ui->navServicesServ,
-                                      ui->navClientsServ, ui->navEmployesServ,
-                                      ui->navEvenementsServ, ui->navMatieresServ};
-    for (QPushButton *b : nav) {
-        b->setMinimumHeight(46);
+    // ---- navigation : Événements, Articles, Services, Clients, Employés, Matières premières ----
+    ui->navTableauBordServ->hide();     // remplacé par ce nouveau menu (le bouton reste dans le .ui)
+
+    struct Entree { QPushButton *btn; QString texte; QString emoji; bool actif; };
+    const QList<Entree> entrees = {
+        {ui->navEvenementsServ, "Événements",       "📅", false},
+        {ui->navArticlesServ,   "Articles",         "👗", false},
+        {ui->navServicesServ,   "Services",         "⚙️", true},
+        {ui->navClientsServ,    "Clients",          "👥", false},
+        {ui->navEmployesServ,   "Employés",         "👤", false},
+        {ui->navMatieresServ,   "Matières premières","🧵", false},
+    };
+    auto styliser = [](QPushButton *b, const QString &texte, const QString &emoji, bool actif) {
+        b->setText("  " + texte);
+        b->setIcon(iconeEmoji(emoji));
+        b->setIconSize(QSize(22, 22));
+        b->setCursor(Qt::PointingHandCursor);
+        b->setFlat(true);
+        b->setMinimumHeight(48);
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        lay->addWidget(b);
+        b->setProperty("actif", actif);
+        b->style()->unpolish(b);
+        b->style()->polish(b);
+    };
+    for (const Entree &e : entrees) {
+        styliser(e.btn, e.texte, e.emoji, e.actif);
+        lay->addWidget(e.btn);
     }
+
     lay->addStretch(1);
 
+    // ---- profil + déconnexion, en bas du menu ----
     auto *profilRow = new QHBoxLayout;
     profilRow->setSpacing(8);
     auto *avatar = new QLabel("RS", sb);
-    avatar->setFixedSize(36, 36);
+    avatar->setFixedSize(38, 38);
     avatar->setAlignment(Qt::AlignCenter);
-    avatar->setStyleSheet("background:#B39B6A; color:white; font-weight:bold; border-radius:18px;");
+    avatar->setStyleSheet("background:#B39B6A; color:white; font-weight:bold; border-radius:19px;");
     auto *profil = new QLabel("<b>r.services</b><br><small>Responsable des services</small>", sb);
     profil->setWordWrap(true);
     profil->setStyleSheet("background:transparent; color:white;");
@@ -343,9 +621,11 @@ void MainWindow::setupSidebar()
     lay->addLayout(profilRow);
 
     auto *logout = new QPushButton("Déconnexion", sb);
-    logout->setMinimumHeight(30);
+    logout->setMinimumHeight(32);
     logout->setFlat(true);
-    logout->setStyleSheet("QPushButton{background:transparent; color:#D8CFBC; text-align:left; padding-left:8px;}"
+    logout->setCursor(Qt::PointingHandCursor);
+    logout->setStyleSheet("QPushButton{background:transparent; color:#D8CFBC; text-align:left; padding-left:8px;"
+                          "            font-size:13px; font-weight:bold;}"
                           "QPushButton:hover{color:white; background:transparent;}");
     lay->addWidget(logout);
     connect(logout, &QPushButton::clicked, this, &MainWindow::deconnexionDemandee);
@@ -358,13 +638,28 @@ void MainWindow::setupHeader()
                               "planning intelligent et alertes par e-mail",
                               ui->contenuServices);
     lblSousTitre->setWordWrap(true);
-    lblSousTitre->setStyleSheet("color:#6B7A88; font-size:11px; background:transparent;");
+    lblSousTitre->setStyleSheet("color:#000000; font-size:14px; font-weight:bold; background:transparent;");
 
     ui->txtRecherche->setPlaceholderText("Rechercher par client ou tarif...");
     ui->txtRecherche->setMinimumHeight(32);
     ui->cmbTri->setMinimumHeight(32);
     ui->cmbTri->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     ui->cmbTri->setMinimumContentsLength(10);
+    // la liste "Trier par" trie le tableau selon le mot-cle de l'option choisie
+    connect(ui->cmbTri, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
+        const QString t = ui->cmbTri->currentText().toLower();
+        int col = -1;
+        if (t.contains("tarif") || t.contains("prix") || t.contains("montant")) col = 6;
+        else if (t.contains("début") || t.contains("debut"))                  col = kTriDebut;
+        else if (t.contains("fin"))                                          col = 5;
+        else if (t.contains("client"))                                       col = 2;
+        else if (t.contains("type"))                                         col = 3;
+        else if (t.contains("employ"))                                       col = 4;
+        else if (t.contains("statut"))                                       col = 7;
+        else if (t.contains("article"))                                      col = 1;
+        else if (t.contains("réf") || t.contains("ref"))                     col = 0;
+        if (col >= 0) trierServices(col, Qt::AscendingOrder);
+    });
 
     btnExportPDF = new QPushButton("Export PDF", ui->contenuServices);
     btnExportPDF->setMinimumSize(130, 32);
@@ -397,8 +692,7 @@ void MainWindow::setupFiche()
     lblEmp->setFont(ui->lblType->font());
 
     cmbEmploye = new QComboBox(f);
-    cmbEmploye->addItems({"Mouna Ayari", "Sami Guesmi", "Karim Fekih",
-                          "Amine Sassi", "Salma Trabelsi"});
+    // la liste des employés vient d'Oracle : voir remplirListesService()
 
     for (QWidget *w : {(QWidget *)ui->lblSoldeTitre, (QWidget *)ui->lblSolde,
                        (QWidget *)ui->lblBenefice, (QWidget *)ui->lblValeurBenefice})
@@ -428,6 +722,13 @@ void MainWindow::setupFiche()
 
     connect(ui->spinTarif,   QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
     connect(ui->spinCout,    QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
+    // Par défaut un QDoubleSpinBox est limité à 99,99 : un tarif de 300 était écrasé en 99.99
+    // à l'affichage, puis enregistré tel quel dans Oracle. On élargit les limites (NUMBER(10,2)).
+    for (QDoubleSpinBox *sp : {ui->spinTarif, ui->spinCout, ui->spinAcompte}) {
+        sp->setDecimals(2);
+        sp->setRange(0.0, 99999999.99);
+    }
+
     connect(ui->spinAcompte, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
 
     // --- reçu
@@ -447,12 +748,13 @@ void MainWindow::setupFiche()
     rl->addWidget(btnGenerer);
     connect(btnGenerer, &QPushButton::clicked, this, &MainWindow::genererRecu);
 
-    // --- alertes
+    // --- caution, penalite de retard & e-mails client (remplace les alertes systeme)
     ui->chkEcheance->hide();
     ui->chkRetard->hide();
-    ui->frameAlertesEmail->setTitle("Alertes du service · système et e-mail");
+    ui->btnConfigurerAlertes->hide();
+    ui->frameAlertesEmail->setTitle("Location : caution, pénalité de retard & e-mail client");
     ui->frameAlertesEmail->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    ui->frameAlertesEmail->setMaximumHeight(180);
+    ui->frameAlertesEmail->setMaximumHeight(200);
     auto *al = new QHBoxLayout(ui->frameAlertesEmail);
     al->setContentsMargins(10, 14, 10, 8);
     al->setSpacing(10);
@@ -460,11 +762,53 @@ void MainWindow::setupFiche()
     txtAlertes->setReadOnly(true);
     txtAlertes->setMinimumHeight(54);
     txtAlertes->setStyleSheet("QTextEdit{background:#FFF8F0; border:1px solid #E2D9C6; border-radius:6px;}");
-    txtAlertes->setPlainText("● Rappel envoyé par e-mail à Mouna Ayari — échéance dans 2 jours.");
     al->addWidget(txtAlertes, 1);
-    ui->btnConfigurerAlertes->setText("Configurer");
-    ui->btnConfigurerAlertes->setMinimumHeight(29);
-    al->addWidget(ui->btnConfigurerAlertes, 0, Qt::AlignBottom);
+
+    auto *colPrix = new QVBoxLayout;
+    colPrix->setSpacing(4);
+    auto *lblCaution = new QLabel("Caution", ui->frameAlertesEmail);
+    lblCaution->setStyleSheet("font-weight:bold;");
+    spinCaution = new QDoubleSpinBox(ui->frameAlertesEmail);
+    spinCaution->setRange(0, 100000);
+    spinCaution->setDecimals(2);
+    spinCaution->setSuffix(" DT");
+    spinCaution->setMinimumHeight(26);
+    cmbModeleMail = new QComboBox(ui->frameAlertesEmail);
+    cmbModeleMail->addItems({"E-mail : automatique", "E-mail : confirmation", "E-mail : rappel", "E-mail : retard"});
+    cmbModeleMail->setMinimumHeight(26);
+    btnMailClient = new QPushButton("Préparer le mail", ui->frameAlertesEmail);
+    btnMailClient->setMinimumHeight(29);
+    colPrix->addWidget(lblCaution);
+    colPrix->addWidget(spinCaution);
+    colPrix->addStretch();
+    colPrix->addWidget(cmbModeleMail);
+    colPrix->addWidget(btnMailClient);
+    al->addLayout(colPrix, 0);
+    connect(btnMailClient, &QPushButton::clicked, this, &MainWindow::onPreparerMailClient);
+
+    // le panneau suit le formulaire en direct (tarif, type, dates, statut, caution, client)
+    auto majPanneau = [this]() {
+        const bool ok = m_current >= 0 && m_current < m_services.size();
+        rafraichirAlertes(ok ? m_services[m_current] : Service());
+    };
+    // caution proposee automatiquement (30 % du tarif) tant qu'elle n'a pas ete saisie a la main
+    auto majCaution = [this, majPanneau]() {
+        if (!m_cautionManuelle && ui->cmdType->currentText() == "Location") {
+            const QSignalBlocker bloc(spinCaution);
+            spinCaution->setValue(Service::cautionParDefaut(ui->spinTarif->value()));
+        }
+        majPanneau();
+    };
+    connect(ui->spinTarif, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, majCaution);
+    connect(ui->cmdType,   QOverload<int>::of(&QComboBox::currentIndexChanged), this, majCaution);
+    connect(spinCaution,   QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, majPanneau]() {
+        m_cautionManuelle = true;
+        majPanneau();
+    });
+    connect(ui->cmbClient,     QOverload<int>::of(&QComboBox::currentIndexChanged), this, majPanneau);
+    connect(ui->cmbStatut,     QOverload<int>::of(&QComboBox::currentIndexChanged), this, majPanneau);
+    connect(ui->dateDebutEdit, &QDateEdit::dateChanged, this, majPanneau);
+    connect(ui->dateFin,       &QDateEdit::dateChanged, this, majPanneau);
 
     // --- boutons du bas
     btnEnregistrer = new QPushButton("Enregistrer", f);
@@ -558,7 +902,7 @@ void MainWindow::setupFiche()
 void MainWindow::setupTable()
 {
     auto *t = ui->tableServices;
-    t->setHorizontalHeaderLabels({"ID", "Article", "Client", "Type", "Employé",
+    t->setHorizontalHeaderLabels({"Référence", "Article", "Client", "Type", "Employé",
                                   "Fin prévue", "Tarif", "Statut"});
     t->setSelectionBehavior(QAbstractItemView::SelectRows);
     t->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -574,6 +918,13 @@ void MainWindow::setupTable()
     auto *h = t->horizontalHeader();
     h->setStretchLastSection(false);
     h->setHighlightSections(false);
+    h->setSectionsClickable(true);                 // clic sur un en-tete = tri du tableau
+    h->setCursor(Qt::PointingHandCursor);
+    connect(h, &QHeaderView::sectionClicked, this, [this](int col) {
+        const Qt::SortOrder o = (col == m_triCol && m_triOrdre == Qt::AscendingOrder)
+                                    ? Qt::DescendingOrder : Qt::AscendingOrder;
+        trierServices(col, o);
+    });
     h->setMinimumSectionSize(70);
     h->setSectionResizeMode(0, QHeaderView::ResizeToContents);   // ID
     h->setSectionResizeMode(1, QHeaderView::Stretch);            // Article
@@ -587,13 +938,13 @@ void MainWindow::setupTable()
     t->setItemDelegateForColumn(3, new BadgeDelegate(t));
     t->setItemDelegateForColumn(7, new BadgeDelegate(t));
     t->setStyleSheet(
-        "QTableWidget{background:white; alternate-background-color:#FAF7F1; border:1px solid #E2D9C6; border-radius:8px;}"
+        "QTableWidget{background:transparent; alternate-background-color:transparent; color:#000000; font-weight:600; border:1px solid #D8C9A8; border-radius:12px;}"
         "QHeaderView::section{background:#1F3A4D; color:white; padding:6px; border:none; font-weight:bold;}"
-        "QTableWidget::item:selected{background:#F3D9DD; color:#1F3A4D;}");
+        "QTableWidget::item:selected{background:#F3D9DD; color:#000000;}");
 
     lblCount = new QLabel(ui->contenuServices);
     lblCount->setWordWrap(true);
-    lblCount->setStyleSheet("color:#6B7A88; font-size:10px; background:transparent;");
+    lblCount->setStyleSheet("color:#000000; font-size:10px; font-weight:bold; background:transparent;");
 
     connect(t, &QTableWidget::itemSelectionChanged, this, &MainWindow::onRowSelected);
 }
@@ -619,7 +970,7 @@ void MainWindow::loadDemoData()
 void MainWindow::fillRow(int r)
 {
     const Service &s = m_services[r];
-    const QStringList v = { s.id, s.article, s.client.isEmpty() ? "—" : s.client, s.type,
+    const QStringList v = { s.reference.isEmpty() ? QString("Nouveau") : s.reference, s.article, s.client.isEmpty() ? "—" : s.client, s.type,
                            s.employe, s.fin.toString("dd/MM/yyyy"),
                            QString::number(s.tarif, 'f', 0), s.statut };
     for (int c = 0; c < v.size(); ++c)
@@ -635,6 +986,66 @@ void MainWindow::applyRowStyle(int r)
             it->setBackground(late ? QBrush(QColor("#FBE3E6")) : QBrush());
 }
 
+// ---------- Tri du tableau (clic sur un en-tete ou liste "Trier par") ----------
+// On trie le vecteur m_services lui-meme puis on reconstruit les lignes : ainsi l'index d'une ligne
+// reste toujours l'index du service dans m_services (selection, enregistrement, suppression...).
+void MainWindow::trierServices(int col, Qt::SortOrder ordre)
+{
+    if (m_services.size() < 2) return;
+
+    // service actuellement affiche dans la fiche : on le retrouve apres le tri
+    const bool avait = m_current >= 0 && m_current < m_services.size();
+    const QString idCur  = avait ? m_services[m_current].id : QString();
+    const QString refCur = avait ? m_services[m_current].reference : QString();
+
+    auto nonEnregistre = [](const Service &s) { return s.id.isEmpty() && s.reference.isEmpty(); };
+    auto cmp = [](auto x, auto y) { return x < y ? -1 : (x > y ? 1 : 0); };
+    std::stable_sort(m_services.begin(), m_services.end(),
+                     [&](const Service &a, const Service &b) {
+        const bool na = nonEnregistre(a), nb = nonEnregistre(b);
+        if (na || nb) return !na && nb;              // une ligne "Nouveau" reste toujours en bas
+        int c = 0;
+        switch (col) {
+        case 0: c = QString::localeAwareCompare(a.reference, b.reference); break;
+        case 1: c = QString::localeAwareCompare(a.article,   b.article);   break;
+        case 2: c = QString::localeAwareCompare(a.client,    b.client);    break;
+        case 3: c = QString::localeAwareCompare(a.type,      b.type);      break;
+        case 4: c = QString::localeAwareCompare(a.employe,   b.employe);   break;
+        case 5: c = cmp(a.fin,   b.fin);   break;
+        case 6: c = cmp(a.tarif, b.tarif); break;
+        case 7: c = QString::localeAwareCompare(a.statut, b.statut); break;
+        case kTriDebut: c = cmp(a.debut, b.debut); break;
+        }
+        if (c == 0) return false;
+        return ordre == Qt::AscendingOrder ? c < 0 : c > 0;
+    });
+
+    for (int r = 0; r < m_services.size(); ++r) fillRow(r);
+
+    // meme service selectionne, sans recharger la fiche (les saisies en cours sont conservees)
+    int idx = -1;
+    for (int r = 0; r < m_services.size() && avait; ++r)
+        if (m_services[r].id == idCur && m_services[r].reference == refCur) { idx = r; break; }
+    {
+        const QSignalBlocker bloc(ui->tableServices);
+        if (idx >= 0) {
+            ui->tableServices->selectRow(idx);
+            ui->tableServices->scrollToItem(ui->tableServices->item(idx, 0));
+        }
+    }
+    if (idx >= 0) m_current = idx;
+
+    // fleche dans l'en-tete de la colonne triee
+    m_triCol = col;
+    m_triOrdre = ordre;
+    QStringList titres = {"Référence", "Article", "Client", "Type", "Employé", "Fin prévue", "Tarif", "Statut"};
+    if (col >= 0 && col < titres.size())
+        titres[col] += (ordre == Qt::AscendingOrder) ? QString::fromUtf8(" ▲") : QString::fromUtf8(" ▼");
+    ui->tableServices->setHorizontalHeaderLabels(titres);
+
+    onSearch(ui->txtRecherche->text());              // reapplique le filtre de recherche aux nouvelles lignes
+}
+
 // ---------- Fiche <-> tableau ----------
 void MainWindow::onRowSelected()
 {
@@ -646,9 +1057,10 @@ void MainWindow::fillForm(int i)
 {
     if (i < 0 || i >= m_services.size()) return;
     const Service &s = m_services[i];
-    ui->frameDetails->setTitle("Fiche service · " + s.id);
+    ui->frameDetails->setTitle(s.reference.isEmpty() ? QString("Fiche service") : "Fiche service · " + s.reference);
     setCombo(ui->cmbArticle, s.article);
-    setCombo(ui->cmbClient,  s.client);
+    const int ic = ui->cmbClient->findData(s.idClient);
+    ui->cmbClient->setCurrentIndex(ic >= 0 ? ic : 0);   // 0 = ligne vide
     setCombo(ui->cmdType,    s.type);
     setCombo(cmbEmploye,     s.employe);
     setCombo(ui->cmbStatut,  s.statut);
@@ -657,8 +1069,14 @@ void MainWindow::fillForm(int i)
     ui->spinTarif->setValue(s.tarif);
     ui->spinCout->setValue(s.cout);
     ui->spinAcompte->setValue(s.acompte);
+    {
+        const QSignalBlocker bloc(spinCaution);
+        spinCaution->setValue(s.caution);
+    }
+    m_cautionManuelle = s.caution > 0 && qAbs(s.caution - Service::cautionParDefaut(s.tarif)) > 0.005;
     recalc();
     verifierConflit();
+    rafraichirAlertes(s);
 }
 
 void MainWindow::recalc()
@@ -673,6 +1091,7 @@ void MainWindow::onSave()
     Service s = m_services[m_current];   // copie : rien n'est modifié tant que tout n'est pas valide
     s.article = ui->cmbArticle->currentText();
     s.client  = ui->cmbClient->currentText();
+    s.idClient = ui->cmbClient->currentData().toInt();
     s.type    = ui->cmdType->currentText();
     s.employe = cmbEmploye->currentText();
     s.statut  = ui->cmbStatut->currentText();
@@ -681,6 +1100,7 @@ void MainWindow::onSave()
     s.tarif   = ui->spinTarif->value();
     s.cout    = ui->spinCout->value();
     s.acompte = ui->spinAcompte->value();
+    s.caution = (s.type == "Location") ? spinCaution->value() : 0.0;
 
     // Contrôle de saisie AVANT tout enregistrement
     QString erreur;
@@ -696,7 +1116,7 @@ void MainWindow::onSave()
         QDate libre = s.debut;
         for (int i : conflits) {
             const Service &o = m_services[i];
-            lignes << QString("• %1 (%2 → %3, %4)").arg(o.id, o.debut.toString("dd/MM/yyyy"),
+            lignes << QString("• %1 (%2 → %3, %4)").arg(refService(o), o.debut.toString("dd/MM/yyyy"),
                                                         o.fin.toString("dd/MM/yyyy"), o.type);
             libre = qMax(libre, o.fin.addDays(1));
         }
@@ -707,32 +1127,25 @@ void MainWindow::onSave()
         return;
     }
 
+    // 1) Base de données d'abord : INSERT si le service n'a pas encore d'ID, sinon UPDATE
+    const bool ok = s.id.isEmpty() ? s.ajouter() : s.modifier();
+    if (!ok) {
+        QMessageBox::critical(this, "Oracle",
+                              "Échec de l'enregistrement dans la base.\nVoir la console pour le détail.");
+        return;
+    }
+
+    // 2) Puis l'interface (s.id contient maintenant l'ID généré, jamais affiché)
     m_services[m_current] = s;
     fillRow(m_current);
     ui->tableServices->selectRow(m_current);
     updateChart();
     updateBanner();
-    statusBar()->showMessage("Service " + s.id + " enregistré", 3000);
-
-    // Enregistrement via la classe Service (INSERT si nouveau, UPDATE sinon)
-    bool ok = false;
-    if (s.id.isEmpty()) {
-        ok = s.ajouter();
-    } else {
-        QSqlQuery check;
-        check.prepare("select count(*) from service where id = :id");
-        check.bindValue(":id", s.id);
-        if (check.exec() && check.next() && check.value(0).toInt() > 0)
-            ok = s.modifier();
-        else
-            ok = s.ajouter();
-    }
-
-    if (!ok) {
-        QMessageBox::critical(this, "Oracle",
-                              "Échec de l'enregistrement dans la base.");
-        return;
-    }
+    updateCount();
+    rafraichirAlertes(s);
+    statusBar()->showMessage("Service " + s.reference + " enregistré", 3000);
+    if (m_triCol >= 0)                               // garde le tri actif apres modification
+        trierServices(m_triCol, m_triOrdre);
 }
 
 void MainWindow::onCancel() { fillForm(m_current); }
@@ -742,7 +1155,7 @@ void MainWindow::onSearch(const QString &text)
     auto *t = ui->tableServices;
     for (int r = 0; r < t->rowCount(); ++r) {
         bool ok = text.isEmpty();
-        for (int c : {1, 2, 6})
+        for (int c : {0, 1, 2, 6})
             if (t->item(r, c) && t->item(r, c)->text().contains(text, Qt::CaseInsensitive))
                 ok = true;
         t->setRowHidden(r, !ok);
@@ -763,14 +1176,395 @@ void MainWindow::updateBanner()
 {
     QStringList ids;
     for (const Service &s : std::as_const(m_services))
-        if (s.statut == "En retard") ids << s.id;
+        if (s.statut == "En retard") ids << refService(s);
+    double penalitesEnCours = 0;
+    for (const Service &s : std::as_const(m_services))
+        if (s.statut != QString::fromUtf8("Terminé"))
+            penalitesEnCours += Service::calculerPenalite(s).penalite;
     ui->lblAlerte->setText(ids.isEmpty()
                                ? "Aucun service en retard"
-                               : QString("⚠ %1 services dépassent leur date de fin prévue (%2)")
-                                     .arg(ids.size()).arg(ids.join(" · ")));
+                               : QString("⚠ %1 services dépassent leur date de fin prévue (%2)%3")
+                                     .arg(ids.size()).arg(ids.join(" · "),
+                                          penalitesEnCours > 0
+                                              ? QString(" · pénalités en cours : %1 DT").arg(penalitesEnCours, 0, 'f', 2)
+                                              : QString()));
 }
 
-// ---------- Statistiques : le plus demandé / le plus rentable ----------
+// ---------- Caution, penalite de retard & e-mails client (panneau de la fiche) ----------
+// Service courant avec les valeurs saisies dans le formulaire (non encore enregistrees)
+Service MainWindow::serviceDepuisFormulaire() const
+{
+    const bool ok = m_current >= 0 && m_current < m_services.size();
+    Service t = ok ? m_services[m_current] : Service();
+    t.article  = ui->cmbArticle->currentText();
+    t.client   = ui->cmbClient->currentText();
+    t.idClient = ui->cmbClient->currentData().toInt();
+    t.type     = ui->cmdType->currentText();
+    t.employe  = cmbEmploye->currentText();
+    t.statut   = ui->cmbStatut->currentText();
+    t.debut    = ui->dateDebutEdit->date();
+    t.fin      = ui->dateFin->date();
+    t.tarif    = ui->spinTarif->value();
+    t.cout     = ui->spinCout->value();
+    t.acompte  = ui->spinAcompte->value();
+    t.caution  = (t.type == "Location") ? spinCaution->value() : 0.0;
+    return t;
+}
+
+void MainWindow::rafraichirAlertes(const Service &s)
+{
+    auto dt2 = [](double v) { return QString::number(v, 'f', 2) + " DT"; };
+    const Service t = serviceDepuisFormulaire();
+    const double tarif = t.tarif;
+    const bool location = (t.type == "Location");
+    spinCaution->setEnabled(location);
+
+    QString html = "<div style='margin-bottom:2px;'><b>Caution & pénalité de retard</b></div>";
+    if (!location) {
+        html += "<div style='color:#888888;'>Caution et pénalité : réservées aux services de type Location.</div>";
+    } else if (tarif <= 0) {
+        html += "<div style='color:#888888;'>Saisissez le tarif : la caution proposée est de 30 % du tarif.</div>";
+    } else {
+        // une location que l'on vient de passer a "Termine" dans la fiche est simulee comme rendue aujourd'hui
+        const bool vientDeTerminer = t.statut == QString::fromUtf8("Terminé")
+                                     && s.statut != QString::fromUtf8("Terminé");
+        const PenaliteLocation p = Service::calculerPenalite(t, vientDeTerminer ? QDate::currentDate() : QDate());
+        html += QString("<div>Caution demandée <b>%1</b> · pénalité <b>%2 %</b> du tarif (%3) par jour de retard</div>")
+                    .arg(dt2(p.caution)).arg(Service::TAUX_PENALITE_JOUR * 100.0, 0, 'f', 0).arg(dt2(p.penaliteJour));
+        if (p.joursRetard <= 0) {
+            html += p.termine
+                ? QString("<div style='color:#2E7D32;'>🟢 Restituée à temps : caution rendue en totalité (%1)</div>").arg(dt2(p.caution))
+                : QString("<div style='color:#2E7D32;'>🟢 Aucun retard · restitution prévue le %1</div>")
+                      .arg(t.fin.toString("dd/MM/yyyy"));
+        } else {
+            html += QString("<div style='color:#8B1E2D;'>🔴 Retard de <b>%1 jour(s)</b> → pénalité <b>%2</b>%3%4</div>")
+                        .arg(p.joursRetard).arg(dt2(p.penalite))
+                        .arg(p.plafonnee ? QString(" (plafond atteint)") : QString())
+                        .arg(p.termine ? QString() : QString(" · provisoire, le retard continue"));
+            html += QString("<div>Retenue sur la caution <b>%1</b> → caution à rendre <b>%2</b></div>")
+                        .arg(dt2(p.retenue), dt2(p.cautionARendre));
+            if (p.resteAPayer > 0)
+                html += QString("<div style='color:#B26A00;'>⚠ La pénalité dépasse la caution : le client doit encore <b>%1</b></div>")
+                            .arg(dt2(p.resteAPayer));
+        }
+    }
+
+    // --- controle qualite : anomalies detectees dans les valeurs saisies
+    html += "<div style='margin-top:6px;'><b>Contrôle qualité</b></div>";
+    const QVector<AlerteService> anomalies = Service::detecterAnomalies(t, m_services);
+    if (anomalies.isEmpty()) {
+        html += "<div style='color:#2E7D32;'>🟢 Aucune anomalie détectée.</div>";
+    } else {
+        static const QString icone[3]   = {"🔴", "🟠", "🔵"};
+        static const QString couleur[3] = {"#8B1E2D", "#B26A00", "#1F4E8C"};
+        for (const AlerteService &x : anomalies) {
+            const int n = qBound(0, x.niveau, 2);
+            html += QString("<div style='color:%1;'>%2 %3</div>").arg(couleur[n], icone[n], x.message.toHtmlEscaped());
+        }
+    }
+    txtAlertes->setHtml(html);
+}
+
+void MainWindow::onPreparerMailClient()
+{
+    const bool ok = m_current >= 0 && m_current < m_services.size();
+    if (!ok || m_services[m_current].reference.isEmpty()) {
+        QMessageBox::information(this, "E-mail", "Enregistrez d'abord le service : l'e-mail utilise sa référence.");
+        return;
+    }
+    const int idClient = ui->cmbClient->currentData().toInt();
+    if (idClient <= 0) {
+        QMessageBox::information(this, "E-mail", "Choisissez d'abord un client pour ce service.");
+        return;
+    }
+
+    const Service t = serviceDepuisFormulaire();
+    static const ModeleMail modeles[4] = {ModeleMail::Auto, ModeleMail::Confirmation,
+                                          ModeleMail::Rappel, ModeleMail::Retard};
+    ModeleMail modele = modeles[qBound(0, cmbModeleMail->currentIndex(), 3)];
+    if (modele == ModeleMail::Auto)
+        modele = Service::modeleMailAuto(t);
+    static const char *noms[4] = {"", "confirmation", "rappel", "retard"};
+    const QString nomModele = noms[int(modele)];
+
+    // anti-doublon : meme e-mail deja prepare aujourd'hui ?
+    if (Service::dernierMail(t.reference, modele) == QDate::currentDate()) {
+        const auto rep = QMessageBox::question(this, "E-mail",
+            QString("Un e-mail « %1 » a déjà été préparé aujourd'hui pour %2.\nLe préparer de nouveau ?")
+                .arg(nomModele, t.reference));
+        if (rep != QMessageBox::Yes) return;
+    }
+
+    QString sujet, corps;
+    Service::composerMail(t, modele, ui->cmbClient->currentText(), sujet, corps);
+
+    const QString email = Service::emailClient(idClient);
+    const QByteArray url = "mailto:" + QUrl::toPercentEncoding(email, "@.")
+                         + "?subject=" + QUrl::toPercentEncoding(sujet)
+                         + "&body=" + QUrl::toPercentEncoding(corps);
+    if (!QDesktopServices::openUrl(QUrl::fromEncoded(url))) {
+        QMessageBox::warning(this, "E-mail", "Aucun logiciel de messagerie n'a pu être ouvert sur ce PC.");
+        return;
+    }
+    Service::noterMailPrepare(t.reference, modele);
+    txtAlertes->append(QString("● E-mail « %1 » préparé pour %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
+    statusBar()->showMessage(email.isEmpty()
+        ? QString("E-mail « %1 » préparé : aucune adresse trouvée pour ce client, saisissez le destinataire").arg(nomModele)
+        : QString("E-mail « %1 » préparé pour %2").arg(nomModele, email), 6000);
+}
+
+// ---------- Statistiques : 2 boutons -> fenêtre de courbes ----------
+namespace {
+
+// Chiffres de l'année en cours pour un type de statistique (demande ou rentabilité)
+struct StatsAnnee {
+    int annee = 0;
+    QStringList types;
+    QVector<QVector<double>> val;      // val[type][mois]
+    QVector<double> totaux;            // total par type
+    int meilleur = 0;                  // index du type gagnant
+    double somme = 0;                  // somme de tous les types
+    int nbServices = 0;
+};
+
+StatsAnnee calculerStats(const QVector<Service> &services, bool profit)
+{
+    StatsAnnee st;
+    st.annee = QDate::currentDate().year();
+    st.types = {"Location", "Restauration", "Nettoyage", "Authentification"};
+    st.val = QVector<QVector<double>>(st.types.size(), QVector<double>(12, 0.0));
+    st.totaux = QVector<double>(st.types.size(), 0.0);
+    for (const Service &sv : services) {
+        if (!sv.debut.isValid() || sv.debut.year() != st.annee) continue;
+        const int t = st.types.indexOf(sv.type);
+        if (t < 0) continue;
+        const double v = profit ? (sv.tarif - sv.cout) : 1.0;
+        st.val[t][sv.debut.month() - 1] += v;
+        st.totaux[t] += v;
+        st.somme += v;
+        ++st.nbServices;
+    }
+    for (int t = 1; t < st.types.size(); ++t)
+        if (st.totaux[t] > st.totaux[st.meilleur]) st.meilleur = t;
+    return st;
+}
+
+// Dessine les courbes (une par type de service) dans un QChart existant
+void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
+{
+    static const QStringList mois = {"Jan", "Fév", "Mar", "Avr", "Mai", "Juin",
+                                     "Juil", "Août", "Sep", "Oct", "Nov", "Déc"};
+    static const QList<QColor> couleurs = {QColor("#8B1E2D"), QColor("#1F3A4D"),
+                                           QColor("#C9971C"), QColor("#4E8B5F")};
+    const QColor encre("#1F3A4D");
+
+    chart->removeAllSeries();
+    const auto anciens = chart->axes();
+    for (QAbstractAxis *ax : anciens) { chart->removeAxis(ax); delete ax; }
+
+    double mn = 0, mx = 0;
+    for (const auto &ligne : st.val)
+        for (double v : ligne) { mn = qMin(mn, v); mx = qMax(mx, v); }
+
+    // axe X : mois
+    auto *axeX = new QCategoryAxis;
+    axeX->setStartValue(0.5);
+    for (int m = 0; m < 12; ++m) axeX->append(mois[m], m + 1);
+    axeX->setLabelsPosition(QCategoryAxis::AxisLabelsPositionOnValue);
+    axeX->setRange(0.5, 12.5);
+    axeX->setGridLineVisible(false);
+    axeX->setLabelsColor(encre);
+    axeX->setLinePenColor(QColor("#CFC6B2"));
+    chart->addAxis(axeX, Qt::AlignBottom);
+
+    // axe Y
+    auto *axeY = new QValueAxis;
+    const double haut = (mx <= 0) ? (profit ? 100.0 : 3.0) : (profit ? mx * 1.2 : mx + 1);
+    const double bas  = (mn < 0) ? mn * 1.2 : 0.0;
+    axeY->setRange(bas, haut);
+    if (profit) {
+        axeY->setLabelFormat("%.0f");
+        axeY->setTitleText("Bénéfice (DT)");
+    } else {
+        axeY->setLabelFormat("%d");
+        axeY->setTitleText("Nombre de services");
+        axeY->setTickType(QValueAxis::TicksDynamic);
+        axeY->setTickAnchor(0);
+        axeY->setTickInterval(haut <= 10 ? 1 : qCeil(haut / 6));
+    }
+    axeY->setLabelsColor(encre);
+    axeY->setTitleBrush(QBrush(encre));
+    axeY->setGridLineColor(QColor("#E8E0CF"));
+    axeY->setLinePenColor(QColor("#CFC6B2"));
+    chart->addAxis(axeY, Qt::AlignLeft);
+
+    for (int t = 0; t < st.types.size(); ++t) {
+        auto *ser = new QLineSeries;          // segments droits : pas de dépassement entre les points
+        ser->setName(st.types[t]);
+        QPen pen(couleurs[t]);
+        pen.setWidth(t == st.meilleur && st.totaux[t] > 0 ? 4 : 2);
+        pen.setCapStyle(Qt::RoundCap);
+        pen.setJoinStyle(Qt::RoundJoin);
+        ser->setPen(pen);
+        ser->setPointsVisible(true);
+        for (int m = 0; m < 12; ++m)
+            ser->append(m + 1, st.val[t][m]);
+        chart->addSeries(ser);
+        ser->attachAxis(axeX);
+        ser->attachAxis(axeY);
+
+        // infobulle au survol d'un point
+        const QString nom = st.types[t];
+        QObject::connect(ser, &QLineSeries::hovered, chart, [nom, profit](const QPointF &p, bool entre) {
+            if (!entre) { QToolTip::hideText(); return; }
+            const int m = qBound(1, qRound(p.x()), 12);
+            const QString v = profit ? QString("%1 DT").arg(p.y(), 0, 'f', 0)
+                                     : QString("%1 service(s)").arg(qRound(p.y()));
+            QToolTip::showText(QCursor::pos(), QString("%1 · %2 : %3").arg(nom, mois[m - 1], v));
+        });
+    }
+
+    chart->setTitle(QString());
+    chart->setBackgroundBrush(Qt::transparent);
+    chart->setBackgroundPen(Qt::NoPen);
+    chart->setMargins(QMargins(6, 6, 6, 6));
+    chart->legend()->setVisible(true);
+    chart->legend()->setAlignment(Qt::AlignBottom);
+    chart->legend()->setLabelColor(encre);
+    chart->setAnimationOptions(QChart::NoAnimation);
+}
+
+QString resumeBouton(const StatsAnnee &st, bool profit)
+{
+    if (st.totaux[st.meilleur] <= 0) return "Aucune donnée cette année";
+    return profit ? QString("%1 · %2").arg(st.types[st.meilleur], dt(st.totaux[st.meilleur]))
+                  : QString("%1 · %2 service(s)").arg(st.types[st.meilleur]).arg(int(st.totaux[st.meilleur]));
+}
+
+// Fenêtre « Statistiques annuelles » : cartes de synthèse + courbes, bascule Demande / Rentabilité
+void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services, bool profitInitial)
+{
+    const QString bordeaux = "#8B1E2D", marine = "#1F3A4D", gris = "#6B7A88", beige = "#F5EFE4";
+    const StatsAnnee stDem = calculerStats(services, false);
+    const StatsAnnee stRen = calculerStats(services, true);
+
+    QDialog dlg(parent);
+    dlg.setWindowTitle("Statistiques annuelles — Atelier Vintage Couture");
+    dlg.setStyleSheet(QString("QDialog{background:%1;} QLabel{background:transparent; border:none;}").arg(beige));
+    dlg.resize(1000, 680);
+
+    auto *lay = new QVBoxLayout(&dlg);
+    lay->setContentsMargins(22, 18, 22, 18);
+    lay->setSpacing(14);
+
+    // ---- en-tête ----
+    auto *titre = new QLabel(QString("Statistiques annuelles %1").arg(stDem.annee), &dlg);
+    titre->setStyleSheet(QString("font-size:22px; font-weight:bold; color:%1;").arg(marine));
+    auto *sous = new QLabel("Demande et rentabilité de chaque type de service, mois par mois", &dlg);
+    sous->setStyleSheet(QString("font-size:12px; color:%1;").arg(gris));
+    lay->addWidget(titre);
+    lay->addWidget(sous);
+
+    // ---- cartes de synthèse ----
+    auto *cartes = new QHBoxLayout;
+    cartes->setSpacing(14);
+    auto carte = [&](const QString &titreCarte, const QString &valeur, const QString &detail, const QString &couleur) {
+        auto *c = new QFrame(&dlg);
+        c->setStyleSheet(QString("QFrame#kpi{background:white; border:1px solid #E2D9C6; border-top:4px solid %1; border-radius:10px;}")
+                             .arg(couleur));
+        c->setObjectName("kpi");
+        auto *v = new QVBoxLayout(c);
+        v->setContentsMargins(16, 10, 16, 10);
+        v->setSpacing(2);
+        auto *t = new QLabel(titreCarte.toUpper(), c);
+        t->setStyleSheet(QString("font-size:10px; font-weight:bold; letter-spacing:1px; color:%1;").arg(gris));
+        auto *val = new QLabel(valeur, c);
+        val->setStyleSheet(QString("font-size:22px; font-weight:bold; color:%1;").arg(couleur));
+        auto *d = new QLabel(detail, c);
+        d->setStyleSheet(QString("font-size:11px; color:%1;").arg(gris));
+        v->addWidget(t); v->addWidget(val); v->addWidget(d);
+        cartes->addWidget(c, 1);
+    };
+    const double totDem = stDem.somme;
+    carte("Service le plus demandé",
+          stDem.totaux[stDem.meilleur] > 0 ? stDem.types[stDem.meilleur] : "—",
+          QString("%1 service(s) · %2 % des demandes").arg(int(stDem.totaux[stDem.meilleur]))
+              .arg(totDem > 0 ? qRound(stDem.totaux[stDem.meilleur] * 100 / totDem) : 0),
+          bordeaux);
+    carte("Service le plus rentable",
+          stRen.totaux[stRen.meilleur] > 0 ? stRen.types[stRen.meilleur] : "—",
+          QString("Bénéfice : %1").arg(dt(stRen.totaux[stRen.meilleur])),
+          marine);
+    carte("Bénéfice total de l'année", dt(stRen.somme),
+          QString("%1 service(s) enregistré(s) en %2").arg(stRen.nbServices).arg(stRen.annee),
+          "#C9971C");
+    lay->addLayout(cartes);
+
+    // ---- bascule Demande / Rentabilité ----
+    auto *bascule = new QHBoxLayout;
+    bascule->setSpacing(8);
+    auto *btnDem = new QPushButton("📈  Demande", &dlg);
+    auto *btnRen = new QPushButton("💰  Rentabilité", &dlg);
+    for (auto *b : {btnDem, btnRen}) {
+        b->setCheckable(true);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setMinimumHeight(34);
+        b->setMinimumWidth(150);
+    }
+    btnDem->setStyleSheet(QString("QPushButton{background:white; color:%1; border:2px solid %1; border-radius:8px; font-weight:bold; padding:4px 16px;}"
+                                  "QPushButton:hover{background:#F6EFE0;} QPushButton:checked{background:%1; color:white;}").arg(bordeaux));
+    btnRen->setStyleSheet(QString("QPushButton{background:white; color:%1; border:2px solid %1; border-radius:8px; font-weight:bold; padding:4px 16px;}"
+                                  "QPushButton:hover{background:#F6EFE0;} QPushButton:checked{background:%1; color:white;}").arg(marine));
+    bascule->addWidget(btnDem);
+    bascule->addWidget(btnRen);
+    bascule->addStretch(1);
+    lay->addLayout(bascule);
+
+    // ---- graphique dans une carte blanche ----
+    auto *cadre = new QFrame(&dlg);
+    cadre->setStyleSheet("QFrame#cadreCourbes{background:white; border:1px solid #E2D9C6; border-radius:10px;}");
+    cadre->setObjectName("cadreCourbes");
+    auto *cl = new QVBoxLayout(cadre);
+    cl->setContentsMargins(12, 12, 12, 12);
+    auto *titreGraph = new QLabel(cadre);
+    titreGraph->setStyleSheet(QString("font-size:14px; font-weight:bold; color:%1;").arg(marine));
+    auto *vue = new QChartView(new QChart, cadre);
+    vue->setRenderHint(QPainter::Antialiasing);
+    vue->setStyleSheet("background: transparent; border: none;");
+    vue->setMinimumHeight(260);
+    cl->addWidget(titreGraph);
+    cl->addWidget(vue, 1);
+    lay->addWidget(cadre, 1);
+
+    auto afficher = [&](bool profit) {
+        btnDem->setChecked(!profit);
+        btnRen->setChecked(profit);
+        const StatsAnnee &st = profit ? stRen : stDem;
+        titreGraph->setText(profit ? QString("Bénéfice mensuel par service (DT) — %1").arg(st.annee)
+                                   : QString("Nombre de services demandés par mois — %1").arg(st.annee));
+        dessinerCourbes(vue->chart(), st, profit);
+    };
+    QObject::connect(btnDem, &QPushButton::clicked, &dlg, [&]() { afficher(false); });
+    QObject::connect(btnRen, &QPushButton::clicked, &dlg, [&]() { afficher(true); });
+    afficher(profitInitial);
+
+    // ---- bas ----
+    auto *bas = new QHBoxLayout;
+    bas->addStretch(1);
+    auto *btnFermer = new QPushButton("Fermer", &dlg);
+    btnFermer->setCursor(Qt::PointingHandCursor);
+    btnFermer->setStyleSheet(QString("QPushButton{background:%1; color:white; font-weight:bold; border:none; border-radius:8px; padding:9px 26px;}"
+                                     "QPushButton:hover{background:#A02636;}").arg(bordeaux));
+    QObject::connect(btnFermer, &QPushButton::clicked, &dlg, &QDialog::accept);
+    bas->addWidget(btnFermer);
+    lay->addLayout(bas);
+
+    dlg.exec();
+}
+
+} // namespace
+
+// Dans la page Services : seulement deux gros boutons ; le clic ouvre la fenêtre des courbes.
 void MainWindow::setupChart()
 {
     ui->frameStats->setTitle("Statistiques annuelles : demande et rentabilité");
@@ -780,147 +1574,37 @@ void MainWindow::setupChart()
         w->hide();
 
     auto *row = new QHBoxLayout(ui->frameStats);
-    row->setContentsMargins(10, 30, 10, 10);
-    row->setSpacing(12);
+    row->setContentsMargins(12, 28, 12, 12);
+    row->setSpacing(14);
 
-    auto makeCard = [this, row](const QString &prefix, const QString &titre,
-                                const QString &main, const QString &tint) {
-        auto *card = new QFrame(ui->frameStats);
-        card->setObjectName(prefix + "_card");
-        card->setProperty("main", main);
-        card->setProperty("tint", tint);
-        card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        card->setStyleSheet(QString("QFrame#%1_card{background:white; border:1px solid #E2D9C6; border-radius:10px;}"
-                                    "QLabel{background:transparent; border:none;}").arg(prefix));
-
-        auto *outer = new QVBoxLayout(card);
-        outer->setContentsMargins(1, 1, 1, 1);
-        outer->setSpacing(0);
-
-        auto *accent = new QFrame(card);
-        accent->setFixedHeight(5);
-        accent->setStyleSheet(QString("background:%1; border:none; border-top-left-radius:9px; border-top-right-radius:9px;").arg(main));
-        outer->addWidget(accent);
-
-        auto *body = new QVBoxLayout;
-        body->setContentsMargins(17, 12, 17, 12);
-        body->setSpacing(4);
-        outer->addLayout(body, 1);
-
-        auto *t = new QLabel(titre.toUpper(), card);
-        QFont ft = t->font();
-        ft.setBold(true);
-        ft.setPixelSize(11);
-        ft.setLetterSpacing(QFont::AbsoluteSpacing, 1.2);
-        t->setFont(ft);
-        t->setStyleSheet("color:#6B7A88;");
-        body->addWidget(t);
-
-        auto *name = new QLabel("—", card);
-        name->setObjectName(prefix + "_name");
-        name->setStyleSheet(QString("font-size:26px; font-weight:bold; color:%1;").arg(main));
-        body->addWidget(name);
-
-        auto *sub = new QLabel("", card);
-        sub->setObjectName(prefix + "_sub");
-        sub->setStyleSheet("font-size:12px; color:#6B7A88;");
-        body->addWidget(sub);
-
-        auto *line = new QFrame(card);
-        line->setFixedHeight(1);
-        line->setStyleSheet("background:#EFE7D6; border:none;");
-        body->addWidget(line);
-        body->addSpacing(6);
-
-        // 4 lignes : libellé | barre (s'étire) | valeur
-        auto *grid = new QGridLayout;
-        grid->setHorizontalSpacing(12);
-        grid->setVerticalSpacing(10);
-        grid->setColumnStretch(1, 1);
-        for (int i = 0; i < 4; ++i) {
-            auto *lbl = new QLabel("", card);
-            lbl->setObjectName(QString("%1_lbl_%2").arg(prefix).arg(i));
-            lbl->setMinimumWidth(110);
-            lbl->setStyleSheet("font-size:12px; color:#1F3A4D;");
-
-            auto *bar = new QProgressBar(card);
-            bar->setObjectName(QString("%1_bar_%2").arg(prefix).arg(i));
-            bar->setRange(0, 1000);
-            bar->setValue(0);
-            bar->setTextVisible(false);
-            bar->setFixedHeight(14);
-            bar->setMinimumWidth(40);
-
-            auto *val = new QLabel("", card);
-            val->setObjectName(QString("%1_val_%2").arg(prefix).arg(i));
-            val->setMinimumWidth(70);
-            val->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            val->setStyleSheet("font-size:12px; font-weight:bold; color:#1F3A4D;");
-
-            grid->addWidget(lbl, i, 0);
-            grid->addWidget(bar, i, 1);
-            grid->addWidget(val, i, 2);
-        }
-        body->addLayout(grid);
-        body->addStretch(1);
-
-        row->addWidget(card, 1);
+    auto makeBtn = [this, row](const QString &nom, const QString &couleur, bool profit) {
+        auto *b = new QPushButton(ui->frameStats);
+        b->setObjectName(nom);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setMinimumHeight(64);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        b->setStyleSheet(QString(
+            "QPushButton{background:white; color:%1; border:1px solid #E2D9C6; border-left:6px solid %1;"
+            "            border-radius:10px; font-size:14px; font-weight:bold; text-align:left; padding:8px 18px;}"
+            "QPushButton:hover{background:%1; color:white;}").arg(couleur));
+        connect(b, &QPushButton::clicked, this, [this, profit]() {
+            ouvrirFenetreStatistiques(this, m_services, profit);
+        });
+        row->addWidget(b, 1);
     };
-
-    makeCard("dem", "Service le plus demandé",  "#8B1E2D", "#D9A9B0");
-    makeCard("ren", "Service le plus rentable", "#1F3A4D", "#A9B8C4");
+    makeBtn("stat_btn_dem", "#8B1E2D", false);
+    makeBtn("stat_btn_ren", "#1F3A4D", true);
 }
 
+// Met à jour le texte des deux boutons (service gagnant) quand les données changent
 void MainWindow::updateChart()
 {
-    const QStringList types = {"Location", "Restauration", "Nettoyage", "Authentification"};
-    struct Row { QString type; double val; };
-
-    auto refresh = [&](const QString &prefix, bool profit) {
-        auto *card = ui->frameStats->findChild<QFrame *>(prefix + "_card");
-        if (!card) return;
-        const QString main = card->property("main").toString();
-        const QString tint = card->property("tint").toString();
-
-        QVector<Row> rows;
-        double total = 0;
-        for (const QString &t : types) {
-            double v = 0;
-            for (const Service &s : std::as_const(m_services))
-                if (s.type == t) v += profit ? (s.tarif - s.cout) : 1;
-            rows.append({t, v});
-            total += v;
-        }
-
-        std::sort(rows.begin(), rows.end(),
-                  [](const Row &a, const Row &b) { return a.val > b.val; });
-
-        const double mx = rows.first().val;
-        card->findChild<QLabel *>(prefix + "_name")
-            ->setText(mx > 0 ? rows.first().type : "—");
-        card->findChild<QLabel *>(prefix + "_sub")->setText(
-            profit ? QString("Bénéfice total : %1").arg(dt(mx))
-                   : QString("%1 service(s) · %2 % des demandes")
-                         .arg(int(mx)).arg(total > 0 ? qRound(mx * 100 / total) : 0));
-
-        for (int i = 0; i < 4; ++i) {
-            card->findChild<QLabel *>(QString("%1_lbl_%2").arg(prefix).arg(i))->setText(rows[i].type);
-            card->findChild<QLabel *>(QString("%1_val_%2").arg(prefix).arg(i))
-                ->setText(profit ? dt(rows[i].val) : QString::number(int(rows[i].val)));
-
-            // la QProgressBar suit automatiquement la largeur de la carte
-            auto *bar = card->findChild<QProgressBar *>(QString("%1_bar_%2").arg(prefix).arg(i));
-            const int pv = (mx > 0 && rows[i].val > 0)
-                               ? qMax(30, int(1000 * rows[i].val / mx)) : 0;
-            bar->setValue(pv);
-            bar->setStyleSheet(QString("QProgressBar{background:#F1ECE0; border:none; border-radius:7px;}"
-                                       "QProgressBar::chunk{background:%1; border-radius:7px;}")
-                                   .arg(i == 0 ? main : tint));
-        }
-    };
-
-    refresh("dem", false);
-    refresh("ren", true);
+    const StatsAnnee dem = calculerStats(m_services, false);
+    const StatsAnnee ren = calculerStats(m_services, true);
+    if (auto *b = ui->frameStats->findChild<QPushButton *>("stat_btn_dem"))
+        b->setText("📈  Service le plus demandé  ›  voir les courbes\n" + resumeBouton(dem, false));
+    if (auto *b = ui->frameStats->findChild<QPushButton *>("stat_btn_ren"))
+        b->setText("💰  Service le plus rentable  ›  voir les courbes\n" + resumeBouton(ren, true));
 }
 
 // ---------- Assemblage des layouts ----------
@@ -928,6 +1612,8 @@ void MainWindow::setupLayout()
 {
     // colonne centrale : en-tête, tableau, statistiques
     auto *mid = new QWidget(ui->contenuServices);
+    mid->setObjectName("colonneCentraleService");
+    mid->setStyleSheet("QWidget#colonneCentraleService{background:transparent;}");
     auto *vm = new QVBoxLayout(mid);
     vm->setContentsMargins(14, 10, 14, 10);
     vm->setSpacing(8);
@@ -943,7 +1629,7 @@ void MainWindow::setupLayout()
     row1->addLayout(titres, 1);
     for (QPushButton *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications}) {
         b->setMinimumSize(90, 32);
-        row1->addWidget(b, 0, Qt::AlignTop);
+        row1->addWidget(b, 0, Qt::AlignVCenter);   // boutons descendus au niveau du titre
     }
     vm->addLayout(row1);
 
@@ -968,7 +1654,7 @@ void MainWindow::setupLayout()
     vm->addWidget(lblCount);
 
     // statistiques : hauteur naturelle, largeur partagée entre les 2 cartes
-    ui->frameStats->setMinimumHeight(270);
+    ui->frameStats->setMinimumHeight(130);
     vm->addWidget(ui->frameStats, 0);
 
     // panneau de droite : scrollable si la fenêtre est trop basse
@@ -1001,6 +1687,44 @@ void MainWindow::setupLayout()
     pageServices->setContentsMargins(0, 0, 0, 0);
     pageServices->addWidget(scroll);
 
+    // ---- Image de fond de la page Services ----
+    // QScrollArea::setWidget() active l'auto-remplissage du widget : on le désactive,
+    // sinon la couleur unie recouvre l'image.
+    scroll->setObjectName("scrollFondService");
+    scroll->setStyleSheet("QScrollArea#scrollFondService{background:transparent; border:none;}");
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->viewport()->setObjectName("vpFondService");
+    scroll->viewport()->setStyleSheet("QWidget#vpFondService{background:transparent;}");
+    ui->contenuServices->setAutoFillBackground(false);
+    // Le .ui donnait à contenuServices "background-color:#F5F1E8;" SANS sélecteur : cette règle
+    // s'applique à tous les widgets de la page et cache l'image. On la remplace par des règles ciblées :
+    // fond transparent, étiquettes transparentes, champs de saisie gardant leur crème d'origine.
+    ui->contenuServices->setStyleSheet(
+        "QWidget#contenuServices{background:transparent;}"
+        "QLabel{background:transparent; color:#000000;}"
+        "QGroupBox{color:#000000;}"
+        "QLineEdit, QComboBox, QAbstractSpinBox{background-color:#F5F1E8;}");
+    scrollDetails->viewport()->setAutoFillBackground(false);    // l'image reste visible autour de la fiche
+    scrollDetails->viewport()->setObjectName("vpDetailsService");
+    scrollDetails->viewport()->setStyleSheet("QWidget#vpDetailsService{background:transparent;}");
+    scrollDetails->setStyleSheet("QScrollArea{background:transparent; border:none;}");
+
+    const QPixmap fond = chargerFondService();
+    qDebug() << "Fond Services : image" << (fond.isNull() ? "INTROUVABLE (verifier le .qrc)" : "OK");
+    if (!fond.isNull())
+        new FondImage(ui->contenuServices, fond, 45, 3, 30);    // voile léger 45 / flou 3 / couleurs adoucies 30 %
+
+    // ---- Style "vitrine" : cartes translucides + boutons en pilule, la photo reste visible autour ----
+    ui->frameDetails->setAutoFillBackground(false);   // setWidget() l'avait activé : la fiche devient translucide
+    ajouterStyle(ui->frameDetails, "QWidget#frameDetails{background:transparent; border-radius:16px;}");
+    ajouterStyle(ui->frameStats,   "QWidget#frameStats{background:transparent; border-radius:16px;}");
+    for (QWidget *w : {(QWidget *)ui->lblTitle, (QWidget *)lblSousTitre, (QWidget *)lblCount,
+                       (QWidget *)ui->frameStats, (QWidget *)ui->tableServices})
+        ajouterHalo(w);
+    for (QPushButton *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications,
+                           btnExportPDF, btnRappels, btnGenerer, btnEnregistrer, btnAnnuler})
+        arrondirBouton(b);
+
     applyResponsive();
 }
 
@@ -1023,9 +1747,9 @@ void MainWindow::applyResponsive()
 
     const bool compact = (state >= 1);
     lblSousTitre->setVisible(!compact);
-    QFont f = ui->lblTitle->font();
-    f.setPointSize(compact ? 16 : 20);
-    ui->lblTitle->setFont(f);
+    // la feuille de style fixe la taille (elle l'emporte sur setFont)
+    ui->lblTitle->setStyleSheet(QString("font-size:%1px; font-weight:bold; color:#000000; background:transparent;")
+                                    .arg(compact ? 24 : 30));
 
     if (state == 2) {
         m_content->setDirection(QBoxLayout::TopToBottom);
@@ -1076,7 +1800,7 @@ void MainWindow::verifierConflit()
 
     QStringList ids;
     QDate libre = tmp.debut;
-    for (int i : c) { ids << m_services[i].id; libre = qMax(libre, m_services[i].fin.addDays(1)); }
+    for (int i : c) { ids << refService(m_services[i]); libre = qMax(libre, m_services[i].fin.addDays(1)); }
     lblConflit->setText(QString("⚠ Conflit : article déjà engagé dans %1. Prochaine disponibilité : %2")
                             .arg(ids.join(", "), libre.toString("dd/MM/yyyy")));
     lblConflit->show();
@@ -1129,8 +1853,8 @@ void MainWindow::onPlanning()
     QDialog dlg(ui->PServices);   // garde la feuille de style de la page Services
     dlg.setWindowTitle("Planning intelligent des services");
     dlg.setStyleSheet("QDialog{background:#F5F1E8;}");
-    dlg.resize(980, 600);
-    dlg.setMinimumSize(640, 460);
+    dlg.resize(1000, 720);
+    dlg.setMinimumSize(660, 560);
 
     auto *cal = new PlanningCalendar;
     cal->setLocale(QLocale(QLocale::French));
@@ -1138,6 +1862,38 @@ void MainWindow::onPlanning()
     cal->setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
     cal->setGridVisible(true);
     cal->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+    // couleurs de l'interface (beige / bleu marine / bordeaux) à la place du fond sombre
+    cal->setStyleSheet(
+        "QCalendarWidget{background:#FBF8F1;}"
+        "QCalendarWidget QWidget#qt_calendar_navigationbar{background:#1F3A4D; min-height:38px;}"
+        "QCalendarWidget QToolButton{color:white; background:transparent; border:none; border-radius:6px;"
+        "                            font-size:15px; font-weight:bold; padding:4px 10px; icon-size:20px;}"
+        "QCalendarWidget QToolButton:hover{background:#8B1E2D;}"
+        "QCalendarWidget QToolButton::menu-indicator{image:none;}"
+        "QCalendarWidget QMenu{background:#FBF8F1; color:#1F3A4D;}"
+        "QCalendarWidget QMenu::item:selected{background:#8B1E2D; color:white;}"
+        "QCalendarWidget QSpinBox{color:white; background:transparent; font-size:15px; font-weight:bold;"
+        "                         selection-background-color:#8B1E2D; selection-color:white;}"
+        "QCalendarWidget QAbstractItemView:enabled{background:#FBF8F1; color:#1F3A4D; font-size:14px;"
+        "                         selection-background-color:#8B1E2D; selection-color:white;"
+        "                         gridline-color:#E2D9C6; outline:0;}"
+        "QCalendarWidget QAbstractItemView:disabled{color:#BDB5A2;}");
+    {
+        QTextCharFormat entete;                         // lun. mar. mer. ...
+        entete.setBackground(QColor("#EFE7D6"));
+        entete.setForeground(QColor("#1F3A4D"));
+        entete.setFontWeight(QFont::Bold);
+        cal->setHeaderTextFormat(entete);
+        QTextCharFormat semaine;                        // jours de semaine
+        semaine.setForeground(QColor("#1F3A4D"));
+        for (Qt::DayOfWeek j : {Qt::Monday, Qt::Tuesday, Qt::Wednesday, Qt::Thursday, Qt::Friday})
+            cal->setWeekdayTextFormat(j, semaine);
+        QTextCharFormat weekend;                        // samedi, dimanche
+        weekend.setForeground(QColor("#8B1E2D"));
+        cal->setWeekdayTextFormat(Qt::Saturday, weekend);
+        cal->setWeekdayTextFormat(Qt::Sunday, weekend);
+    }
 
     // 1) un point coloré par service actif, chaque jour
     for (const Service &sv : std::as_const(m_services)) {
@@ -1162,7 +1918,7 @@ void MainWindow::onPlanning()
                 cal->conflits.insert(d);
             if (!premier.isValid() || dbt < premier) premier = dbt;
             resumes << QString("• %1 ⟷ %2 · %3 · libre le %4")
-                           .arg(a.id, b.id, a.article,
+                           .arg(refService(a), refService(b), a.article,
                                 qMax(a.fin, b.fin).addDays(1).toString("dd/MM/yyyy"));
         }
 
@@ -1214,7 +1970,7 @@ void MainWindow::onPlanning()
                             && o.debut <= d && d <= o.fin);
                 }
             auto *it = new QListWidgetItem(QString("%1%2 · %3 · %4")
-                                               .arg(conf ? "⚠ " : "", sv.id, sv.article, sv.statut));
+                                               .arg(conf ? "⚠ " : "", refService(sv), sv.article, sv.statut));
             it->setForeground(conf ? QColor("#8B1E2D") : statutColor(sv.statut));
             it->setData(Qt::UserRole, i);
             liste->addItem(it);
@@ -1226,6 +1982,81 @@ void MainWindow::onPlanning()
         }
     };
     connect(cal, &QCalendarWidget::selectionChanged, &dlg, refresh);
+
+    // ---- charge des employés : une jauge par employé pour le jour sélectionné ----
+    const QStringList employesPlanning = Service::listerEmployes();
+    auto *titreCharge = new QLabel;
+    titreCharge->setStyleSheet("font-weight:bold;");
+    titreCharge->setWordWrap(true);
+    auto *resumeCharge = new QLabel;
+    resumeCharge->setWordWrap(true);
+    auto *boxCharge = new QWidget;
+    auto *lc = new QVBoxLayout(boxCharge);
+    lc->setContentsMargins(0, 0, 4, 0);
+    lc->setSpacing(4);
+    auto *scrollCharge = new QScrollArea;
+    scrollCharge->setWidgetResizable(true);
+    scrollCharge->setFrameShape(QFrame::NoFrame);
+    scrollCharge->setMaximumHeight(150);
+    scrollCharge->setWidget(boxCharge);
+    scrollCharge->setStyleSheet("QScrollArea{background:transparent;}"
+                                "QScrollArea > QWidget > QWidget{background:transparent;}");
+
+    auto majCharge = [this, cal, titreCharge, resumeCharge, lc, employesPlanning]() {
+        const QDate d = cal->selectedDate();
+        titreCharge->setText("Charge des employés · " + QLocale(QLocale::French).toString(d, "d MMMM yyyy"));
+        while (QLayoutItem *it = lc->takeAt(0)) {
+            if (it->widget()) it->widget()->deleteLater();
+            delete it;
+        }
+        const int cap = Service::CAPACITE_EMPLOYE;
+        const QVector<ChargeEmploye> charges = Service::chargeParEmploye(m_services, d, employesPlanning);
+        int surcharges = 0;
+        for (const ChargeEmploye &c : charges) {
+            const bool plein = c.actifs >= cap;
+            if (plein) ++surcharges;
+            const QString couleur = plein ? "#8B1E2D" : (c.actifs == cap - 1 ? "#B26A00" : "#1E6B4A");
+
+            auto *ligne = new QWidget;
+            auto *hl = new QHBoxLayout(ligne);
+            hl->setContentsMargins(0, 0, 0, 0);
+            hl->setSpacing(8);
+            auto *nom = new QLabel(c.nom);
+            nom->setMinimumWidth(120);
+            nom->setStyleSheet("color:#1F3A4D;");
+            auto *barre = new QProgressBar;
+            barre->setRange(0, cap);
+            barre->setValue(qMin(c.actifs, cap));
+            barre->setTextVisible(false);
+            barre->setFixedHeight(14);
+            barre->setStyleSheet(QString("QProgressBar{border:1px solid #E2D9C6; border-radius:6px; background:#FBF8F1;}"
+                                         "QProgressBar::chunk{background:%1; border-radius:5px;}").arg(couleur));
+            QString txt = QString("%1/%2").arg(c.actifs).arg(cap);
+            if (c.enRetard > 0) txt += QString(" · %1 en retard").arg(c.enRetard);
+            auto *val = new QLabel(txt);
+            val->setMinimumWidth(95);
+            val->setStyleSheet(QString("color:%1; font-weight:bold;").arg(couleur));
+            hl->addWidget(nom);
+            hl->addWidget(barre, 1);
+            hl->addWidget(val);
+            lc->addWidget(ligne);
+        }
+        lc->addStretch();
+
+        if (charges.isEmpty()) {
+            resumeCharge->setText("Aucun employé enregistré.");
+            resumeCharge->setStyleSheet("color:#888888;");
+        } else if (surcharges > 0) {
+            resumeCharge->setText(QString("⚠ %1 employé(s) à pleine charge ce jour · plus disponible : %2 (%3/%4)")
+                                      .arg(surcharges).arg(charges.last().nom).arg(charges.last().actifs).arg(cap));
+            resumeCharge->setStyleSheet("color:#8B1E2D; font-weight:bold;");
+        } else {
+            resumeCharge->setText(QString("✔ Charge équilibrée · plus disponible : %1 (%2/%3)")
+                                      .arg(charges.last().nom).arg(charges.last().actifs).arg(cap));
+            resumeCharge->setStyleSheet("color:#1E6B4A; font-weight:bold;");
+        }
+    };
+    connect(cal, &QCalendarWidget::selectionChanged, &dlg, majCharge);
 
     // double-clic : ouvrir le service dans le tableau principal
     connect(liste, &QListWidget::itemDoubleClicked, &dlg, [this, &dlg](QListWidgetItem *it) {
@@ -1244,12 +2075,16 @@ void MainWindow::onPlanning()
     side->addWidget(legend);
     side->addWidget(titreListe);
     side->addWidget(liste, 1);
+    side->addWidget(titreCharge);
+    side->addWidget(resumeCharge);
+    side->addWidget(scrollCharge);
     side->addWidget(btnFermer);
     root->addLayout(side, 2);
 
     // on ouvre directement sur le premier conflit, sinon sur aujourd'hui
     cal->setSelectedDate(premier.isValid() ? premier : QDate::currentDate());
     refresh();
+    majCharge();
     dlg.exec();
 }
 
@@ -1263,41 +2098,163 @@ void MainWindow::setupStatusBar()
 }
 
 // ---------- Export PDF, reçu, rappels ----------
+// Feuille de style commune (aperçu + PDF) : texte toujours foncé, jamais hérité du thème sombre
+static const char *kStyleFacture =
+    "body, p, td, th, div { color:#1F3A4D; font-family:'Segoe UI', Arial, sans-serif; font-size:10.5pt; }"
+    "h1, h2, h3 { margin:0; }";
+
+// Une facture (une par service). 'saut' = nouvelle page avant la facture.
+static QString htmlFacture(const Service &s, bool saut)
+{
+    const auto esc = [](const QString &t) { return t.isEmpty() ? QString("—") : t.toHtmlEscaped(); };
+    const double solde = s.tarif - s.acompte;
+    const bool solde0 = solde <= 0.0001;
+    const QString beige = "#F5EFE4", papier = "#FFFDF8", bordeaux = "#8B1E2D", marine = "#1F3A4D",
+                  trait = "#E2D9C6", gris = "#6B7A88";
+
+    QString h;
+    if (saut) h += "<div style='page-break-before:always;'>&nbsp;</div>";
+
+    // cadre beige autour de la facture
+    h += QString("<table width='100%' cellspacing='0' cellpadding='16' bgcolor='%1'><tr><td>").arg(beige);
+
+    // ---- bandeau d'en-tête ----
+    h += QString("<table width='100%' cellspacing='0' cellpadding='14' bgcolor='%1'><tr>"
+                 "<td valign='middle'><span style='color:white; font-size:18pt; font-weight:bold;'>Atelier Vintage Couture</span><br>"
+                 "<span style='color:#EAD9B8; font-size:9pt; letter-spacing:2px;'>ÉLÉGANCE &amp; TRADITION</span></td>"
+                 "<td align='right' valign='middle'><span style='color:white; font-size:20pt; font-weight:bold; letter-spacing:3px;'>FACTURE</span><br>"
+                 "<span style='color:#EAD9B8;'>N° %2</span></td></tr></table>")
+             .arg(bordeaux, esc(refService(s)));
+
+    h += "<br>";
+
+    // ---- informations : client / facture ----
+    h += QString("<table width='100%' cellspacing='0' cellpadding='0'><tr>"
+                 "<td width='49%' valign='top'>"
+                 "<table width='100%' cellspacing='0' cellpadding='10' bgcolor='%1'><tr><td>"
+                 "<span style='color:%2; font-size:8.5pt; font-weight:bold; letter-spacing:1px;'>FACTURÉ À</span><br>"
+                 "<span style='font-size:13pt; font-weight:bold;'>%3</span></td></tr></table></td>"
+                 "<td width='2%'></td>"
+                 "<td width='49%' valign='top'>"
+                 "<table width='100%' cellspacing='0' cellpadding='10' bgcolor='%1'><tr><td>"
+                 "<span style='color:%2; font-size:8.5pt; font-weight:bold; letter-spacing:1px;'>DÉTAILS DE LA FACTURE</span><br>"
+                 "Date d'émission : <b>%4</b><br>Statut du service : <b>%5</b><br>Employé assigné : <b>%6</b>"
+                 "</td></tr></table></td></tr></table>")
+             .arg(papier, bordeaux, esc(s.client), QDate::currentDate().toString("dd/MM/yyyy"),
+                  esc(s.statut), esc(s.employe));
+
+    h += "<br>";
+
+    // ---- lignes de la facture ----
+    h += QString("<table width='100%' cellspacing='0' cellpadding='9' bgcolor='%1'>"
+                 "<tr bgcolor='%2'>"
+                 "<th align='left'><span style='color:white;'>Désignation</span></th>"
+                 "<th align='left'><span style='color:white;'>Période</span></th>"
+                 "<th align='right'><span style='color:white;'>Montant</span></th></tr>")
+             .arg(papier, marine);
+    h += QString("<tr><td style='border-bottom:1px solid %1;'><b>Service « %2 »</b><br>"
+                 "<span style='color:%3;'>Article : %4</span></td>"
+                 "<td style='border-bottom:1px solid %1;'>du %5<br>au %6</td>"
+                 "<td align='right' style='border-bottom:1px solid %1;'><b>%7</b></td></tr>")
+             .arg(trait, esc(s.type), gris, esc(s.article),
+                  s.debut.toString("dd/MM/yyyy"), s.fin.toString("dd/MM/yyyy"), dt(s.tarif));
+    h += "</table>";
+
+    h += "<br>";
+
+    // ---- totaux (alignés à droite) ----
+    h += QString("<table width='100%' cellspacing='0' cellpadding='0'><tr><td width='50%'></td><td width='50%'>"
+                 "<table width='100%' cellspacing='0' cellpadding='8' bgcolor='%1'>"
+                 "<tr><td>Total</td><td align='right'><b>%2</b></td></tr>"
+                 "<tr><td>Acompte versé</td><td align='right'>− %3</td></tr>"
+                 "<tr bgcolor='%4'><td><span style='color:white; font-weight:bold;'>SOLDE RESTANT</span></td>"
+                 "<td align='right'><span style='color:white; font-weight:bold; font-size:12pt;'>%5</span></td></tr>"
+                 "</table></td></tr></table>")
+             .arg(papier, dt(s.tarif), dt(s.acompte), solde0 ? "#2E7D32" : bordeaux, dt(solde));
+
+    h += "<br>";
+
+    // ---- état du paiement + pied de page ----
+    h += QString("<table width='100%' cellspacing='0' cellpadding='10' bgcolor='%1'><tr>"
+                 "<td><b>État du paiement :</b> <span style='color:%2; font-weight:bold;'>%3</span></td>"
+                 "<td align='right'><span style='color:%4;'>Merci de votre confiance.</span></td></tr></table>")
+             .arg(papier, solde0 ? "#2E7D32" : bordeaux, solde0 ? "Soldé" : "Solde dû", gris);
+
+    h += "</td></tr></table>";
+    return h;
+}
+
+// Export PDF : affiche d'abord les factures (une par service) dans une fenêtre d'aperçu aux couleurs
+// de l'interface ; le bouton "Enregistrer en PDF" crée ensuite le fichier.
 void MainWindow::exportPdf()
 {
-    QString file = QFileDialog::getSaveFileName(this, "Export PDF", "services.pdf", "PDF (*.pdf)");
-    if (file.isEmpty()) return;
-
-    QString html = "<h2>Atelier Vintage Couture — Services</h2>"
-                   "<table border='1' cellspacing='0' cellpadding='4' width='100%'>"
-                   "<tr bgcolor='#1F3A4D'>";
-    for (int c = 0; c < ui->tableServices->columnCount(); ++c)
-        html += "<th><font color='white'>" + ui->tableServices->horizontalHeaderItem(c)->text() + "</font></th>";
-    html += "</tr>";
-
-    for (int r = 0; r < ui->tableServices->rowCount(); ++r) {
-        if (ui->tableServices->isRowHidden(r)) continue;
-        html += "<tr>";
-        for (int c = 0; c < ui->tableServices->columnCount(); ++c)
-            html += "<td>" + ui->tableServices->item(r, c)->text().toHtmlEscaped() + "</td>";
-        html += "</tr>";
+    QVector<int> lignes;                     // services visibles dans le tableau (filtre de recherche respecté)
+    for (int r = 0; r < ui->tableServices->rowCount() && r < m_services.size(); ++r)
+        if (!ui->tableServices->isRowHidden(r))
+            lignes << r;
+    if (lignes.isEmpty()) {
+        QMessageBox::information(this, "Export PDF", "Aucun service à exporter.");
+        return;
     }
-    html += "</table>";
 
-    QPdfWriter w(file);
-    w.setPageSize(QPageSize(QPageSize::A4));
-    w.setPageOrientation(QPageLayout::Landscape);
-    QTextDocument doc;
-    doc.setHtml(html);
-    doc.print(&w);
-    statusBar()->showMessage("PDF exporté : " + file, 4000);
+    QString html;
+    for (int i = 0; i < lignes.size(); ++i)
+        html += htmlFacture(m_services[lignes[i]], i > 0);
+
+    // ---- fenêtre d'aperçu (fond beige comme l'interface) ----
+    QDialog dlg(this);
+    dlg.setWindowTitle("Aperçu — factures des services");
+    dlg.setStyleSheet("QDialog{background:#F5EFE4;}");
+    dlg.resize(860, 760);
+    auto *lay = new QVBoxLayout(&dlg);
+    lay->setContentsMargins(14, 14, 14, 14);
+    lay->setSpacing(10);
+
+    auto *vue = new QTextBrowser(&dlg);
+    vue->setFrameShape(QFrame::NoFrame);
+    vue->setStyleSheet("QTextBrowser{background:#F5EFE4; color:#1F3A4D; border:1px solid #D9CFB8; border-radius:8px;}");
+    vue->document()->setDefaultStyleSheet(kStyleFacture);
+    vue->setHtml(html);
+    lay->addWidget(vue, 1);
+
+    auto *bas = new QHBoxLayout;
+    bas->addStretch(1);
+    auto *btnSave  = new QPushButton("📄  Enregistrer en PDF", &dlg);
+    auto *btnClose = new QPushButton("Fermer", &dlg);
+    btnSave->setCursor(Qt::PointingHandCursor);
+    btnClose->setCursor(Qt::PointingHandCursor);
+    btnSave->setStyleSheet("QPushButton{background:#8B1E2D; color:white; font-weight:bold; border:none; border-radius:8px; padding:9px 22px;}"
+                           "QPushButton:hover{background:#A02636;}");
+    btnClose->setStyleSheet("QPushButton{background:white; color:#1F3A4D; font-weight:bold; border:2px solid #1F3A4D;"
+                            "            border-radius:8px; padding:7px 22px;}"
+                            "QPushButton:hover{background:#F6EFE0;}");
+    bas->addWidget(btnSave);
+    bas->addWidget(btnClose);
+    lay->addLayout(bas);
+
+    connect(btnClose, &QPushButton::clicked, &dlg, &QDialog::reject);
+    connect(btnSave, &QPushButton::clicked, &dlg, [&]() {
+        const QString file = QFileDialog::getSaveFileName(&dlg, "Export PDF", "factures_services.pdf", "PDF (*.pdf)");
+        if (file.isEmpty()) return;
+        QPdfWriter w(file);
+        w.setPageSize(QPageSize(QPageSize::A4));
+        w.setPageOrientation(QPageLayout::Portrait);
+        w.setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
+        QTextDocument doc;
+        doc.setDefaultStyleSheet(kStyleFacture);
+        doc.setHtml(html);
+        doc.print(&w);
+        statusBar()->showMessage("PDF exporté : " + file, 4000);
+        dlg.accept();
+    });
+    dlg.exec();
 }
 
 void MainWindow::genererRecu()
 {
     if (m_current < 0) return;
     const Service &s = m_services[m_current];
-    QString file = QFileDialog::getSaveFileName(this, "Reçu de service", "recu_" + s.id + ".pdf", "PDF (*.pdf)");
+    QString file = QFileDialog::getSaveFileName(this, "Reçu de service", "recu_" + s.reference + ".pdf", "PDF (*.pdf)");
     if (file.isEmpty()) return;
 
     QString html = QString("<h2>Atelier Vintage Couture</h2><h3>Reçu de service %1</h3>"
@@ -1306,15 +2263,34 @@ void MainWindow::genererRecu()
                            "<tr><td>Tarif</td><td>%6</td></tr>"
                            "<tr><td>Acompte versé</td><td>%7</td></tr>"
                            "<tr><td><b>Solde restant</b></td><td><b>%8</b></td></tr></table>")
-                       .arg(s.id, s.article, s.client.isEmpty() ? "—" : s.client, s.type,
+                       .arg(refService(s), s.article, s.client.isEmpty() ? "—" : s.client, s.type,
                             s.fin.toString("dd/MM/yyyy"), dt(s.tarif), dt(s.acompte), dt(s.tarif - s.acompte));
+
+    const PenaliteLocation pen = Service::calculerPenalite(s);
+    if (pen.applicable) {
+        html += QString("<p><b>Location : caution et pénalité</b></p>"
+                        "<table border='1' cellspacing='0' cellpadding='6'>"
+                        "<tr><td>Caution versée</td><td>%1</td></tr>"
+                        "<tr><td>Retard</td><td>%2 jour(s) x %3</td></tr>"
+                        "<tr><td>Pénalité de retard</td><td>%4</td></tr>"
+                        "<tr><td>Retenue sur la caution</td><td>%5</td></tr>"
+                        "<tr><td><b>Caution à rendre</b></td><td><b>%6</b></td></tr>")
+                    .arg(dt(pen.caution)).arg(pen.joursRetard).arg(dt(pen.penaliteJour), dt(pen.penalite),
+                                                                  dt(pen.retenue), dt(pen.cautionARendre));
+        if (pen.resteAPayer > 0)
+            html += QString("<tr><td><b>Reste à payer (pénalité > caution)</b></td><td><b>%1</b></td></tr>")
+                        .arg(dt(pen.resteAPayer));
+        html += "</table>";
+        if (!pen.termine && pen.joursRetard > 0)
+            html += "<p><i>Pénalité provisoire : elle augmente chaque jour jusqu'à la restitution.</i></p>";
+    }
 
     QPdfWriter w(file);
     w.setPageSize(QPageSize(QPageSize::A5));
     QTextDocument doc;
     doc.setHtml(html);
     doc.print(&w);
-    txtAlertes->append("● Reçu généré pour " + s.id);
+    txtAlertes->append("● Reçu généré pour " + refService(s));
 }
 
 void MainWindow::envoyerRappels()
@@ -1322,7 +2298,7 @@ void MainWindow::envoyerRappels()
     int n = 0;
     for (const Service &s : std::as_const(m_services))
         if (s.statut == "En retard") {
-            txtAlertes->append(QString("● Rappel envoyé à %1 — %2 en retard.").arg(s.employe, s.id));
+            txtAlertes->append(QString("● Rappel envoyé à %1 — %2 en retard.").arg(s.employe, refService(s)));
             ++n;
         }
     // TODO : envoi réel par e-mail (SMTP) ici
@@ -1332,12 +2308,7 @@ void MainWindow::envoyerRappels()
 // ---------- Ajouter / Modifier / Supprimer ----------
 void MainWindow::onAjouter()
 {
-    int n = 0;
-    for (const Service &x : std::as_const(m_services))
-        n = qMax(n, x.id.mid(2).toInt());
-
-    Service s;
-    s.id      = QString("SV%1").arg(n + 1, 3, 10, QChar('0'));
+    Service s;               // id vide : l'ID Oracle est généré à l'enregistrement
     s.type    = "Location";
     s.employe = cmbEmploye->itemText(0);
     s.debut   = QDate::currentDate();
@@ -1354,9 +2325,7 @@ void MainWindow::onAjouter()
     updateChart();
     updateCount();
     ui->cmbArticle->setFocus();
-    statusBar()->showMessage("Nouveau service " + s.id +
-                                 " : remplissez la fiche puis cliquez sur Enregistrer", 6000);
-    // TODO : INSERT dans Oracle au moment de Enregistrer
+    statusBar()->showMessage("Nouveau service : remplissez la fiche puis cliquez sur Enregistrer", 6000);
 }
 
 void MainWindow::onModifier()
@@ -1375,10 +2344,35 @@ void MainWindow::onSupprimer()
         QMessageBox::information(this, "Supprimer", "Sélectionnez d'abord un service dans le tableau.");
         return;
     }
-    const QString id = m_services[m_current].id;
-    if (QMessageBox::question(this, "Supprimer", "Supprimer le service " + id + " ?")
-        != QMessageBox::Yes)
+    // Un service encore rattaché à des employés ou des articles ne peut pas être supprimé (Oracle l'interdit)
+    {
+        const QString idSvc = m_services[m_current].id;
+        int nbEmp = 0, nbArt = 0;
+        if (!idSvc.isEmpty() && Service::liensBloquants(idSvc, nbEmp, nbArt) && (nbEmp > 0 || nbArt > 0)) {
+            QStringList liens;
+            if (nbEmp > 0) liens << QString("%1 employé(s)").arg(nbEmp);
+            if (nbArt > 0) liens << QString("%1 article(s)").arg(nbArt);
+            QMessageBox::warning(this, "Suppression impossible",
+                                 QString("Le service %1 est encore rattaché à %2.\n\n"
+                                         "Détachez-les d'abord (modules Employés / Articles), "
+                                         "puis supprimez le service.")
+                                     .arg(m_services[m_current].reference, liens.join(" et ")));
+            return;
+        }
+    }
+    if (QMessageBox::question(this, "Supprimer", "Supprimer ce service ?") != QMessageBox::Yes)
         return;
+
+    // Base d'abord (un service jamais enregistré n'a pas d'ID : rien à supprimer dans Oracle)
+    const QString id = m_services[m_current].id;
+    if (!id.isEmpty()) {
+        Service svc;
+        if (!svc.supprimer(id)) {
+            QMessageBox::critical(this, "Oracle",
+                                  "Échec de la suppression dans la base.\nDes articles ou des employés sont peut-être encore liés à ce service.\nVoir la console pour le détail.");
+            return;
+        }
+    }
 
     int row = m_current;
     {
@@ -1393,15 +2387,7 @@ void MainWindow::onSupprimer()
     updateChart();
     updateBanner();
     updateCount();
-    statusBar()->showMessage("Service " + id + " supprimé", 4000);
-
-    // Suppression via la classe Service
-    Service svc;
-    if (!svc.supprimer(id)) {
-        QMessageBox::critical(this, "Oracle",
-                              "Échec de la suppression dans la base.");
-        return;
-    }
+    statusBar()->showMessage("Service supprimé", 4000);
 }
 // === FIN MODULE SERVICE ===
 
@@ -2237,7 +3223,7 @@ static int rangNiveau(const QString &niveau)
 static void colorerNiveaux(QTableWidget *t)
 {
     for (int r = 0; r < t->rowCount(); ++r) {
-        QTableWidgetItem *it = t->item(r, 6);
+        QTableWidgetItem *it = t->item(r, 5);
         if (!it) continue;
         const QString n = it->text().trimmed().toLower();
         QColor fond("#F4D9C2"), texte("#8A4B1F");                   // bronze
@@ -2272,7 +3258,7 @@ void MainWindow::initialiserModuleClient()
 
     ui->cli_tableWidget->setColumnCount(7);
     ui->cli_tableWidget->setHorizontalHeaderLabels(
-        {"id", "nom et prenom", "email", "telephone", "cin", "points", "niveau"});
+        {"id", "nom", "prénom", "email", "téléphone", "niveau", "statut"});
     ui->cli_tableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
     connect(ui->cli_comboBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int){ trierClients(); });
@@ -2397,7 +3383,7 @@ void MainWindow::initialiserModuleClient()
                 w->hide();
     };
     nettoyer(ui->cli_groupBox, {ui->cli_lineEditNom, ui->cli_lineEditEmail, ui->cli_lineEditTel,
-                            ui->cli_lineEditCin, ui->cli_pushButton_6, ui->cli_pushButtonOuvrir,
+                            ui->cli_lineEditPrenom, ui->cli_pushButton_6, ui->cli_pushButtonOuvrir,
                             ui->cli_pushButtonEnregistrer, ui->cli_pushButtonAnnuler});
     nettoyer(ui->cli_groupBox_2, {m_diagrammeClient});
     delete ui->cli_groupBox->layout();
@@ -2532,7 +3518,7 @@ void MainWindow::initialiserModuleClient()
     QHBoxLayout *lb = new QHBoxLayout(barre);
     lb->setContentsMargins(10, 8, 10, 8);
     lb->setSpacing(8);
-    ui->cli_lineEditRecherche->setPlaceholderText("Rechercher par nom, email ou CIN...");
+    ui->cli_lineEditRecherche->setPlaceholderText("Rechercher par nom, prénom ou email...");
     ui->cli_lineEditRecherche->setStyleSheet(styleChamp);
     ui->cli_lineEditRecherche->setMinimumHeight(34);
     ui->cli_comboBox->setStyleSheet("QComboBox { background:#FFFFFF; border:1px solid #C9BFA8;"
@@ -2569,7 +3555,7 @@ void MainWindow::initialiserModuleClient()
     QHBoxLayout *bas = new QHBoxLayout;
     bas->setSpacing(12);
 
-    ui->cli_groupBox_2->setTitle("Répartition par points");
+    ui->cli_groupBox_2->setTitle("Répartition par niveau");
     ui->cli_groupBox_2->setStyleSheet(styleGroupe);
     QVBoxLayout *lg2 = new QVBoxLayout(ui->cli_groupBox_2);
     lg2->setContentsMargins(10, 22, 10, 10);
@@ -2625,10 +3611,15 @@ void MainWindow::initialiserModuleClient()
     lf->setContentsMargins(16, 26, 16, 16);
     lf->setSpacing(4);
 
-    ajouterChamp(lf, "Nom et prénom", ui->cli_lineEditNom, [](const QString &v) {
+    ajouterChamp(lf, "Nom", ui->cli_lineEditNom, [](const QString &v) {
         static const QRegularExpression re(R"(^[\p{L} '\-]+$)");
         return re.match(v).hasMatch() ? QString()
                                       : QString("Le nom ne doit contenir que des lettres");
+    });
+    ajouterChamp(lf, "Prénom", ui->cli_lineEditPrenom, [](const QString &v) {
+        static const QRegularExpression re(R"(^[\p{L} '\-]+$)");
+        return re.match(v).hasMatch() ? QString()
+                                      : QString("Le prénom ne doit contenir que des lettres");
     });
     ajouterChamp(lf, "Email", ui->cli_lineEditEmail, [this](const QString &v) {
         return emailClientValide(v) ? QString()
@@ -2639,11 +3630,23 @@ void MainWindow::initialiserModuleClient()
         return re.match(v).hasMatch() ? QString()
                                       : QString("Le téléphone doit contenir 8 à 12 chiffres");
     });
-    ajouterChamp(lf, "CIN", ui->cli_lineEditCin, [](const QString &v) {
-        static const QRegularExpression re(R"(^\d{8}$)");
-        return re.match(v).hasMatch() ? QString()
-                                      : QString("Le CIN doit contenir exactement 8 chiffres");
-    });
+    // niveau et statut : listes fermees (valeurs acceptees par la base)
+    const QString styleListe =
+        "QComboBox { background:#FFFFFF; border:1px solid #D9CFB8; border-radius:6px;"
+        "  padding:6px 10px; color:#1F3A4D; }";
+    auto ajouterListe = [lf, styleListe](const QString &libelle, QComboBox *&combo,
+                                         const QStringList &valeurs) {
+        QLabel *lbl = new QLabel(libelle);
+        lbl->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+        combo = new QComboBox;
+        combo->addItems(valeurs);
+        combo->setStyleSheet(styleListe);
+        combo->setMinimumHeight(34);
+        lf->addWidget(lbl);
+        lf->addWidget(combo);
+    };
+    ajouterListe("Niveau de fidélité", m_cmbNiveauClient, Client::niveauxAutorises());
+    ajouterListe("Statut", m_cmbStatutClient, Client::statutsAutorises());
     lf->addSpacing(6);
 
     // carte reçu
@@ -2704,6 +3707,33 @@ void MainWindow::initialiserModuleClient()
     layClients->addWidget(racine);
 }   // <-- fin du constructeur
 
+// Nouvelle interface Clients (dossier Clients/) : remplace la colonne principale de l'ancienne page.
+// Le menu lateral de la page (objet "side") est conserve : il permet de changer de page.
+// Creee au premier affichage de la page, puis relue dans Oracle a chaque affichage.
+void MainWindow::ouvrirModuleClients()
+{
+    if (m_moduleClients) {
+        m_moduleClients->rafraichir();
+        return;
+    }
+
+    QWidget *racine = ui->PClient->findChild<QWidget *>("racine");
+    QHBoxLayout *principal = racine ? qobject_cast<QHBoxLayout *>(racine->layout()) : nullptr;
+    if (!principal || principal->count() < 2)
+        return;                                   // structure inattendue : on garde l'ancienne page
+
+    // masque tout sauf le menu lateral, puis retire l'ancienne colonne de la mise en page
+    const QList<QWidget *> anciens = racine->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+    for (QWidget *w : anciens)
+        if (w->objectName() != "side")
+            w->hide();
+    delete principal->takeAt(1);
+
+    m_moduleClients = new Cli::ModuleClients(racine, true);
+    principal->addWidget(m_moduleClients, 1);
+    m_moduleClients->show();
+}
+
 bool MainWindow::emailClientValide(const QString &email) const
 {
     static const QRegularExpression re(
@@ -2713,49 +3743,29 @@ bool MainWindow::emailClientValide(const QString &email) const
 
 void MainWindow::on_cli_pushButtonEnregistrer_clicked()
 {
-    const QString nom   = ui->cli_lineEditNom->text().trimmed();
-    const QString email = ui->cli_lineEditEmail->text().trimmed();
-    const QString tel   = ui->cli_lineEditTel->text().trimmed();
-    const QString cin   = ui->cli_lineEditCin->text().trimmed();
-
-    if (nom.isEmpty() || email.isEmpty() || tel.isEmpty() || cin.isEmpty()) {
-        QMessageBox::warning(this, "Champs manquants", "Veuillez remplir tous les champs.");
-        return;
-    }
-    if (!emailClientValide(email)) {
-        QMessageBox::warning(this, "Email invalide", "Veuillez saisir un email valide.");
-        return;
-    }
-
-    static const QRegularExpression reCin(R"(^\d{8}$)");
-    if (!reCin.match(cin).hasMatch()) {
-        QMessageBox::warning(this, "CIN invalide", "Le CIN doit contenir 8 chiffres.");
-        return;
-    }
-
-    static const QRegularExpression reTel(R"(^[0-9 ]{8,12}$)");
-    if (!reTel.match(tel).hasMatch()) {
-        QMessageBox::warning(this, "Téléphone invalide",
-                             "Le téléphone doit contenir entre 8 et 12 chiffres.");
-        return;
-    }
-
     const bool modification = (m_modeModifClient && m_idModifClient > 0);
     const int id = modification ? m_idModifClient : 0;
 
-    Client c(id, nom, email, tel, cin);
+    Client c(id, ui->cli_lineEditNom->text(), ui->cli_lineEditPrenom->text(),
+             ui->cli_lineEditEmail->text(), ui->cli_lineEditTel->text(),
+             m_cmbNiveauClient->currentText(), m_cmbStatutClient->currentText());
+
+    // controle de saisie : fait par la classe Client (memes regles que les contraintes Oracle)
+    QString message;
+    if (!c.valider(&message)) {
+        QMessageBox::warning(this, "Saisie invalide", message);
+        return;
+    }
+
     const bool ok = modification ? c.modifier() : c.ajouter();
 
     if (!ok) {
         const QString err = c.derniereErreur();
         if (err.contains("ORA-00001")) {
-            if (err.contains("UQ_CLIENT_EMAIL"))
-                QMessageBox::warning(this, "Doublon", "Cet email est déjà utilisé.");
-            else
-                QMessageBox::warning(this, "Doublon", "Un client avec ce CIN existe déjà.");
+            QMessageBox::warning(this, "Doublon", "Cet email est déjà utilisé par un autre client.");
         } else if (err.contains("ORA-02290")) {
             QMessageBox::warning(this, "Données invalides",
-                                 "Une valeur ne respecte pas les règles de la base (CIN, téléphone, email...).");
+                                 "Une valeur ne respecte pas les règles de la base (nom, prénom, email, téléphone, niveau...).");
         } else {
             QMessageBox::critical(this, "Erreur", err);
         }
@@ -2788,7 +3798,9 @@ void MainWindow::viderChampsClient()
     ui->cli_lineEditNom->clear();
     ui->cli_lineEditEmail->clear();
     ui->cli_lineEditTel->clear();
-    ui->cli_lineEditCin->clear();
+    ui->cli_lineEditPrenom->clear();
+    if (m_cmbNiveauClient) m_cmbNiveauClient->setCurrentIndex(0);
+    if (m_cmbStatutClient) m_cmbStatutClient->setCurrentIndex(0);
     ui->cli_lineEditNom->setFocus();
 }
 
@@ -2802,7 +3814,8 @@ void MainWindow::on_cli_pushButton_4_clicked()
         return;
     }
 
-    const QString nom = ui->cli_tableWidget->item(row, 1)->text();
+    const QString nom = ui->cli_tableWidget->item(row, 1)->text() + " "
+                        + ui->cli_tableWidget->item(row, 2)->text();
 
     QMessageBox::StandardButton rep = QMessageBox::question(
         this, "Confirmation",
@@ -2819,7 +3832,7 @@ void MainWindow::on_cli_pushButton_4_clicked()
         const QString err = c.derniereErreur();
         if (err.contains("ORA-02292"))
             QMessageBox::warning(this, "Suppression impossible",
-                                 "Ce client est lié à un service ou un événement.");
+                                 "Ce client est lié à un service (table PASSER).");
         else
             QMessageBox::critical(this, "Erreur", err);
         return;
@@ -2836,8 +3849,8 @@ void MainWindow::rechercherClients(const QString &texte)
     for (int r = 0; r < ui->cli_tableWidget->rowCount(); ++r) {
         bool trouve = recherche.isEmpty();   // champ vide : tout afficher
 
-        // colonnes : 1 = nom, 2 = email, 4 = cin
-        const int colonnes[] = {1, 2, 4};
+        // colonnes : 1 = nom, 2 = prénom, 3 = email
+        const int colonnes[] = {1, 2, 3};
         for (int c : colonnes) {
             QTableWidgetItem *it = ui->cli_tableWidget->item(r, c);
             if (it && it->text().toLower().contains(recherche)) {
@@ -2860,7 +3873,10 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
     QString nom   = ui->cli_lineEditNom->text().trimmed();
     QString email = ui->cli_lineEditEmail->text().trimmed();
     QString tel   = ui->cli_lineEditTel->text().trimmed();
-    QString cin   = ui->cli_lineEditCin->text().trimmed();
+    QString prenom = ui->cli_lineEditPrenom->text().trimmed();
+    QString ref = (m_idModifClient > 0)                         // numero de client (ex. C005)
+                      ? QString("C%1").arg(m_idModifClient, 3, 10, QChar('0'))
+                      : QString("à attribuer");
 
     const int row = ui->cli_tableWidget->currentRow();
     if (nom.isEmpty() && row >= 0) {
@@ -2868,11 +3884,13 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
             QTableWidgetItem *it = ui->cli_tableWidget->item(row, c);
             return it ? it->text() : QString();
         };
-        nom   = texte(1);
-        email = texte(2);
-        tel   = texte(3);
-        cin   = texte(4);
+        nom    = texte(1);
+        prenom = texte(2);
+        email  = texte(3);
+        tel    = texte(4);
+        ref    = texte(0);
     }
+    nom = (nom + " " + prenom).trimmed();
 
     if (nom.isEmpty()) {
         QMessageBox::warning(this, "Contrat",
@@ -2882,7 +3900,7 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
 
     const QString fichier = QFileDialog::getSaveFileName(
         this, "Enregistrer le contrat",
-        "contrat_" + cin + ".pdf", "Fichiers PDF (*.pdf)");
+        "contrat_" + (ref.startsWith('C') ? ref : QString("nouveau")) + ".pdf", "Fichiers PDF (*.pdf)");
     if (fichier.isEmpty())
         return;
 
@@ -2918,7 +3936,7 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
     Nom &amp; Prénom : <b>%2</b><br>
     Email : <b>%3</b><br>
     Téléphone : <b>%4</b><br>
-    N° CIN : <b>%5</b>
+    N° client : <b>%5</b>
   </p>
   <span style="font-size:8pt; color:#B39B6A;">Date du contrat : %1</span>
 </td></tr>
@@ -2935,7 +3953,7 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
     2. <b>Délais et Livraison :</b> L'atelier s'engage à respecter les délais de livraison spécifiés ci-dessus, sauf cas de force majeure.<br>
     3. <b>Politique d'acompte :</b> Tout acompte versé lors de la signature reste définitivement acquis à l'atelier en cas d'annulation.<br>
     4. <b>Garantie Qualité :</b> L'atelier garantit un travail d'artisanat conforme aux standards de la haute couture vintage.<br>
-    5. <b>Programme de fidélité :</b> Les points acquis sont strictement personnels et non cessibles à un tiers.
+    5. <b>Programme de fidélité :</b> Le niveau de fidélité (Bronze, Argent, Or) est strictement personnel et non cessible à un tiers.
   </p>
 </td></tr>
 </table>
@@ -2970,7 +3988,7 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
 )HTML")
                              .arg(QDate::currentDate().toString("dd/MM/yyyy"),
                                   nom.toHtmlEscaped(), email.toHtmlEscaped(),
-                                  tel.toHtmlEscaped(), cin.toHtmlEscaped());
+                                  tel.toHtmlEscaped(), ref.toHtmlEscaped());
 
     QPdfWriter pdf(fichier);
     pdf.setPageSize(QPageSize(QPageSize::A4));
@@ -3007,15 +4025,21 @@ void MainWindow::on_cli_pushButton_6_clicked()
 {
     // infos du formulaire, sinon du client sélectionné dans le tableau
     QString nom = ui->cli_lineEditNom->text().trimmed();
-    QString cin = ui->cli_lineEditCin->text().trimmed();
+    QString prenom = ui->cli_lineEditPrenom->text().trimmed();
+    QString ref = (m_idModifClient > 0)                         // numero de client (ex. C005)
+                      ? QString("C%1").arg(m_idModifClient, 3, 10, QChar('0'))
+                      : QString("à attribuer");
 
     const int row = ui->cli_tableWidget->currentRow();
     if (nom.isEmpty() && row >= 0) {
         QTableWidgetItem *n = ui->cli_tableWidget->item(row, 1);
-        QTableWidgetItem *c = ui->cli_tableWidget->item(row, 4);
-        nom = n ? n->text() : QString();
-        cin = c ? c->text() : QString();
+        QTableWidgetItem *p = ui->cli_tableWidget->item(row, 2);
+        QTableWidgetItem *r = ui->cli_tableWidget->item(row, 0);
+        nom    = n ? n->text() : QString();
+        prenom = p ? p->text() : QString();
+        ref    = r ? r->text() : ref;
     }
+    nom = (nom + " " + prenom).trimmed();
 
     if (nom.isEmpty()) {
         QMessageBox::warning(this, "Reçu",
@@ -3043,12 +4067,12 @@ void MainWindow::on_cli_pushButton_6_clicked()
 
     const QString fichier = QFileDialog::getSaveFileName(
         this, "Enregistrer le reçu",
-        "recu_" + cin + ".pdf", "Fichiers PDF (*.pdf)");
+        "recu_" + (ref.startsWith('C') ? ref : QString("nouveau")) + ".pdf", "Fichiers PDF (*.pdf)");
     if (fichier.isEmpty())
         return;
 
     const QString numero = "RC-" + QDate::currentDate().toString("yyyyMMdd")
-                           + "-" + cin.right(4);
+                           + "-" + (ref.startsWith('C') ? ref : QString("000"));
 
     const QString html = QString(R"HTML(
 <body style="font-family:'Segoe UI','Arial',sans-serif; color:#1F3A4D; font-size:10pt;">
@@ -3081,7 +4105,7 @@ void MainWindow::on_cli_pushButton_6_clicked()
   <p style="margin-top:10px; line-height:170%;">
     Date : <b>%1</b><br>
     Reçu de : <b>%3</b><br>
-    N° CIN : <b>%4</b>
+    N° client : <b>%4</b>
   </p>
 </td></tr>
 </table>
@@ -3130,7 +4154,7 @@ void MainWindow::on_cli_pushButton_6_clicked()
                              .arg(QDate::currentDate().toString("dd/MM/yyyy"),
                                   numero,
                                   nom.toHtmlEscaped(),
-                                  cin.toHtmlEscaped(),
+                                  ref.toHtmlEscaped(),
                                   QString::number(montant, 'f', 3) + " DT",
                                   mode.toHtmlEscaped());
 
@@ -3202,9 +4226,13 @@ void MainWindow::onModifierClientClicked()
 
     // remplir la fiche avec les coordonnées du client
     ui->cli_lineEditNom->setText(texte(1));
-    ui->cli_lineEditEmail->setText(texte(2));
-    ui->cli_lineEditTel->setText(texte(3));
-    ui->cli_lineEditCin->setText(texte(4));
+    ui->cli_lineEditPrenom->setText(texte(2));
+    ui->cli_lineEditEmail->setText(texte(3));
+    ui->cli_lineEditTel->setText(texte(4));
+    const int iNiveau = m_cmbNiveauClient->findText(texte(5), Qt::MatchFixedString);
+    const int iStatut = m_cmbStatutClient->findText(texte(6), Qt::MatchFixedString);
+    m_cmbNiveauClient->setCurrentIndex(iNiveau >= 0 ? iNiveau : 0);
+    m_cmbStatutClient->setCurrentIndex(iStatut >= 0 ? iStatut : 0);
 
     m_modeAjoutClient = false;
     m_modeModifClient = true;
@@ -3217,27 +4245,20 @@ void MainWindow::onModifierClientClicked()
 
 void MainWindow::majDiagrammeClient()
 {
-    auto tranche = [](int pts) {
-        if (pts < 100) return 0;
-        if (pts < 200) return 1;
-        if (pts < 300) return 2;
-        if (pts < 500) return 3;
-        return 4;
-    };
-
-    QVector<int> comptes(5, 0);
+    const QStringList niveaux = Client::niveauxAutorises();      // Bronze, Argent, Or
+    QVector<int> comptes(niveaux.size(), 0);
     for (int r = 0; r < ui->cli_tableWidget->rowCount(); ++r) {
         QTableWidgetItem *it = ui->cli_tableWidget->item(r, 5);
         if (it)
-            comptes[tranche(it->text().toInt())]++;
+            comptes[rangNiveau(it->text()) - 1]++;
     }
 
     int sel = -1;
     const int row = ui->cli_tableWidget->currentRow();
     if (row >= 0 && ui->cli_tableWidget->item(row, 5))
-        sel = tranche(ui->cli_tableWidget->item(row, 5)->text().toInt());
+        sel = rangNiveau(ui->cli_tableWidget->item(row, 5)->text()) - 1;
 
-    m_diagrammeClient->setDonnees(comptes, sel);
+    m_diagrammeClient->setDonnees(comptes, sel, niveaux);
 }
 
 void DiagrammeWidget::paintEvent(QPaintEvent *)
@@ -3245,7 +4266,9 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    const QStringList noms = {"0-99", "100-199", "200-299", "300-499", "500+"};
+    QStringList etiquettes = noms;                      // noms des barres (ex. Bronze, Argent, Or)
+    while (etiquettes.size() < comptes.size())
+        etiquettes << QString::number(etiquettes.size() + 1);
     int maxVal = 4;
     for (int v : comptes) maxVal = qMax(maxVal, v);
 
@@ -3281,31 +4304,26 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
         p.drawText(barre.left() - 10, barre.top() - 16, largeurBarre + 20, 14,
                    Qt::AlignCenter, QString::number(comptes[i]));
         p.drawText(zone.left() + i * largeurCase, zone.bottom() + 4, largeurCase, 16,
-                   Qt::AlignCenter, noms[i]);
+                   Qt::AlignCenter, etiquettes[i]);
     }
 }
 
 void MainWindow::trierClients()
 {
     for (int r = 0; r < ui->cli_tableWidget->rowCount(); ++r) {
-        QTableWidgetItem *ip = ui->cli_tableWidget->item(r, 5);
-        QTableWidgetItem *in = ui->cli_tableWidget->item(r, 6);
-        if (!ip || !in) continue;
+        QTableWidgetItem *in = ui->cli_tableWidget->item(r, 5);
+        if (!in) continue;
 
-        const QString pts = ip->text();
-        const QString niv = in->text();
-
-        ItemTri *p = new ItemTri(pts);
-        p->setData(Qt::UserRole, pts.toInt());
-        ui->cli_tableWidget->setItem(r, 5, p);
-
-        ItemTri *n = new ItemTri(niv);
-        n->setData(Qt::UserRole, rangNiveau(niv));
-        ui->cli_tableWidget->setItem(r, 6, n);
+        ItemTri *n = new ItemTri(in->text());
+        n->setData(Qt::UserRole, rangNiveau(in->text()));
+        ui->cli_tableWidget->setItem(r, 5, n);
     }
 
     const bool parNiveau = ui->cli_comboBox->currentText().toLower().contains("niveau");
-    ui->cli_tableWidget->sortItems(parNiveau ? 6 : 5, Qt::DescendingOrder);
+    if (parNiveau)
+        ui->cli_tableWidget->sortItems(5, Qt::DescendingOrder);   // Or, Argent, Bronze
+    else
+        ui->cli_tableWidget->sortItems(1, Qt::AscendingOrder);    // par nom
     ui->cli_tableWidget->scrollToTop();
     colorerNiveaux(ui->cli_tableWidget);
 }
@@ -3331,15 +4349,15 @@ void MainWindow::chargerClients()
         ui->cli_tableWidget->setItem(r, 3, new QTableWidgetItem(q.value(3).toString()));
         ui->cli_tableWidget->setItem(r, 4, new QTableWidgetItem(q.value(4).toString()));
 
-        const int pts = q.value(5).toInt();
-        auto *ip = new ItemTri(QString::number(pts));
-        ip->setData(Qt::UserRole, pts);
-        ui->cli_tableWidget->setItem(r, 5, ip);
-
-        const QString niv = q.value(6).toString();
+        const QString niv = q.value(5).toString();
         auto *in = new ItemTri(niv);
         in->setData(Qt::UserRole, rangNiveau(niv));
-        ui->cli_tableWidget->setItem(r, 6, in);
+        ui->cli_tableWidget->setItem(r, 5, in);
+
+        const QString statut = q.value(6).toString();
+        auto *is = new QTableWidgetItem(statut);
+        is->setForeground(QColor(statut.compare("Actif", Qt::CaseInsensitive) == 0 ? "#2E7D4F" : "#7A8791"));
+        ui->cli_tableWidget->setItem(r, 6, is);
     }
     colorerNiveaux(ui->cli_tableWidget);
     const int total = ui->cli_tableWidget->rowCount();
@@ -3363,7 +4381,7 @@ void MainWindow::exporterListeClientsPdf()
             return it ? it->text().toHtmlEscaped() : QString();
         };
 
-        const QString niv = txt(6).toLower();
+        const QString niv = txt(5).toLower();
         QString fond = "#F4D9C2", couleur = "#8A4B1F";            // bronze
         if (niv == "or")          { fond = "#F7E3A1"; couleur = "#8A6D1F"; }
         else if (niv == "argent") { fond = "#E4E7EB"; couleur = "#4A5560"; }
@@ -3371,10 +4389,11 @@ void MainWindow::exporterListeClientsPdf()
         const QString fondLigne = (nb % 2 == 0) ? "#FFFFFF" : "#FAF6EC";
 
         lignes += "<tr bgcolor=\"" + fondLigne + "\">";
-        for (int c = 0; c < 6; ++c)
+        for (int c = 0; c < 5; ++c)
             lignes += "<td>" + txt(c) + "</td>";
         lignes += "<td align=\"center\" bgcolor=\"" + fond + "\">"
-                  "<span style=\"color:" + couleur + ";\"><b>" + txt(6) + "</b></span></td></tr>";
+                  "<span style=\"color:" + couleur + ";\"><b>" + txt(5) + "</b></span></td>";
+        lignes += "<td>" + txt(6) + "</td></tr>";
         ++nb;
     }
 
@@ -3427,12 +4446,12 @@ void MainWindow::exporterListeClientsPdf()
   <table width="100%" cellpadding="6" cellspacing="0">
     <tr bgcolor="#1F3A4D">
       <td><span style="color:#F5F1E8;"><b>ID</b></span></td>
-      <td><span style="color:#F5F1E8;"><b>Nom et prénom</b></span></td>
+      <td><span style="color:#F5F1E8;"><b>Nom</b></span></td>
+      <td><span style="color:#F5F1E8;"><b>Prénom</b></span></td>
       <td><span style="color:#F5F1E8;"><b>Email</b></span></td>
       <td><span style="color:#F5F1E8;"><b>Téléphone</b></span></td>
-      <td><span style="color:#F5F1E8;"><b>CIN</b></span></td>
-      <td><span style="color:#F5F1E8;"><b>Points</b></span></td>
       <td align="center"><span style="color:#F5F1E8;"><b>Niveau</b></span></td>
+      <td><span style="color:#F5F1E8;"><b>Statut</b></span></td>
     </tr>
 )HTML";
 
@@ -3520,14 +4539,84 @@ void MainWindow::appliquerEchelleClient()
 
 
 // ====================================================================================
-// === MODULE ARTICLE ===   (a integrer)
+// === MODULE ARTICLE ===   (Aziz)
 // ====================================================================================
+// Donnees : table Oracle ARTICLE, via la classe entite Article (Articles/article.h/.cpp).
+// Cette zone ne contient AUCUNE requete SQL. L'interface (onglets Catalogue / Statistiques /
+// Estimation et certificat) est le widget Art::ModuleArticles du dossier Articles/ : il est
+// place dans la page PArticle, a cote du menu lateral dessine dans Qt Designer.
+void MainWindow::initialiserModuleArticle()
+{
+    ui->lblUserNameArt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
+    ui->lblUserRoleArt->setText(m_employeConnecte.poste());
+    const QPixmap logo(":/images/logo.png");
+    ui->lblLogoArt->setPixmap(logo.scaled(ui->lblLogoArt->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    // le widget du module est cree au premier affichage de la page (voir ouvrirModuleArticle)
+}
+
+void MainWindow::ouvrirModuleArticle()
+{
+    if (!m_moduleArticles) {
+        m_moduleArticles = new Art::ModuleArticles(ui->contentFrameArt);
+        ui->contentLayoutArt->addWidget(m_moduleArticles);
+        m_moduleArticles->charger();      // premiere lecture de la table Oracle
+        return;
+    }
+    m_moduleArticles->rafraichir();       // relit la table (modifications faites depuis un autre poste)
+}
+
+// Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
+void MainWindow::onDeconnexionArticleClicked()
+{
+    QMessageBox::StandardButton rep = QMessageBox::question(
+        this, "Déconnexion",
+        "Voulez-vous vraiment vous déconnecter ?",
+        QMessageBox::Yes | QMessageBox::No);
+
+    if (rep == QMessageBox::Yes)
+        emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
+}
 // === FIN MODULE ARTICLE ===
 
 
 // ====================================================================================
-// === MODULE MATIERE PREMIERE ===   (a integrer)
+// === MODULE MATIERE PREMIERE ===   (Ahmed)
 // ====================================================================================
+// Donnees : table Oracle MATIERE_PREMIERE, via la classe entite Matiere (Matieres/matiere.h/.cpp).
+// Cette zone ne contient AUCUNE requete SQL. L'interface (onglets Tableau de bord / Matieres
+// premieres / Mouvements de stock) est le widget Mat::ModuleMatieres du dossier Matieres/ : il est
+// place dans la page PMatiere, a cote du menu lateral dessine dans Qt Designer.
+void MainWindow::initialiserModuleMatiere()
+{
+    ui->lblUserNameMat->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
+    ui->lblUserRoleMat->setText(m_employeConnecte.poste());
+    const QPixmap logo(":/images/logo.png");
+    ui->lblLogoMat->setPixmap(logo.scaled(ui->lblLogoMat->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    // le widget du module est cree au premier affichage de la page (voir ouvrirModuleMatiere)
+}
+
+void MainWindow::ouvrirModuleMatiere()
+{
+    if (!m_moduleMatieres) {
+        m_moduleMatieres = new Mat::ModuleMatieres(ui->contentFrameMat);
+        ui->contentLayoutMat->addWidget(m_moduleMatieres);
+        m_moduleMatieres->charger();      // premiere lecture de la table Oracle
+        return;
+    }
+    m_moduleMatieres->rafraichir();       // relit la table (modifications faites depuis un autre poste)
+}
+
+// Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
+void MainWindow::onDeconnexionMatiereClicked()
+{
+    QMessageBox::StandardButton rep = QMessageBox::question(
+        this, "Déconnexion",
+        "Voulez-vous vraiment vous déconnecter ?",
+        QMessageBox::Yes | QMessageBox::No);
+
+    if (rep == QMessageBox::Yes)
+        emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
+}
 // === FIN MODULE MATIERE PREMIERE ===
 
 

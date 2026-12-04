@@ -8,6 +8,7 @@
 #include "mainwindow.h"
 #include "connexion.h"
 #include "connection.h"
+#include "employe.h"
 
 int main(int argc, char *argv[])
 {
@@ -22,6 +23,26 @@ int main(int argc, char *argv[])
                                           "Vérifiez le DSN Projet2A25 puis relancez l'application."));
         return 1;
     }
+
+    // ===== A SUPPRIMER apres un seul lancement reussi =====
+    {
+        Employe admin;
+        admin.setNom("Srairi");
+        admin.setPrenom("Maysam");
+        admin.setPoste("Gerant");              // doit correspondre a Employe::postes()
+        admin.setEmail("maysam.srairi@mail.tn");
+        admin.setTelephone("12345678");        // adapte au format de telephoneValide()
+        admin.setStatut("Actif");              // doit correspondre a Employe::statuts()
+        admin.setMotDePasse("0000");           // mot de passe demande
+        admin.setIdService(1);                 // un ID qui existe dans la table SERVICE
+
+        QString erreur, champ;
+        if (admin.ajouter(&erreur, &champ))
+            qDebug() << "Compte recréé, ID =" << admin.id();
+        else
+            qWarning() << "Création échouée :" << erreur << "(champ :" << champ << ")";
+    }
+    // ===== FIN DU BLOC A SUPPRIMER =====
 
     a.setStyle(QStyleFactory::create("Fusion"));
     // Feuille de style du module Employes (declaree sous l'alias style_employes.qss dans
