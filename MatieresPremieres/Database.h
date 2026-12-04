@@ -56,6 +56,12 @@ public:
     // Retourne les erreurs par champ (vide = succès).
     Stock::Errors recordMovement(const QString &materialId, const QString &type, const QString &quantityText,
                                  const QDate &date, const QString &description, Movement *out = nullptr);
+    // Modifier / supprimer un mouvement : le stock de la matière est recalculé (on annule l'ancien effet, puis
+    // on applique le nouveau) ; refusé si le stock deviendrait négatif. La matière d'un mouvement ne change pas.
+    bool getMovement(int id, Movement *out) const;
+    Stock::Errors updateMovement(int id, const QString &type, const QString &quantityText,
+                                 const QDate &date, const QString &description);
+    Stock::Errors deleteMovement(int id);
     double consumedSum(const QString &materialId, int windowDays) const;   // somme des sorties
 
     // --- alertes (une par matière en alerte, sans doublon)

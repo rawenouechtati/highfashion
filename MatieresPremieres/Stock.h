@@ -32,18 +32,20 @@ bool parseNum(const QString &text, double *out);   // accepte la virgule
 
 // --- validation
 struct RawMaterial {
-    QString nom, categorie, fournisseur, quantite, unite, seuil, prix;
+    QString id, nom, categorie, fournisseur, quantite, unite, seuil, prix;
 };
-// Le nom est la clé primaire : il doit être unique (nameAlreadyUsed = un autre enregistrement porte déjà ce nom).
-Errors validateMaterial(const RawMaterial &raw, bool nameAlreadyUsed,
+Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idAlreadyUsed,
                         const QStringList &categories, const QStringList &suppliers, Material *out);
-
-// --- règles de saisie : un champ « nom » ne contient que des lettres (espaces, tirets et apostrophes entre les mots)
-bool isValidName(const QString &text);
 QString validateCategory(const QString &name, const QStringList &existing, const QString &ignore);
 Errors validateSupplier(const Supplier &s, const QStringList &existingNames, const QString &ignoreName);
 
 // --- estimation de consommation
+// Règles de saisie (partagées par les classes et par les formulaires)
+bool isName(const QString &s);        // lettres seulement (accents permis), espaces, tiret et apostrophe
+bool isPhone(const QString &s);       // chiffres seulement, 8 à 15 chiffres
+bool isEmail(const QString &s);       // nom@domaine.ext avec ext : com, tn, fr, net, org, edu, info, gov...
+QString namePattern();                // expression pour QRegularExpressionValidator (caractères permis)
+
 Estimate estimate(const Material &m, double days, bool manual, double manualQty, const QString &per,
                   double historySum, int windowDays);
 

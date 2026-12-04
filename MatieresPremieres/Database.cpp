@@ -81,7 +81,7 @@ bool Database::open(const QString &target, QString *error)
     }
     if (!createTables()) {
         if (error) *error = oracle_
-            ? "Tables Oracle introuvables ou ancienne structure : exécutez le script gestion_materiel_oracle.sql, puis (base de la v1.7) migration_oracle_v1.8_nom_cle_primaire.sql dans le schéma de l'utilisateur.\n" + lastError_
+            ? "Tables Oracle introuvables : exécutez d'abord le script gestion_materiel_oracle.sql dans le schéma de l'utilisateur.\n" + lastError_
             : QString("Impossible de créer les tables de la base de données.");
         return false;
     }
@@ -105,18 +105,14 @@ bool Database::createTables()
             QSqlQuery q(db_);
             if (!run(q, QString("SELECT COUNT(*) FROM %1").arg(t))) return false;
         }
-        // v1.8 : le nom est la clé primaire. Une base de la v1.7 (colonnes ID / FOURNISSEUR_ID) est refusée ici.
-        QSqlQuery q(db_);
-        if (!run(q, "SELECT nom, categorie, fournisseur FROM materials WHERE 1=0")) return false;
-        if (!run(q, "SELECT nom FROM suppliers WHERE 1=0")) return false;
         return true;
     }
     // SQLite (tests / base temporaire de secours)
     const QStringList ddl = {
         "CREATE TABLE IF NOT EXISTS categories(nom TEXT PRIMARY KEY COLLATE NOCASE)",
-        "CREATE TABLE IF NOT EXISTS suppliers(nom TEXT PRIMARY KEY COLLATE NOCASE, contact TEXT, telephone TEXT, email TEXT)",
-        "CREATE TABLE IF NOT EXISTS materials(nom TEXT PRIMARY KEY COLLATE NOCASE, "
-        "categorie TEXT NOT NULL, fournisseur TEXT NOT NULL, quantite REAL NOT NULL CHECK(quantite>=0), "
+        "CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL UNIQUE COLLATE NOCASE, contact TEXT, telephone TEXT, email TEXT)",
+        "CREATE TABLE IF NOT EXISTS materials(id TEXT PRIMARY KEY COLLATE NOCASE, nom TEXT NOT NULL, "
+        "categorie TEXT NOT NULL, fournisseur_id INTEGER NOT NULL, quantite REAL NOT NULL CHECK(quantite>=0), "
         "unite TEXT NOT NULL, seuil REAL NOT NULL CHECK(seuil>=0), prix REAL NOT NULL CHECK(prix>=0))",
         "CREATE TABLE IF NOT EXISTS movements(id INTEGER PRIMARY KEY AUTOINCREMENT, mov_date TEXT NOT NULL, "
         "material_id TEXT NOT NULL, nom TEXT, unite TEXT, type TEXT NOT NULL CHECK(type IN ('Entrée','Sortie')), "
@@ -140,13 +136,14 @@ void Database::finishChange()
 static Material readMaterial(QSqlQuery &q)
 {
     Material m;
-    m.nom = q.value(0).toString();
-    m.categorie = q.value(1).toString();
-    m.fournisseur = q.value(2).toString();
-    m.quantite = q.value(3).toDouble();
-    m.unite = q.value(4).toString();
-    m.seuil = q.value(5).toDouble();
-    m.prix = q.value(6).toDouble();
+    m.id = q.value(0).toString();
+    m.nom = q.value(1).toString();
+    m.categorie = q.value(2).toString();
+    m.fournisseur = q.value(3).toString();
+    m.quantite = q.value(4).toDouble();
+    m.unite = q.value(5).toString();
+    m.seuil = q.value(6).toDouble();
+    m.prix = q.value(7).toDouble();
     return m;
 }
 
@@ -154,22 +151,22 @@ QVector<Material> Database::materials() const
 {
     QVector<Material> v;
     QSqlQuery q(db_);
-    run(q, "SELECT nom,categorie,fournisseur,quantite,unite,seuil,prix FROM materials ORDER BY LOWER(nom)");
+    run(q, "SELECT m.id,m.nom,m.categorie,s.nom,m.quantite,m.unite,m.seuil,m.prix FROM materials m JOIN suppliers s ON s.id=m.fournisseur_id ORDER BY m.id");
     while (q.next()) v.push_back(readMaterial(q));
     return v;
 }
 
-bool Database::getMaterial(const QString &nom, Material *out) const
+bool Database::getMaterial(const QString &id, Material *out) const
 {
     QSqlQuery q(db_);
-    q.prepare("SELECT nom,categorie,fournisseur,quantite,unite,seuil,prix FROM materials WHERE nom=?");
-    q.addBindValue(nom);
+    q.prepare("SELECT m.id,m.nom,m.categorie,s.nom,m.quantite,m.unite,m.seuil,m.prix FROM materials m JOIN suppliers s ON s.id=m.fournisseur_id WHERE m.id=?");
+    q.addBindValue(id);
     if (!run(q) || !q.next()) return false;
     if (out) *out = readMaterial(q);
     return true;
 }
 
-bool Database::materialExists(const QString &nom) const { return getMaterial(nom, nullptr); }
+bool Database::materialExists(const QString &id) const { return getMaterial(id, nullptr); }
 
 // ============================ catégories ============================
 QStringList Database::categories() const
@@ -191,7 +188,7 @@ int Database::categoryUsage(const QString &name) const
 
 bool Database::addCategory(const QString &name)
 {
-    const bool ok = exec("INSERT INTO categories(nom) VALUES(?)", {name.simplified()});
+    const bool ok = exec("INSERT INTO categories(nom) VALUES(?)", {name.trimmed()});
     if (ok) finishChange();
     return ok;
 }
@@ -199,8 +196,8 @@ bool Database::addCategory(const QString &name)
 bool Database::renameCategory(const QString &oldName, const QString &newName)
 {
     if (!db_.transaction()) return false;
-    const bool ok = exec("UPDATE categories SET nom=? WHERE nom=?", {newName.simplified(), oldName}) &&
-                    exec("UPDATE materials SET categorie=? WHERE categorie=?", {newName.simplified(), oldName});
+    const bool ok = exec("UPDATE categories SET nom=? WHERE nom=?", {newName.trimmed(), oldName}) &&
+                    exec("UPDATE materials SET categorie=? WHERE categorie=?", {newName.trimmed(), oldName});
     if (!ok) { db_.rollback(); return false; }
     if (!db_.commit()) { lastError_ = db_.lastError().text(); db_.rollback(); return false; }
     finishChange();
@@ -220,9 +217,9 @@ QVector<Supplier> Database::suppliers() const
 {
     QVector<Supplier> v;
     QSqlQuery q(db_);
-    run(q, "SELECT nom,contact,telephone,email FROM suppliers ORDER BY LOWER(nom)");
+    run(q, "SELECT nom,contact,telephone,email,id FROM suppliers ORDER BY id");
     while (q.next())
-        v.push_back({q.value(0).toString(), q.value(1).toString(), q.value(2).toString(), q.value(3).toString()});
+        v.push_back({q.value(0).toString(), q.value(1).toString(), q.value(2).toString(), q.value(3).toString(), q.value(4).toInt()});
     return v;
 }
 
@@ -236,7 +233,7 @@ QStringList Database::supplierNames() const
 int Database::supplierUsage(const QString &name) const
 {
     QSqlQuery q(db_);
-    q.prepare("SELECT COUNT(*) FROM materials WHERE fournisseur=?");
+    q.prepare("SELECT COUNT(*) FROM materials m JOIN suppliers s ON s.id=m.fournisseur_id WHERE s.nom=?");
     q.addBindValue(name);
     return (run(q) && q.next()) ? q.value(0).toInt() : 0;
 }
@@ -262,12 +259,12 @@ QVector<Movement> Database::movements() const
     return v;
 }
 
-Stock::Errors Database::recordMovement(const QString &materialNom, const QString &type, const QString &qtyText,
+Stock::Errors Database::recordMovement(const QString &materialId, const QString &type, const QString &qtyText,
                                        const QDate &date, const QString &description, Movement *out)
 {
     Stock::Errors e;
     Material m;
-    const bool found = getMaterial(materialNom, &m);
+    const bool found = getMaterial(materialId, &m);
     if (!found) e["materialId"] = "Choisissez une matière première.";
     if (type != "Entrée" && type != "Sortie") e["type"] = "Type de mouvement invalide.";
 
@@ -286,15 +283,103 @@ Stock::Errors Database::recordMovement(const QString &materialNom, const QString
 
     const double newQty = round3(type == "Entrée" ? m.quantite + q : m.quantite - q);
     if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
-    const bool ok = exec("UPDATE materials SET quantite=? WHERE nom=?", {newQty, m.nom}) &&
+    const bool ok = exec("UPDATE materials SET quantite=? WHERE id=?", {newQty, m.id}) &&
                     exec("INSERT INTO movements(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
-                         {date, m.nom, m.nom, m.unite, type, q, description.trimmed()});   // material_id = nom de la matière ; id du mouvement : séquence + trigger (Oracle)
+                         {date, m.id, m.nom, m.unite, type, q, description.trimmed()});   // id : séquence + trigger (Oracle)
     if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
     db_.commit();
     if (out) {
-        out->date = date; out->materialId = m.nom; out->nom = m.nom; out->unite = m.unite;
+        out->date = date; out->materialId = m.id; out->nom = m.nom; out->unite = m.unite;
         out->type = type; out->quantite = q; out->description = description.trimmed();
     }
+    finishChange();
+    return e;
+}
+
+bool Database::getMovement(int id, Movement *out) const
+{
+    QSqlQuery q(db_);
+    q.prepare("SELECT id,mov_date,material_id,nom,unite,type,quantite,description FROM movements WHERE id=?");
+    q.addBindValue(id);
+    if (!run(q) || !q.next()) return false;
+    if (out) {
+        out->id = q.value(0).toInt();
+        out->date = q.value(1).toDate();
+        out->materialId = q.value(2).toString();
+        out->nom = q.value(3).toString();
+        out->unite = q.value(4).toString();
+        out->type = q.value(5).toString();
+        out->quantite = q.value(6).toDouble();
+        out->description = q.value(7).toString();
+    }
+    return true;
+}
+
+// Stock de la matière une fois l'effet du mouvement « old » annulé.
+static double undoEffect(double stock, const Movement &old)
+{
+    return round3(old.type == "Entrée" ? stock - old.quantite : stock + old.quantite);
+}
+
+Stock::Errors Database::updateMovement(int id, const QString &type, const QString &qtyText,
+                                       const QDate &date, const QString &description)
+{
+    Stock::Errors e;
+    Movement old;
+    if (!getMovement(id, &old)) { e["materialId"] = "Ce mouvement n'existe plus."; return e; }
+    Material m;
+    if (!getMaterial(old.materialId, &m)) {
+        e["materialId"] = "Modification impossible : la matière de ce mouvement a été supprimée.";
+        return e;
+    }
+    if (type != "Entrée" && type != "Sortie") e["type"] = "Type de mouvement invalide.";
+
+    const double base = undoEffect(m.quantite, old);      // stock sans ce mouvement
+    double q = 0;
+    if (!Stock::parseNum(qtyText, &q)) e["quantite"] = "La quantité est obligatoire (nombre).";
+    else if (q <= 0) e["quantite"] = "La quantité doit être supérieure à zéro.";
+    else if (Stock::isIntUnit(m.unite) && q != std::floor(q)) e["quantite"] = "Cette unité n'accepte que des quantités entières.";
+    else if (base < -1e-9) e["quantite"] = "Modification impossible : le stock deviendrait négatif.";
+    else if (type == "Sortie" && q > base + 1e-9)
+        e["quantite"] = QString("Stock insuffisant : disponible %1 %2.").arg(Stock::fmtNum(base), m.unite);
+
+    if (!date.isValid()) e["date"] = "Date invalide.";
+    else if (date > QDate::currentDate()) e["date"] = "La date ne peut pas être dans le futur.";
+    if (description.trimmed().size() > 200) e["description"] = "200 caractères maximum.";
+    if (!e.isEmpty()) return e;
+
+    const double newQty = round3(type == "Entrée" ? base + q : base - q);
+    if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
+    const bool ok = exec("UPDATE materials SET quantite=? WHERE id=?", {newQty, m.id}) &&
+                    exec("UPDATE movements SET mov_date=?, type=?, quantite=?, description=? WHERE id=?",
+                         {date, type, q, description.trimmed(), id});
+    if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
+    db_.commit();
+    finishChange();
+    return e;
+}
+
+Stock::Errors Database::deleteMovement(int id)
+{
+    Stock::Errors e;
+    Movement old;
+    if (!getMovement(id, &old)) { e["materialId"] = "Ce mouvement n'existe plus."; return e; }
+    Material m;
+    const bool hasMaterial = getMaterial(old.materialId, &m);     // matière supprimée depuis : on retire juste la ligne
+    double base = 0;
+    if (hasMaterial) {
+        base = undoEffect(m.quantite, old);
+        if (base < -1e-9) {
+            e["quantite"] = QString("Suppression impossible : le stock de « %1 » deviendrait négatif (%2 %3).")
+                                .arg(m.nom, Stock::fmtNum(base), m.unite);
+            return e;
+        }
+    }
+    if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
+    bool ok = !hasMaterial || exec("UPDATE materials SET quantite=? WHERE id=?", {base, m.id});
+    ok = ok && exec("DELETE FROM movements WHERE id=?", {id});
+    if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
+    db_.commit();
     finishChange();
     return e;
 }
@@ -323,16 +408,16 @@ QVector<Alert> Database::syncAlerts()
         const QString st = Stock::statusOf(m.quantite, m.seuil);
         if (st == Stock::Disponible) continue;
         const QString sig = QString("%1|%2|%3").arg(st).arg(m.quantite, 0, 'g', 12).arg(m.seuil, 0, 'g', 12);
-        keep.insert(m.nom.toLower());
+        keep.insert(m.id.toLower());
         QSqlQuery q(db_);
         q.prepare("SELECT signature FROM alerts WHERE material_id=?");
-        q.addBindValue(m.nom);
+        q.addBindValue(m.id);
         if (run(q) && q.next() && q.value(0).toString() == sig) continue;   // inchangée : pas de doublon
-        exec("DELETE FROM alerts WHERE material_id=?", {m.nom});   // remplace l'alerte précédente (portable Oracle / SQLite)
+        exec("DELETE FROM alerts WHERE material_id=?", {m.id});   // remplace l'alerte précédente (portable Oracle / SQLite)
         exec("INSERT INTO alerts(material_id,nom,statut,quantite,unite,seuil,signature,alert_date) VALUES(?,?,?,?,?,?,?,?)",
-             {m.nom, m.nom, st, m.quantite, m.unite, m.seuil, sig, QDate::currentDate()});
+             {m.id, m.nom, st, m.quantite, m.unite, m.seuil, sig, QDate::currentDate()});
         Alert a;
-        a.materialId = m.nom; a.nom = m.nom; a.statut = st; a.unite = m.unite;
+        a.materialId = m.id; a.nom = m.nom; a.statut = st; a.unite = m.unite;
         a.quantite = m.quantite; a.seuil = m.seuil; a.signature = sig; a.date = QDate::currentDate();
         created.push_back(a);
     }
@@ -433,40 +518,40 @@ void Database::loadDemo()
     for (const char *t : {"materials", "suppliers", "movements", "alerts", "categories"})
         exec(QString("DELETE FROM %1").arg(t));
     insertDefaultCategories();
-    // Les noms (clés primaires) ne contiennent que des lettres : pas de chiffres dans les données de démonstration.
-    for (const char *s : {"Fournisseur démo A", "Fournisseur démo B", "Fournisseur démo C"})
-        exec("INSERT INTO suppliers(nom,contact,telephone,email) VALUES(?, '', '', '')", {QString::fromUtf8(s)});
+    for (const char *s : {"Fournisseur démo Alpha", "Fournisseur démo Bêta", "Fournisseur démo Gamma"})
+        exec("INSERT INTO suppliers(nom,contact,telephone,email) VALUES(?, '', '', '')", {QString(s)});
 
-    struct M { const char *nom, *cat, *sup; double q; const char *u; double seuil, prix; };
+    struct M { const char *id, *nom, *cat, *sup; double q; const char *u; double seuil, prix; };
     const M mats[] = {
-        {"Tissu coton blanc", "Tissu", "Fournisseur démo A", 120, "mètre", 30, 8.5},
-        {"Tissu lin naturel", "Tissu", "Fournisseur démo B", 18, "mètre", 25, 14},
-        {"Fil polyester noir", "Fil", "Fournisseur démo A", 45, "bobine", 10, 2.25},
-        {"Fil coton blanc", "Fil", "Fournisseur démo A", 8, "bobine", 10, 2},
-        {"Bouton quatre trous", "Bouton", "Fournisseur démo C", 500, "pièce", 100, 0.12},
-        {"Bouton métal", "Bouton", "Fournisseur démo C", 0, "pièce", 80, 0.35},
-        {"Fermeture éclair courte", "Fermeture", "Fournisseur démo B", 150, "pièce", 40, 0.9},
-        {"Fermeture invisible longue", "Fermeture", "Fournisseur démo B", 35, "pièce", 35, 1.2},
-        {"Doublure satin", "Doublure", "Fournisseur démo A", 80, "mètre", 20, 5.75},
-        {"Doublure viscose", "Doublure", "Fournisseur démo C", 12, "mètre", 20, 6.4}};
+        {"MP-001", "Tissu coton blanc", "Tissu", "Fournisseur démo Alpha", 120, "mètre", 30, 8.5},
+        {"MP-002", "Tissu lin naturel", "Tissu", "Fournisseur démo Bêta", 18, "mètre", 25, 14},
+        {"MP-003", "Fil polyester noir", "Fil", "Fournisseur démo Alpha", 45, "bobine", 10, 2.25},
+        {"MP-004", "Fil coton blanc", "Fil", "Fournisseur démo Alpha", 8, "bobine", 10, 2},
+        {"MP-005", "Bouton quatre trous", "Bouton", "Fournisseur démo Gamma", 500, "pièce", 100, 0.12},
+        {"MP-006", "Bouton métal", "Bouton", "Fournisseur démo Gamma", 0, "pièce", 80, 0.35},
+        {"MP-007", "Fermeture éclair courte", "Fermeture", "Fournisseur démo Bêta", 150, "pièce", 40, 0.9},
+        {"MP-008", "Fermeture invisible longue", "Fermeture", "Fournisseur démo Bêta", 35, "pièce", 35, 1.2},
+        {"MP-009", "Doublure satin", "Doublure", "Fournisseur démo Alpha", 80, "mètre", 20, 5.75},
+        {"MP-010", "Doublure viscose", "Doublure", "Fournisseur démo Gamma", 12, "mètre", 20, 6.4}};
     for (const M &m : mats)
-        exec("INSERT INTO materials(nom,categorie,fournisseur,quantite,unite,seuil,prix) VALUES(?,?,?,?,?,?,?)",
-             {QString::fromUtf8(m.nom), QString::fromUtf8(m.cat), QString::fromUtf8(m.sup), m.q, QString::fromUtf8(m.u), m.seuil, m.prix});
+        exec("INSERT INTO materials(id,nom,categorie,fournisseur_id,quantite,unite,seuil,prix) "
+             "VALUES(?,?,?,(SELECT id FROM suppliers WHERE nom=?),?,?,?,?)",
+             {QString(m.id), QString(m.nom), QString(m.cat), QString(m.sup), m.q, QString(m.u), m.seuil, m.prix});
 
-    struct H { const char *nom; int daysAgo; const char *type; double q; };
+    struct H { const char *id; int daysAgo; const char *type; double q; };
     const H hist[] = {
-        {"Tissu coton blanc", 70, "Entrée", 250}, {"Tissu coton blanc", 55, "Sortie", 40}, {"Tissu coton blanc", 38, "Sortie", 35},
-        {"Tissu coton blanc", 21, "Sortie", 30}, {"Tissu coton blanc", 9, "Sortie", 25}, {"Tissu lin naturel", 60, "Entrée", 100},
-        {"Tissu lin naturel", 45, "Sortie", 30}, {"Tissu lin naturel", 30, "Sortie", 28}, {"Tissu lin naturel", 14, "Sortie", 24},
-        {"Fil polyester noir", 50, "Sortie", 6}, {"Fil polyester noir", 25, "Sortie", 8}, {"Fil polyester noir", 6, "Sortie", 7},
-        {"Fil coton blanc", 40, "Sortie", 9}, {"Fil coton blanc", 18, "Sortie", 8}, {"Fil coton blanc", 4, "Sortie", 6},
-        {"Bouton quatre trous", 33, "Sortie", 120}, {"Bouton quatre trous", 12, "Sortie", 100},
-        {"Bouton métal", 28, "Sortie", 90}, {"Bouton métal", 3, "Sortie", 60}};
+        {"MP-001", 70, "Entrée", 250}, {"MP-001", 55, "Sortie", 40}, {"MP-001", 38, "Sortie", 35},
+        {"MP-001", 21, "Sortie", 30}, {"MP-001", 9, "Sortie", 25}, {"MP-002", 60, "Entrée", 100},
+        {"MP-002", 45, "Sortie", 30}, {"MP-002", 30, "Sortie", 28}, {"MP-002", 14, "Sortie", 24},
+        {"MP-003", 50, "Sortie", 6}, {"MP-003", 25, "Sortie", 8}, {"MP-003", 6, "Sortie", 7},
+        {"MP-004", 40, "Sortie", 9}, {"MP-004", 18, "Sortie", 8}, {"MP-004", 4, "Sortie", 6},
+        {"MP-005", 33, "Sortie", 120}, {"MP-005", 12, "Sortie", 100},
+        {"MP-006", 28, "Sortie", 90}, {"MP-006", 3, "Sortie", 60}};
     for (const H &h : hist) {
         Material m;
-        getMaterial(QString::fromUtf8(h.nom), &m);
+        getMaterial(QString(h.id), &m);
         exec("INSERT INTO movements(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
-             {QDate::currentDate().addDays(-h.daysAgo), m.nom, m.nom, m.unite, QString::fromUtf8(h.type), h.q,
+             {QDate::currentDate().addDays(-h.daysAgo), m.id, m.nom, m.unite, QString(h.type), h.q,
               QString("Mouvement de démonstration")});
     }
     setMeta("demo", "1");

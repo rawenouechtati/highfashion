@@ -6,18 +6,19 @@
 #include <QVector>
 
 struct Material {
-    QString nom, categorie, fournisseur, unite;   // nom = clé primaire
+    QString id, nom, categorie, fournisseur, unite;
     double quantite = 0, seuil = 0, prix = 0;
 };
 
 struct Supplier {
-    QString nom, contact, telephone, email;   // nom = clé primaire
+    QString nom, contact, telephone, email;
+    int id = 0;                       // clé primaire numérique (suppliers.id)
 };
 
 struct Movement {
     int id = 0;
     QDate date;
-    QString materialId, nom, unite, type, description;   // materialId = nom de la matière ; type : "Entrée" ou "Sortie"
+    QString materialId, nom, unite, type, description;   // type : "Entrée" ou "Sortie"
     double quantite = 0;
 };
 
