@@ -15,12 +15,16 @@
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QFile>
 
-MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWidget *parent)
+MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWidget *parent, bool embeddedMode)
     : QMainWindow(parent), ui(new Ui::MaterialsStandaloneWindow), db_(new Database(this))
 {
     ui->setupUi(this);
-    setMinimumSize(1050, 680);
+    QFile styleFile(":/matieres/Standalone/materials.qss");
+    if (styleFile.open(QIODevice::ReadOnly))
+        setStyleSheet(QString::fromUtf8(styleFile.readAll()));
+    setMinimumSize(embeddedMode ? QSize(0, 0) : QSize(1050, 680));
     ui->brand->setObjectName("brand");
     ui->sidebar->setObjectName("sidebar");
     ui->centralwidget->setObjectName("central");
@@ -97,6 +101,20 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     connect(back, &QPushButton::clicked, this, [this] { showPage(PgMaterials); });
     connect(tabs_, &QTabWidget::currentChanged, this, [backBar](int i) { backBar->setVisible(i != PgMaterials); });
 
+    if (embeddedMode) {
+        ui->sidebar->hide();
+        ui->rootLayout->removeWidget(ui->stack);
+        embeddedView_ = new QWidget(this);
+        embeddedView_->setObjectName("central");
+        embeddedView_->setStyleSheet(styleSheet());
+        auto *embeddedLayout = new QVBoxLayout(embeddedView_);
+        embeddedLayout->setContentsMargins(0, 0, 0, 0);
+        embeddedLayout->setSpacing(0);
+        ui->stack->setParent(embeddedView_);
+        embeddedLayout->addWidget(ui->stack);
+        embeddedView_->installEventFilter(this);
+    }
+
     const QVector<PageBase *> pages = {dashboard_, materials_, categories_, suppliers_, movements_, notifications_};
     for (PageBase *p : pages) {
         connect(p, &PageBase::message, this, &MaterialsStandaloneWindow::showToast);
@@ -117,7 +135,7 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     connect(ui->navMaterials, &QPushButton::clicked, this, [this] { ui->navMaterials->setChecked(true); });
 
     // --- zone de notifications flottantes (coin inférieur droit)
-    toastHost_ = new QWidget(ui->centralwidget);
+    toastHost_ = new QWidget(embeddedView_ ? embeddedView_ : ui->centralwidget);
     toastHost_->setAttribute(Qt::WA_TransparentForMouseEvents);
     toastLayout_ = new QVBoxLayout(toastHost_);
     toastLayout_->setContentsMargins(0, 0, 0, 0);
@@ -202,7 +220,8 @@ void MaterialsStandaloneWindow::showToast(const QString &text, const QString &ty
 void MaterialsStandaloneWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    const QRect c = ui->centralwidget->rect();
+    QWidget *background = embeddedView_ ? embeddedView_ : ui->centralwidget;
+    const QRect c = background->rect();
     toastHost_->setGeometry(c.width() - 394, 0, 380, c.height() - 14);
     toastHost_->raise();
 }
@@ -211,8 +230,13 @@ void MaterialsStandaloneWindow::resizeEvent(QResizeEvent *event)
 // pour que les tableaux et les formulaires restent lisibles. La barre latérale est un voile marine translucide.
 bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == ui->centralwidget && event->type() == QEvent::Paint && !fond_.isNull()) {
-        QWidget *w = ui->centralwidget;
+    if (watched == embeddedView_ && event->type() == QEvent::Resize && toastHost_) {
+        const QRect c = embeddedView_->rect();
+        toastHost_->setGeometry(c.width() - 394, 0, 380, c.height() - 14);
+        toastHost_->raise();
+    }
+    if ((watched == ui->centralwidget || watched == embeddedView_) && event->type() == QEvent::Paint && !fond_.isNull()) {
+        QWidget *w = qobject_cast<QWidget *>(watched);
         const QSize sz = w->size();
         if (fondAjuste_.size() != sz * w->devicePixelRatioF()) {
             const qreal dpr = w->devicePixelRatioF();
@@ -224,7 +248,7 @@ bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
         }
         QPainter p(w);
         p.drawPixmap(0, 0, fondAjuste_);
-        const int side = ui->sidebar->width();
+        const int side = (embeddedView_ && w == embeddedView_) ? 0 : ui->sidebar->width();
         p.fillRect(QRect(side, 0, sz.width() - side, sz.height()), QColor(245, 241, 232, 105));   // voile crème
     }
     return QMainWindow::eventFilter(watched, event);

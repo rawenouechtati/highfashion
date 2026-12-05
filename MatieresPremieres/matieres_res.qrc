@@ -4,5 +4,6 @@
         <file>images/icone_atelier.png</file>
         <file>images/fond_atelier.jpg</file>
         <file>gestion_matieres_oracle.sql</file>
+        <file>Standalone/materials.qss</file>
     </qresource>
 </RCC>

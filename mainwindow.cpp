@@ -240,21 +240,7 @@ void MainWindow::allerVersClients()    { ui->SWSmartStitch->setCurrentIndex(Page
 void MainWindow::allerVersArticles()   { ui->SWSmartStitch->setCurrentIndex(PageArticle); }
 void MainWindow::allerVersMatieres()
 {
-    if (!m_materialsStandaloneWindow) {
-        m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this);
-        m_materialsStandaloneWindow->setWindowFlag(Qt::Window, true);
-        m_materialsStandaloneWindow->setAttribute(Qt::WA_DeleteOnClose);
-        connect(m_materialsStandaloneWindow, &MaterialsStandaloneWindow::returnToHighFashion, this, [this] {
-            m_materialsStandaloneWindow = nullptr;
-            showMaximized();
-            raise();
-            activateWindow();
-        });
-    }
-    hide();
-    m_materialsStandaloneWindow->showMaximized();
-    m_materialsStandaloneWindow->raise();
-    m_materialsStandaloneWindow->activateWindow();
+    ui->SWSmartStitch->setCurrentIndex(PageMatiere);
 }
 void MainWindow::allerVersEvenements() { ui->SWSmartStitch->setCurrentIndex(PageEvenement); }
 // === FIN SLOTS GÉNÉRAUX ===
@@ -4615,13 +4601,11 @@ void MainWindow::initialiserModuleMatiere()
 
 void MainWindow::ouvrirModuleMatiere()
 {
-    if (!m_moduleMatieres) {
-        m_moduleMatieres = new Mat::ModuleMatieres(ui->contentFrameMat);
-        ui->contentLayoutMat->addWidget(m_moduleMatieres);
-        m_moduleMatieres->charger();      // premiere lecture de la table Oracle
-        return;
+    if (!m_materialsStandaloneWindow) {
+        m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this, true);
+        ui->contentLayoutMat->addWidget(m_materialsStandaloneWindow->embeddedView());
     }
-    m_moduleMatieres->rafraichir();       // relit la table (modifications faites depuis un autre poste)
+    m_materialsStandaloneWindow->showPage(1); // relit/affiche la page MatiÃ¨res premiÃ¨res dans la coque partagÃ©e
 }
 
 // Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion

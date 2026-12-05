@@ -28,11 +28,13 @@ class MaterialsStandaloneWindow : public QMainWindow
 {
     Q_OBJECT
 public:
-    explicit MaterialsStandaloneWindow(const QString &dbPath = QString(), QWidget *parent = nullptr);
+    explicit MaterialsStandaloneWindow(const QString &dbPath = QString(), QWidget *parent = nullptr,
+                                      bool embeddedMode = false);
     ~MaterialsStandaloneWindow() override;
 
     Database *database() const { return db_; }
     void showPage(int index);
+    QWidget *embeddedView() const { return embeddedView_; }
 
 signals:
     void returnToHighFashion();
@@ -56,11 +58,12 @@ private:
     SuppliersPage *suppliers_;
     MovementsPage *movements_;
     NotificationsPage *notifications_;
+    QWidget *embeddedView_ = nullptr;
     QPixmap fond_;               // photo d'arrière-plan (images/fond_atelier.jpg)
     QPixmap fondAjuste_;         // la même, mise à l'échelle de la fenêtre
     QSystemTrayIcon *tray_ = nullptr;   // notifications du système (Windows)
-    QWidget *toastHost_;
-    QVBoxLayout *toastLayout_;
+    QWidget *toastHost_ = nullptr;
+    QVBoxLayout *toastLayout_ = nullptr;
 };
 
 #endif  // MATERIALS_STANDALONE_WINDOW_H
