@@ -529,6 +529,26 @@ static QIcon iconeEmoji(const QString &emoji, int px = 22)
     return QIcon(pm);
 }
 
+static void reorderSidebarButtons(QWidget *sidebar, const QList<QPushButton *> &orderedButtons)
+{
+    if (!sidebar || !sidebar->layout())
+        return;
+    auto *layout = qobject_cast<QBoxLayout *>(sidebar->layout());
+    if (!layout)
+        return;
+
+    int insertAt = layout->count();
+    for (int i = 0; i < layout->count(); ++i)
+        if (orderedButtons.contains(qobject_cast<QPushButton *>(layout->itemAt(i)->widget())))
+            insertAt = qMin(insertAt, i);
+    for (QPushButton *button : orderedButtons)
+        if (button)
+            layout->removeWidget(button);
+    for (int i = 0; i < orderedButtons.size(); ++i)
+        if (orderedButtons[i])
+            layout->insertWidget(insertAt + i, orderedButtons[i]);
+}
+
 void MainWindow::setupSidebar()
 {
     QFrame *sb = ui->frameSidebar;
@@ -584,12 +604,12 @@ void MainWindow::setupSidebar()
 
     struct Entree { QPushButton *btn; QString texte; QString emoji; bool actif; };
     const QList<Entree> entrees = {
-        {ui->navEvenementsServ, "Événements",       "📅", false},
-        {ui->navArticlesServ,   "Articles",         "👗", false},
         {ui->navServicesServ,   "Services",         "⚙️", true},
         {ui->navClientsServ,    "Clients",          "👥", false},
         {ui->navEmployesServ,   "Employés",         "👤", false},
         {ui->navMatieresServ,   "Matières premières","🧵", false},
+        {ui->navArticlesServ,   "Articles",         "👗", false},
+        {ui->navEvenementsServ, "Événements",       "📅", false},
     };
     auto styliser = [](QPushButton *b, const QString &texte, const QString &emoji, bool actif) {
         b->setText("  " + texte);
@@ -2930,6 +2950,10 @@ void MainWindow::adapterMiseEnPageEmploye()
 
     QWidget *barreRecherche = ui->champRecherche->parentWidget();
     QWidget *navigation = ui->navArticlesEmpl->parentWidget();
+    reorderSidebarButtons(navigation, QList<QPushButton *>{
+        ui->navServicesEmpl, ui->navClientsEmpl, ui->navEmployesEmpl,
+        ui->navMatieresEmpl, ui->navArticlesEmpl, ui->navEvenementsEmpl
+    });
 
     // --- barre laterale : logo, navigation, puis utilisateur et deconnexion en bas ---
     ui->sidebarEmpl->setFixedWidth(281);
@@ -3320,8 +3344,7 @@ void MainWindow::initialiserModuleClient()
         " border:1px solid #3C5A70; border-radius:4px; padding:4px; }"
         "QPushButton:hover { background:#355F7C; }";
 
-    const QStringList titres = {"tableau de bord", "article", "service", "client", "employ",
-                                 "événement", "matière"};
+    const QStringList titres = {"service", "client", "employ", "mati", "article", "even"};
     const auto boutons = ui->PClient->findChildren<QPushButton*>();
     for (QPushButton *b : boutons) {
         const QString tx = b->text().trimmed().toLower();
@@ -4553,6 +4576,10 @@ void MainWindow::initialiserModuleArticle()
 {
     ui->lblUserNameArt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
     ui->lblUserRoleArt->setText(m_employeConnecte.poste());
+    reorderSidebarButtons(ui->btnNavServicesArt->parentWidget(), QList<QPushButton *>{
+        ui->btnNavServicesArt, ui->btnNavClientsArt, ui->btnNavEmployesArt,
+        ui->btnNavMatieresArt, ui->btnNavArticlesArt, ui->btnNavEvenementsArt
+    });
     const QPixmap logo(":/images/logo.png");
     ui->lblLogoArt->setPixmap(logo.scaled(ui->lblLogoArt->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     // le widget du module est cree au premier affichage de la page (voir ouvrirModuleArticle)
@@ -4772,6 +4799,10 @@ void MainWindow::initialiserModuleEvenement()
     // Utilisateur connecte dans la barre laterale (remplace le nom fige du .ui)
     ui->lblUserNameEvt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
     ui->lblUserRoleEvt->setText(m_employeConnecte.poste());
+    reorderSidebarButtons(ui->btnNavServicesEvt->parentWidget(), QList<QPushButton *>{
+        ui->btnNavServicesEvt, ui->btnNavClientsEvt, ui->btnNavEmployesEvt,
+        ui->btnNavMatieresEvt, ui->btnNavArticlesEvt, ui->btnNavEvenementsEvt
+    });
 
     const QLocale fr(QLocale::French, QLocale::France);
     ui->calendarEvt->setLocale(fr);
