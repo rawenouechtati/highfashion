@@ -88,11 +88,12 @@ bool Database::open(const QString &target, QString *error)
             : QString("Impossible de créer les tables de la base de données.");
         return false;
     }
-    // Premier lancement : on charge les données de démonstration (le script Oracle pose déjà « initialised »).
+    // Ne jamais injecter les données de démonstration dans la base Oracle partagée.
     QSqlQuery q(db_);
     run(q, "SELECT valeur FROM MP_META WHERE cle='initialised'");
     if (!q.next()) {
-        loadDemo();
+        if (oracle_) insertDefaultCategories();
+        else loadDemo();
         setMeta("initialised", "1");
     }
     syncAlerts();
@@ -120,7 +121,7 @@ bool Database::createTables()
             return false;
         }
 
-        // Initialisation au premier lancement avec le même script SQL livré pour l'installation manuelle.
+        // Initialisation au premier lancement avec le script SQL embarqué.
         QFile setupScript(QStringLiteral(":/matieres/gestion_matieres_oracle.sql"));
         if (!setupScript.open(QIODevice::ReadOnly | QIODevice::Text)) {
             lastError_ = QStringLiteral("Ressource SQL introuvable : gestion_matieres_oracle.sql.");

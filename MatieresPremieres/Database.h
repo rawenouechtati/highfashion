@@ -18,8 +18,8 @@ public:
     ~Database() override;
 
     // Ouvre la base.
-    //   "odbc:NOM_DSN" (ou "odbc") -> Oracle via ODBC (QODBC) : les tables doivent exister
-    //                                 (exécuter gestion_materiel_oracle.sql une fois) ;
+    //   "shared" / "odbc" -> emprunte la connexion Oracle ouverte par HighFashion et initialise
+    //                          le schéma MP_ si absent (le compte Oracle doit avoir CREATE TABLE) ;
     //   ":memory:" ou fichier .sqlite -> SQLite (tests / base temporaire de secours).
     bool open(const QString &target, QString *error = nullptr);
     static QString defaultTarget();       // cible Oracle par défaut (DSN ODBC)
@@ -94,5 +94,6 @@ private:
     QSqlDatabase db_;
     QString conn_;
     bool oracle_ = false;               // true : Oracle via ODBC ; false : SQLite
+    bool ownsConnection_ = false;       // false when borrowing HighFashion's shared Oracle connection
     mutable QString lastError_;
 };

@@ -61,5 +61,11 @@ HEADERS += $$files($$PWD/Articles/*.h)
 
 # === MODULE MATIERE PREMIERE ===
 INCLUDEPATH += $$PWD/Matieres
-SOURCES += $$files($$PWD/Matieres/*.cpp)
-HEADERS += $$files($$PWD/Matieres/*.h)
+SOURCES += $$PWD/Matieres/modulematieres.cpp
+HEADERS += $$PWD/Matieres/modulematieres.h
+
+# Derniere version du module de gestion des matieres premieres.
+INCLUDEPATH += $$PWD/MatieresPremieres
+SOURCES += $$files($$PWD/MatieresPremieres/*.cpp)
+HEADERS += $$files($$PWD/MatieresPremieres/*.h)
+RESOURCES += MatieresPremieres/matieres_res.qrc
