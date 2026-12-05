@@ -34,10 +34,12 @@ public:
 
     Database *database() const { return db_; }
     void showPage(int index);
+    void showNotifications();
     QWidget *embeddedView() const { return embeddedView_; }
 
 signals:
     void returnToHighFashion();
+    void notificationActivated();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

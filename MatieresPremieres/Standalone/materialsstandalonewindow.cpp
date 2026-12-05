@@ -147,8 +147,14 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
         tray_ = new QSystemTrayIcon(windowIcon(), this);
         tray_->setToolTip("Gestion des matières premières");
         connect(tray_, &QSystemTrayIcon::messageClicked, this, [this] {
-            showNormal(); raise(); activateWindow();
-            tabs_->setCurrentIndex(PgMaterials);
+            if (embeddedView_) {
+                emit notificationActivated();
+            } else {
+                showNormal();
+                raise();
+                activateWindow();
+                showNotifications();
+            }
         });
         tray_->show();
     }
@@ -162,7 +168,7 @@ MaterialsStandaloneWindow::~MaterialsStandaloneWindow() { delete ui; }
 void MaterialsStandaloneWindow::showPage(int index)
 {
     if (index == PgNotifications) {   // la liste des alertes s'ouvre dans une fenêtre
-        QDialog dlg(this);
+        QDialog dlg(embeddedView_ ? embeddedView_ : this);
         dlg.setWindowTitle("Notifications");
         dlg.resize(980, 460);
         auto *l = new QVBoxLayout(&dlg);
@@ -176,6 +182,11 @@ void MaterialsStandaloneWindow::showPage(int index)
     }
     if (index < 0 || index >= tabs_->count()) return;
     tabs_->setCurrentIndex(index);
+}
+
+void MaterialsStandaloneWindow::showNotifications()
+{
+    showPage(PgNotifications);
 }
 
 void MaterialsStandaloneWindow::onAlertsCreated(const QVector<Alert> &created)

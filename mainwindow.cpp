@@ -4709,6 +4709,13 @@ void MainWindow::ouvrirModuleMatiere()
     if (!m_materialsStandaloneWindow) {
         m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this, true);
         ui->contentLayoutMat->addWidget(m_materialsStandaloneWindow->embeddedView());
+        connect(m_materialsStandaloneWindow, &MaterialsStandaloneWindow::notificationActivated, this, [this] {
+            ui->SWSmartStitch->setCurrentIndex(PageMatiere);
+            QTimer::singleShot(0, this, [this] {
+                if (m_materialsStandaloneWindow)
+                    m_materialsStandaloneWindow->showNotifications();
+            });
+        });
     }
     m_materialsStandaloneWindow->showPage(1); // relit/affiche la page MatiÃ¨res premiÃ¨res dans la coque partagÃ©e
 }
