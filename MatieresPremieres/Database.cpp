@@ -105,21 +105,15 @@ bool Database::createTables()
     if (oracle_) {
         const QStringList tables = {"MP_CATEGORIES", "MP_SUPPLIERS", "MP_MATERIALS",
                                     "MP_MOVEMENTS", "MP_ALERTS", "MP_META"};
-        int existingTables = 0;
+        QStringList missingTables = tables;
         for (const QString &table : tables) {
             QSqlQuery q(db_);
             if (q.exec(QString("SELECT COUNT(*) FROM %1").arg(table)))
-                ++existingTables;
+                missingTables.removeAll(table);
             else
                 lastError_ = q.lastError().text();
         }
-        if (existingTables == tables.size()) return true;
-        if (existingTables != 0) {
-            lastError_ = QStringLiteral("Le schéma des matières premières est incomplet (%1/%2 tables). "
-                                        "Corrigez l'installation SQL puis relancez l'application.")
-                             .arg(existingTables).arg(tables.size());
-            return false;
-        }
+        if (missingTables.isEmpty()) return true;
 
         // Initialisation au premier lancement avec le script SQL embarqué.
         QFile setupScript(QStringLiteral(":/matieres/gestion_matieres_oracle.sql"));
@@ -133,6 +127,13 @@ bool Database::createTables()
         for (const QString &statement : statements) {
             const QString command = statement.trimmed();
             if (command.isEmpty()) continue;
+            const QRegularExpressionMatch match = QRegularExpression(
+                QStringLiteral("^CREATE\\s+TABLE\\s+([A-Z0-9_]+)\\b"),
+                QRegularExpression::CaseInsensitiveOption).match(command);
+            if (!match.hasMatch()) continue;
+            const QString table = match.captured(1).toUpper();
+            if (!missingTables.contains(table)) continue;
+
             QSqlQuery q(db_);
             if (!q.exec(command)) {
                 lastError_ = q.lastError().text();
@@ -140,6 +141,12 @@ bool Database::createTables()
                                      << "|" << command.left(160);
                 return false;
             }
+            missingTables.removeAll(table);
+        }
+        if (!missingTables.isEmpty()) {
+            lastError_ = QStringLiteral("Installation incomplète. Tables non créées : %1")
+                             .arg(missingTables.join(", "));
+            return false;
         }
         return true;
     }
