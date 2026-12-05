@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file>logo_atelier.jpeg</file>
+        <file>fond_atelier1.jpeg</file>
     </qresource>
 </RCC>

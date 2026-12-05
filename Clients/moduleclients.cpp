@@ -1,6 +1,8 @@
-#include "clientsmainwindow.h"
-#include "ui_clientsmainwindow.h"
-#include "client.h"
+#include "moduleclients.h"
+#include <QStatusBar>
+#include <QMenuBar>
+#include "ui_moduleclients.h"
+#include "clientatelier.h"
 
 #include <QMessageBox>
 #include <QRegularExpression>
@@ -39,11 +41,16 @@
 #include <QPageLayout>
 #include <QDialog>
 #include <QStackedWidget>
-#include "chatbot.h"
-#include "demo3d.h"
+#include "clientschatbot.h"
+#include "clientsdemo3d.h"
+#include "clientsbilan.h"
+#include "clientsachat.h"
 #include <QDateEdit>
 #include <QProgressBar>
 #include <QTimer>
+
+namespace Cli {
+
 
 
 
@@ -129,11 +136,18 @@ private:
 
 static QList<ClientInfo> lireClients(QTableWidget *t);   // définie plus bas
 
-MainWindow::MainWindow(QWidget *parent)
+ModuleClients::ModuleClients(QWidget *parent, bool integre)
     : QMainWindow(parent)
-    , ui(new Ui::MainWindow)
+    , ui(new Ui::ModuleClients)
 {
     ui->setupUi(this);          // <-- TOUJOURS en premier
+    if (integre) {
+        setWindowFlags(Qt::Widget);   // integre : simple page de la fenetre principale
+        if (QStatusBar *sb = findChild<QStatusBar *>())
+            sb->hide();               // pas de barre d'etat ni de menu dans la page
+        if (QMenuBar *mb = findChild<QMenuBar *>())
+            mb->hide();
+    }
 
     QTableWidget *t = ui->tableWidget;
     t->verticalHeader()->setVisible(false);                         // enlève les numéros 1, 2, 3
@@ -152,9 +166,10 @@ MainWindow::MainWindow(QWidget *parent)
         "QHeaderView::section { background:#1F3A4D; color:#FFFFFF; border:none;"
         "  padding:6px; font-weight:bold; }");
 
-    ui->tableWidget->setColumnCount(9);
+    ui->tableWidget->setColumnCount(10);
     ui->tableWidget->setHorizontalHeaderLabels(
-        {"id", "nom", "email", "telephone", "cin", "points", "niveau", "naissance", "prenom"});
+        {"id", "nom", "email", "telephone", "cin", "points", "niveau", "naissance", "prenom",
+         "code d'accès"});
     ui->tableWidget->setColumnHidden(0, true);     // l'identifiant reste en mémoire mais n'est plus affiché
     ui->tableWidget->horizontalHeader()->moveSection(8, 2);   // « prenom » s'affiche juste après « nom »
     ui->tableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -165,7 +180,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     ui->tableWidget->setSelectionBehavior(QAbstractItemView::SelectRows);
     connect(ui->lineEditRecherche, &QLineEdit::textChanged,
-            this, &MainWindow::rechercherClients);
+            this, &ModuleClients::rechercherClients);
     QPixmap logo(":/logo_atelier.jpeg");
     ui->label_13->setGeometry(10, 20, 111, 60);
     ui->label_13->setAlignment(Qt::AlignCenter);
@@ -175,13 +190,13 @@ MainWindow::MainWindow(QWidget *parent)
     ui->label_13->raise();
 
     connect(ui->pushButton_2, &QPushButton::clicked,
-            this, &MainWindow::onAjouterClicked);
+            this, &ModuleClients::onAjouterClicked);
 
     connect(ui->pushButton_3, &QPushButton::clicked,
-            this, &MainWindow::onModifierClicked);
+            this, &ModuleClients::onModifierClicked);
 
     connect(ui->pushButton_5, &QPushButton::clicked,
-            this, &MainWindow::onExporterPdfClicked);
+            this, &ModuleClients::onExporterPdfClicked);
 
     // date et heure automatiques
     ui->dateTimeEdit->setDisplayFormat("dd.MM.yyyy HH:mm");
@@ -281,7 +296,7 @@ MainWindow::MainWindow(QWidget *parent)
                 w->hide();
     };
     nettoyer(ui->groupBox, {ui->lineEditNom, ui->lineEditEmail, ui->lineEditTel,
-                            ui->lineEditCin, ui->pushButtonOuvrir,
+                            ui->lineEditCin,
                             ui->pushButtonEnregistrer, ui->pushButtonAnnuler});
     nettoyer(ui->groupBox_2, {diagramme});
     delete ui->groupBox->layout();
@@ -382,6 +397,7 @@ MainWindow::MainWindow(QWidget *parent)
         "QPushButton:hover { background:#2A4B63; }");
     ls->addWidget(ui->pushButton_13);
     principal->addWidget(side);
+    side->setVisible(!integre);   // integre : le menu de la fenetre principale suffit
 
     // styles du menu (texte aligné à gauche)
     styleMenuActif =
@@ -453,7 +469,9 @@ MainWindow::MainWindow(QWidget *parent)
         "QPushButton:checked { color:#8B1E2D; border-bottom:3px solid #8B1E2D; }";
     ongletClients = new QPushButton("Clients");
     ongletStats = new QPushButton("Statistiques");
-    for (QPushButton *o : {ongletClients, ongletStats}) {
+    ongletIA = new QPushButton("Assistant IA");
+    ongletBilan = new QPushButton("Bilan");
+    for (QPushButton *o : {ongletClients, ongletStats, ongletIA, ongletBilan}) {
         o->setCheckable(true);
         o->setCursor(Qt::PointingHandCursor);
         o->setStyleSheet(styleOnglet);
@@ -464,6 +482,8 @@ MainWindow::MainWindow(QWidget *parent)
     ligneOnglets->setSpacing(0);
     ligneOnglets->addWidget(ongletClients);
     ligneOnglets->addWidget(ongletStats);
+    ligneOnglets->addWidget(ongletIA);
+    ligneOnglets->addWidget(ongletBilan);
     ligneOnglets->addStretch();
     QFrame *filet = new QFrame;
     filet->setFixedHeight(1);
@@ -507,10 +527,6 @@ MainWindow::MainWindow(QWidget *parent)
     lb->addWidget(ui->pushButton_3);
     lb->addWidget(ui->pushButton_4);
     lb->addWidget(ui->pushButton_5);
-    QPushButton *btnIA = new QPushButton("Assistant IA");
-    btnIA->setStyleSheet(btnContour);
-    connect(btnIA, &QPushButton::clicked, this, [this]() { ouvrirChatbot(); });
-    lb->addWidget(btnIA);
     gauche->addWidget(barre);
 
     // tableau
@@ -654,27 +670,32 @@ MainWindow::MainWindow(QWidget *parent)
         lf->addWidget(lblN);
         lf->addWidget(editNaissance);
     }
+    {
+        QLabel *lblC = new QLabel("Code d'accès");
+        lblC->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+        editCode = new QLineEdit;
+        editCode->setReadOnly(true);
+        editCode->setPlaceholderText("Généré automatiquement");
+        editCode->setMinimumHeight(34);
+        editCode->setStyleSheet(
+            "QLineEdit { background:#F3EFE4; border:1px solid #D9CFB8; border-radius:6px;"
+            "  padding:6px 10px; color:#8B1E2D; font-weight:bold; }");
+        lf->addWidget(lblC);
+        lf->addWidget(editCode);
+    }
     lf->addSpacing(6);
 
-    // carte contrat
-    QFrame *cContrat = carte();
-    cContrat->setStyleSheet("#carte { background:rgba(255,255,255,240); border:1px solid #D9CFB8; border-radius:8px; }");
-    QHBoxLayout *lcc = new QHBoxLayout(cContrat);
-    lcc->setContentsMargins(12, 10, 12, 10);
-    QVBoxLayout *tcc = new QVBoxLayout;
-    QLabel *b1 = new QLabel("Contrat en PDF");
-    b1->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
-    QLabel *b2 = new QLabel("Conditions et signature");
-    b2->setStyleSheet("color:#33414D; font-size:8pt; background:transparent;");
-    tcc->addWidget(b1);
-    tcc->addWidget(b2);
-    lcc->addLayout(tcc, 1);
-    ui->pushButtonOuvrir->setText("Ouvrir");
-    ui->pushButtonOuvrir->setStyleSheet(btnContour);
-    lcc->addWidget(ui->pushButtonOuvrir);
-    lf->addWidget(cContrat);
 
     lf->addStretch();
+
+    // achat d'un article : ajoute des points au client, son niveau suit (Bronze / Argent / Or)
+    QPushButton *btnAchat = new QPushButton("Achat d'un article  (+ points)");
+    btnAchat->setStyleSheet(btnContour);
+    btnAchat->setMinimumHeight(38);
+    btnAchat->setCursor(Qt::PointingHandCursor);
+    connect(btnAchat, &QPushButton::clicked, this, &ModuleClients::onAchatClicked);
+    lf->addWidget(btnAchat);
+
     QHBoxLayout *lbtn = new QHBoxLayout;
     ui->pushButtonEnregistrer->setText("Enregistrer");
     ui->pushButtonAnnuler->setText("Annuler");
@@ -699,10 +720,22 @@ MainWindow::MainWindow(QWidget *parent)
     pagesCentre = new QStackedWidget;
     pagesCentre->addWidget(pageListe);
     pagesCentre->addWidget(pageStats);
+
+    // page « Assistant IA » : la discussion s'ouvre dans la fenêtre, comme Clients et Statistiques
+    pageIA = new QWidget;
+    layIA = new QVBoxLayout(pageIA);
+    layIA->setContentsMargins(0, 0, 0, 0);
+    pagesCentre->addWidget(pageIA);
+
+    // page « Bilan » : revenus (services) et depenses (matieres premieres + salaires)
+    pageBilan = new BilanPage;
+    pagesCentre->addWidget(pageBilan);
     colonne->addWidget(pagesCentre, 1);
 
     connect(ongletClients, &QPushButton::clicked, this, [this]() { afficherOnglet(0); });
     connect(ongletStats,   &QPushButton::clicked, this, [this]() { afficherOnglet(1); });
+    connect(ongletIA,      &QPushButton::clicked, this, [this]() { afficherOnglet(2); });
+    connect(ongletBilan,   &QPushButton::clicked, this, [this]() { afficherOnglet(3); });
 
     // intégration : la nouvelle interface Clients remplit la page "pageClients"
     const auto anciens = ui->centralwidget->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
@@ -714,31 +747,34 @@ MainWindow::MainWindow(QWidget *parent)
 
     majDiagramme();
 
+    if (integre)
+        return;                   // taille et titre : geres par la fenetre principale
+
     setWindowTitle("Atelier Vintage Couture - Gestion des clients");
     setMinimumSize(900, 600);
     const QRect avail = screen()->availableGeometry();
     resize(qMin(1500, avail.width()), qMin(860, avail.height()));
 }
 
-void MainWindow::activerMenu(QPushButton *actif)
+void ModuleClients::activerMenu(QPushButton *actif)
 {
     for (QPushButton *b : boutonsMenu)
         b->setStyleSheet(b == actif ? styleMenuActif : styleMenuNormal);
 }
 
-MainWindow::~MainWindow()
+ModuleClients::~ModuleClients()
 {
     delete ui;
 }
 
-bool MainWindow::emailValide(const QString &email) const
+bool ModuleClients::emailValide(const QString &email) const
 {
     static const QRegularExpression re(
         R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$)");
     return re.match(email).hasMatch();
 }
 
-void MainWindow::on_pushButtonEnregistrer_clicked()
+void ModuleClients::on_pushButtonEnregistrer_clicked()
 {
     const QString nom   = ui->lineEditNom->text().trimmed();
     const QString prenom = editPrenom ? editPrenom->text().trimmed() : QString();
@@ -768,7 +804,8 @@ void MainWindow::on_pushButtonEnregistrer_clicked()
     if (editNaissance && editNaissance->date() != editNaissance->minimumDate())
         naissance = editNaissance->date();
 
-    Client c(id, nom, prenom, email, tel, cin, naissance);
+    Client c(id, nom, prenom, email, tel, cin, naissance,
+             editCode ? editCode->text().trimmed() : QString());
     const bool ok = modification ? c.modifier() : c.ajouter();
     if (!ok) {
         const QString err = c.derniereErreur();
@@ -786,18 +823,9 @@ void MainWindow::on_pushButtonEnregistrer_clicked()
     modeModif = false;
     ligneModif = -1;
     ui->groupBox->setTitle("Fiche client");
-
-    // enregistrement terminé : si c'est l'anniversaire du client aujourd'hui, on affiche sa réduction
-    for (const ClientInfo &ci : lireClients(ui->tableWidget)) {
-        if (ci.cin == cin) {
-            if (AssistantIA::estAnniversaire(ci))
-                afficherNotificationAnniversaire(ci);
-            break;
-        }
-    }
 }
 
-void MainWindow::on_pushButtonAnnuler_clicked()
+void ModuleClients::on_pushButtonAnnuler_clicked()
 {
 
 
@@ -810,7 +838,7 @@ void MainWindow::on_pushButtonAnnuler_clicked()
 
 
 
-void MainWindow::viderChamps() {
+void ModuleClients::viderChamps() {
     ui->lineEditNom->clear();
     if (editPrenom)
         editPrenom->clear();
@@ -819,10 +847,12 @@ void MainWindow::viderChamps() {
     ui->lineEditCin->clear();
     if (editNaissance)
         editNaissance->setDate(editNaissance->minimumDate());
+    if (editCode)
+        editCode->clear();
     ui->lineEditNom->setFocus();
 }
 
-void MainWindow::on_pushButton_4_clicked()
+void ModuleClients::on_pushButton_4_clicked()
 {
     int row = ui->tableWidget->currentRow();
 
@@ -853,7 +883,7 @@ void MainWindow::on_pushButton_4_clicked()
     majDiagramme();
 }
 
-void MainWindow::rechercherClients(const QString &texte)
+void ModuleClients::rechercherClients(const QString &texte)
 {
     const QString recherche = texte.trimmed().toLower();
     int visibles = 0;
@@ -861,7 +891,7 @@ void MainWindow::rechercherClients(const QString &texte)
         bool trouve = recherche.isEmpty();   // champ vide : tout afficher
 
         // colonnes : 1 = nom, 2 = email, 4 = cin
-        const int colonnes[] = {1, 8, 2, 4};
+        const int colonnes[] = {1, 8, 2, 4, 9};
         for (int c : colonnes) {
             QTableWidgetItem *it = ui->tableWidget->item(r, c);
             if (it && it->text().toLower().contains(recherche)) {
@@ -880,7 +910,7 @@ void MainWindow::rechercherClients(const QString &texte)
 
 
 }
-void MainWindow::on_pushButtonOuvrir_clicked()
+void ModuleClients::on_pushButtonOuvrir_clicked()
 {
     // infos du formulaire, sinon du client sélectionné dans le tableau
     QString nom   = ui->lineEditNom->text().trimmed();
@@ -1033,7 +1063,7 @@ void MainWindow::on_pushButtonOuvrir_clicked()
 }
 
 
-void MainWindow::on_pushButton_13_clicked()
+void ModuleClients::on_pushButton_13_clicked()
 {
     QMessageBox::StandardButton rep = QMessageBox::question(
         this, "Déconnexion",
@@ -1045,18 +1075,41 @@ void MainWindow::on_pushButton_13_clicked()
 }
 
 
-void MainWindow::onAjouterClicked()
+void ModuleClients::onAjouterClicked()
 {
     modeModif = false;
     ligneModif = -1;
     modeAjout = true;
     viderChamps();                       // vide les champs + focus sur "nom et prenom"
     ui->tableWidget->clearSelection();   // désélectionne la ligne du tableau
+    if (editCode)
+        editCode->setText(Client::genererCode());   // nouveau code d'accès aléatoire
 
     ui->groupBox->setTitle("Fiche client  (nouveau)");
 
 }
-void MainWindow::onModifierClicked()
+void ModuleClients::onAchatClicked()
+{
+    const int row = ui->tableWidget->currentRow();
+    if (row < 0) {
+        QMessageBox::warning(this, "Achat d'un article",
+                             "Veuillez sélectionner un client dans le tableau.");
+        return;
+    }
+    auto texte = [&](int c) {
+        QTableWidgetItem *it = ui->tableWidget->item(row, c);
+        return it ? it->text() : QString();
+    };
+    const int id = texte(0).mid(1).toInt();                       // « C005 » -> 5
+    const QString nom = (texte(8) + " " + texte(1)).trimmed();    // prénom + nom
+
+    AchatDialog dlg(id, nom, texte(5).toInt(), texte(6), this);
+    dlg.exec();
+    if (dlg.achatFait())
+        chargerClients();                                         // points et niveau mis à jour
+}
+
+void ModuleClients::onModifierClicked()
 {
     const int row = ui->tableWidget->currentRow();
     if (row < 0) {
@@ -1081,6 +1134,8 @@ void MainWindow::onModifierClicked()
         const QDate dn = QDate::fromString(texte(7), "dd/MM/yyyy");
         editNaissance->setDate(dn.isValid() ? dn : editNaissance->minimumDate());
     }
+    if (editCode)
+        editCode->setText(texte(9));
 
     modeAjout = false;
     modeModif = true;
@@ -1090,7 +1145,7 @@ void MainWindow::onModifierClicked()
     ui->lineEditNom->setFocus();
 }
 
-void MainWindow::onExporterPdfClicked()
+void ModuleClients::onExporterPdfClicked()
 {
     // clients affichés dans le tableau (la recherche et le tri sont respectés)
     QList<int> lignes;
@@ -1236,14 +1291,14 @@ static QList<ClientInfo> lireClients(QTableWidget *t)
     return liste;
 }
 
-void MainWindow::ouvrirChatbot()
+void ModuleClients::ouvrirChatbot()
 {
     // fenêtre de discussion : le client sélectionné dans le tableau est reconnu d'office
     ChatDialog *dlg = new ChatDialog(lireClients(ui->tableWidget), ui->tableWidget->currentRow(), this);
     dlg->show();
 }
 
-void MainWindow::afficherNotificationAnniversaire(const ClientInfo &c)
+void ModuleClients::afficherNotificationAnniversaire(const ClientInfo &c)
 {
     QFrame *toast = new QFrame(this);
     toast->setObjectName("toast");
@@ -1376,16 +1431,38 @@ private:
     int m_sel;
 };
 
-void MainWindow::afficherOnglet(int i)
+void ModuleClients::afficherOnglet(int i)
 {
     ongletClients->setChecked(i == 0);
     ongletStats->setChecked(i == 1);
+    ongletIA->setChecked(i == 2);
+    ongletBilan->setChecked(i == 3);
     pagesCentre->setCurrentIndex(i);
     if (i == 1)
         rafraichirStatistiques();
+    if (i == 2)
+        afficherPageIA();
+    if (i == 3)
+        pageBilan->rafraichir();
 }
 
-void MainWindow::rafraichirStatistiques()
+void ModuleClients::afficherPageIA()
+{
+    // la conversation est conservée tant que le client sélectionné et la liste ne changent pas
+    const int ligne = ui->tableWidget->currentRow();
+    if (chatPage && iaAJour && iaLigne == ligne)
+        return;
+
+    delete chatPage;
+    chatPage = new ChatDialog(lireClients(ui->tableWidget), ligne, pageIA);
+    chatPage->integrer();
+    layIA->addWidget(chatPage);
+    chatPage->show();
+    iaLigne = ligne;
+    iaAJour = true;
+}
+
+void ModuleClients::rafraichirStatistiques()
 {
     if (!layStats)
         return;
@@ -1483,7 +1560,7 @@ void MainWindow::rafraichirStatistiques()
     layStats->addWidget(fond, 1);
 }
 
-void MainWindow::majDiagramme()
+void ModuleClients::majDiagramme()
 {
     auto tranche = [](int pts) {
         if (pts < 100) return 0;
@@ -1569,7 +1646,7 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
 
 
 
-void MainWindow::trierClients()
+void ModuleClients::trierClients()
 {
     for (int r = 0; r < ui->tableWidget->rowCount(); ++r) {
         QTableWidgetItem *ip = ui->tableWidget->item(r, 5);
@@ -1594,8 +1671,9 @@ void MainWindow::trierClients()
     colorerNiveaux(ui->tableWidget);
 }
 
-void MainWindow::chargerClients()
+void ModuleClients::chargerClients()
 {
+    iaAJour = false;                 // la page Assistant IA relira la liste des clients
     ui->tableWidget->setRowCount(0);
 
     QSqlQuery q;
@@ -1630,6 +1708,7 @@ void MainWindow::chargerClients()
         inaiss->setData(Qt::UserRole, dn);
         ui->tableWidget->setItem(r, 7, inaiss);
         ui->tableWidget->setItem(r, 8, new QTableWidgetItem(q.value(8).toString()));
+        ui->tableWidget->setItem(r, 9, new QTableWidgetItem(q.value(9).toString()));
     }
     colorerNiveaux(ui->tableWidget);
     const int total = ui->tableWidget->rowCount();
@@ -1637,3 +1716,4 @@ void MainWindow::chargerClients()
     majDiagramme();
 }
 
+}  // namespace Cli

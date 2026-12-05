@@ -1,4 +1,4 @@
-#include "demo3d.h"
+#include "clientsdemo3d.h"
 
 #include <QWidget>
 #include <QVBoxLayout>
@@ -14,12 +14,18 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QTimer>
+#include <QFileDialog>
+#include <QDate>
+#include <QPixmap>
 #include <QVector>
 #include <QVector3D>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+
+namespace Cli {
+
 
 namespace {
 
@@ -171,16 +177,17 @@ const QVector<Modele3D> &modeles()
 struct Maillage {
     int n = 0, m = 0;
     QVector<QVector3D> pos, nor;
+    QVector<float> ao;            // occlusion ambiante : creux des plis plus sombres
     bool fixe = false;
     QColor couleurFixe;
     float teinte = 1.0f;
 };
 
-Maillage creerMaillage(const Piece &p, float y0)
+Maillage creerMaillage(const Piece &p, float y0, float phase = 0.0f, float amp = 1.0f)
 {
     Maillage g;
     g.n = p.lignes;
-    g.m = p.colonnes;
+    g.m = (p.nbPlis > 0) ? qMax(p.colonnes, p.nbPlis * 5) : p.colonnes;   // au moins 5 points par pli
     g.fixe = p.couleurFixe;
     g.couleurFixe = p.fixe;
     g.teinte = p.teinte;
@@ -189,6 +196,7 @@ Maillage creerMaillage(const Piece &p, float y0)
     const float ymin = p.pts.first().y, ymax = p.pts.last().y;
     g.pos.resize((g.n + 1) * W);
     g.nor.resize((g.n + 1) * W);
+    g.ao.resize((g.n + 1) * W);
 
     for (int i = 0; i <= g.n; ++i) {
         const float y = ymin + (ymax - ymin) * float(i) / float(g.n);
@@ -199,8 +207,10 @@ Maillage creerMaillage(const Piece &p, float y0)
             w = qBound(0.0f, (p.plisHauteur - y) / (p.plisHauteur - ymin), 1.0f);
         for (int j = 0; j <= g.m; ++j) {
             const float th = 2.0f * float(M_PI) * float(j) / float(g.m);
-            const float k = 1.0f + p.plis * w * std::cos(float(p.nbPlis) * th);
+            const float c = std::cos(float(p.nbPlis) * th + phase);
+            const float k = 1.0f + amp * p.plis * w * c;
             g.pos[i * W + j] = QVector3D(rx * k * std::cos(th), y + (p.monde ? 0.0f : y0), rz * k * std::sin(th));
+            g.ao[i * W + j] = (p.plis > 0.0f) ? 1.0f - 0.24f * w * 0.5f * (1.0f - c) : 1.0f;
         }
     }
 
@@ -240,6 +250,7 @@ public:
 
         const QVector<Modele3D> &tous = modeles();
         const Modele3D &mo = tous.at(qBound(0, article, int(tous.size()) - 1));
+        m_mo = &mo;
 
         for (int i = 0; i < mo.pieces.size(); ++i)
             m_maillages.append(creerMaillage(mo.pieces.at(i), mo.y0));
@@ -277,22 +288,75 @@ public:
 
         QTimer *t = new QTimer(this);
         connect(t, &QTimer::timeout, this, [this]() {
-            if (m_auto && !m_drag) {
+            if (m_drag)
+                return;
+            bool maj = false;
+            if (m_versCible) {                       // changement de vue animé (face / profil / dos)
+                float d = m_yawCible - m_yaw;
+                while (d > float(M_PI))  d -= 2.0f * float(M_PI);
+                while (d < -float(M_PI)) d += 2.0f * float(M_PI);
+                m_yaw += d * 0.14f;
+                m_pitch += (0.16f - m_pitch) * 0.14f;
+                if (std::fabs(d) < 0.004f) {
+                    m_yaw = m_yawCible;
+                    m_pitch = 0.16f;
+                    m_versCible = false;
+                }
+                maj = true;
+            } else if (m_auto) {
                 m_yaw += 0.011f;
-                update();
+                maj = true;
+            } else if (std::fabs(m_vit) > 0.0006f) { // inertie après un glissement
+                m_yaw += m_vit;
+                m_vit *= 0.93f;
+                maj = true;
             }
+            if (m_mouvement) {                       // le tissu danse
+                m_t += 0.05f;
+                reconstruire();
+                maj = true;
+            }
+            if (maj)
+                update();
         });
         t->start(16);
     }
 
-    void setCouleur(const QColor &c) { m_couleur = c; update(); }
+    // tissu : couleur, brillance (satin = forte, lin = faible), reflet de bord (velours)
+    void setTissu(const QColor &c, float brillance, float reflet)
+    {
+        m_couleur = c;
+        m_spec = brillance;
+        m_rim = reflet;
+        update();
+    }
     void setAuto(bool a) { m_auto = a; }
-    void setAngle(float yaw) { m_yaw = yaw; m_pitch = 0.16f; update(); }
+    void setAngle(float yaw) { m_yawCible = yaw; m_versCible = true; m_vit = 0.0f; }
+    void setAide(bool a) { m_aide = a; update(); }
+    void setMouvement(bool on)
+    {
+        m_mouvement = on;
+        if (!on) {
+            reconstruire();                          // retour aux plis immobiles
+            update();
+        }
+    }
+    void reinitialiser()
+    {
+        m_yaw = 0.5f;
+        m_pitch = 0.16f;
+        m_zoom = 1.0f;
+        m_vit = 0.0f;
+        m_versCible = false;
+        update();
+    }
 
 protected:
     void mousePressEvent(QMouseEvent *e) override
     {
         m_drag = true;
+        m_vit = 0.0f;
+        m_versCible = false;
         m_dernier = e->pos();
         setCursor(Qt::ClosedHandCursor);
     }
@@ -302,9 +366,11 @@ protected:
         const QPoint d = e->pos() - m_dernier;
         m_dernier = e->pos();
         m_yaw += d.x() * 0.012f;
+        m_vit = d.x() * 0.012f;
         m_pitch = qBound(-0.15f, m_pitch + d.y() * 0.008f, 0.75f);
         update();
     }
+    void mouseDoubleClickEvent(QMouseEvent *) override { reinitialiser(); }
     void mouseReleaseEvent(QMouseEvent *) override
     {
         m_drag = false;
@@ -348,25 +414,26 @@ protected:
 
         // ombre au sol
         {
-            QPolygonF ombre, ombre2;
-            for (int i = 0; i < 40; ++i) {
-                const float a = 2.0f * float(M_PI) * float(i) / 40.0f;
-                ombre  << projeter(tourner(QVector3D(0.70f * std::cos(a), 0.0f, 0.70f * std::sin(a)), true));
-                ombre2 << projeter(tourner(QVector3D(0.42f * std::cos(a), 0.0f, 0.42f * std::sin(a)), true));
-            }
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(70, 50, 30, 36));
-            p.drawPolygon(ombre);
-            p.setBrush(QColor(70, 50, 30, 46));
-            p.drawPolygon(ombre2);
+            for (int s = 0; s < 7; ++s) {            // plusieurs cercles superposés : ombre douce
+                const float r = 0.82f - 0.095f * float(s);
+                QPolygonF ombre;
+                for (int i = 0; i < 40; ++i) {
+                    const float a = 2.0f * float(M_PI) * float(i) / 40.0f;
+                    ombre << projeter(tourner(QVector3D(r * std::cos(a), 0.0f, r * std::sin(a)), true));
+                }
+                p.setBrush(QColor(70, 50, 30, 13 + 4 * s));
+                p.drawPolygon(ombre);
+            }
         }
 
         const QVector3D L = QVector3D(-0.45f, 0.65f, 0.75f).normalized();
         const QVector3D H = (L + QVector3D(0.0f, 0.0f, 1.0f)).normalized();
+        const QVector3D L2 = QVector3D(0.80f, 0.10f, 0.20f).normalized();   // lumière d'appoint
 
         struct Face { QPointF p[4]; float z; QRgb rgb; };
         QVector<Face> faces;
-        faces.reserve(6000);
+        faces.reserve(9000);
 
         for (const Maillage &g : m_maillages) {
             const int W = g.m + 1;
@@ -389,11 +456,16 @@ protected:
                     if (n.z() < 0.0f)
                         n = -n;                        // face intérieure : éclairée aussi
                     const float diff = qMax(0.0f, QVector3D::dotProduct(n, L));
-                    const float spec = std::pow(qMax(0.0f, QVector3D::dotProduct(n, H)), 28.0f) * 0.30f;
-                    const float I = (0.30f + 0.70f * diff) * (g.fixe ? 1.0f : g.teinte);
-                    const int r = qMin(255, int(base.red()   * I + 255.0f * spec));
-                    const int gr = qMin(255, int(base.green() * I + 255.0f * spec));
-                    const int b = qMin(255, int(base.blue()  * I + 255.0f * spec));
+                    const float diff2 = qMax(0.0f, QVector3D::dotProduct(n, L2));
+                    const float brillance = g.fixe ? 0.45f : m_spec;
+                    const float spec = std::pow(qMax(0.0f, QVector3D::dotProduct(n, H)), 12.0f + 70.0f * brillance)
+                                       * brillance;
+                    const float reflet = g.fixe ? 0.0f : std::pow(1.0f - qBound(0.0f, n.z(), 1.0f), 3.0f) * m_rim;
+                    const float ao = 0.25f * (g.ao[k00] + g.ao[k01] + g.ao[k11] + g.ao[k10]);
+                    const float I = (0.26f + 0.62f * diff + 0.14f * diff2) * ao * (g.fixe ? 1.0f : g.teinte);
+                    const int r = qMin(255, int(base.red()   * I + 255.0f * spec + 150.0f * reflet));
+                    const int gr = qMin(255, int(base.green() * I + 255.0f * spec + 150.0f * reflet));
+                    const int b = qMin(255, int(base.blue()  * I + 255.0f * spec + 150.0f * reflet));
 
                     Face f;
                     f.p[0] = S[k00]; f.p[1] = S[k01]; f.p[2] = S[k11]; f.p[3] = S[k10];
@@ -430,9 +502,11 @@ protected:
             }
         }
 
-        p.setPen(QColor("#7A8791"));
-        p.drawText(rect().adjusted(0, 0, 0, -10), Qt::AlignHCenter | Qt::AlignBottom,
-                   QString::fromUtf8("Glissez pour tourner · Molette pour zoomer"));
+        if (m_aide) {
+            p.setPen(QColor("#7A8791"));
+            p.drawText(rect().adjusted(0, 0, 0, -10), Qt::AlignHCenter | Qt::AlignBottom,
+                       QString::fromUtf8("Glissez pour tourner · Molette pour zoomer · Double-clic : réinitialiser"));
+        }
     }
 
 private:
@@ -446,12 +520,40 @@ private:
     bool  m_auto = true;
     bool  m_drag = false;
     QPoint m_dernier;
+
+    float m_spec = 0.30f;               // brillance du tissu
+    float m_rim = 0.0f;                 // reflet de bord (velours, mousseline)
+    float m_vit = 0.0f;                 // vitesse de rotation (inertie)
+    bool  m_versCible = false;          // changement de vue animé
+    float m_yawCible = 0.0f;
+    bool  m_aide = true;
+    bool  m_mouvement = false;          // tissu qui danse
+    float m_t = 0.0f;
+    const Modele3D *m_mo = nullptr;
+
+    // recalcule les pièces plissées (phase et amplitude des plis animées)
+    void reconstruire()
+    {
+        if (!m_mo)
+            return;
+        const float phase = m_mouvement ? 0.55f * std::sin(m_t * 0.9f) : 0.0f;
+        const float amp = m_mouvement ? 1.0f + 0.50f * std::sin(m_t * 1.7f) : 1.0f;
+        for (int i = 0; i < m_mo->pieces.size(); ++i) {
+            if (m_mo->pieces.at(i).plis > 0.0f)
+                m_maillages[i] = creerMaillage(m_mo->pieces.at(i), m_mo->y0, phase, amp);
+        }
+    }
 };
 
-struct Tissu { const char *nom; const char *hex; };
+// nom, couleur, finition, brillance (0 mat -> 0.6 très brillant), reflet de bord
+struct Tissu { const char *nom; const char *hex; const char *finition; float brillance; float reflet; };
 const Tissu TISSUS[] = {
-    {"Bordeaux", "#8B1E2D"}, {"Bleu nuit", "#1F3A4D"}, {"Noir", "#2B2B2B"},
-    {"Émeraude", "#1F6B52"}, {"Ivoire", "#E8DEC6"},   {"Rose poudré", "#D9A5AE"}
+    {"Bordeaux",    "#8B1E2D", "satin",      0.55f, 0.05f},
+    {"Bleu nuit",   "#1F3A4D", "velours",    0.06f, 0.40f},
+    {"Noir",        "#2B2B2B", "crêpe",      0.18f, 0.10f},
+    {"Émeraude",    "#1F6B52", "soie",       0.42f, 0.08f},
+    {"Ivoire",      "#E8DEC6", "lin",        0.08f, 0.05f},
+    {"Rose poudré", "#D9A5AE", "mousseline", 0.22f, 0.20f}
 };
 
 } // namespace
@@ -540,7 +642,7 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
         QPushButton *b = new QPushButton;
         b->setFixedSize(36, 36);
         b->setCursor(Qt::PointingHandCursor);
-        b->setToolTip(QString::fromUtf8(TISSUS[i].nom));
+        b->setToolTip(QString::fromUtf8(TISSUS[i].nom) + " · " + QString::fromUtf8(TISSUS[i].finition));
         boutons.append(b);
         ligneTissus->addWidget(b);
     }
@@ -549,8 +651,8 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     lp->addWidget(nomTissu);
 
     auto choisir = [vue, boutons, nomTissu](int idx) {
-        vue->setCouleur(QColor(TISSUS[idx].hex));
-        nomTissu->setText(QString::fromUtf8(TISSUS[idx].nom));
+        vue->setTissu(QColor(TISSUS[idx].hex), TISSUS[idx].brillance, TISSUS[idx].reflet);
+        nomTissu->setText(QString::fromUtf8(TISSUS[idx].nom) + " · " + QString::fromUtf8(TISSUS[idx].finition));
         for (int i = 0; i < boutons.size(); ++i) {
             boutons[i]->setStyleSheet(
                 QString("QPushButton { background:%1; border:3px solid %2; border-radius:18px; }")
@@ -567,6 +669,11 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     rot->setStyleSheet("QCheckBox { color:#1F3A4D; }");
     lp->addSpacing(6);
     lp->addWidget(rot);
+
+    QCheckBox *mouv = new QCheckBox("Effet mouvement (le tissu danse)");
+    mouv->setStyleSheet("QCheckBox { color:#1F3A4D; }");
+    lp->addWidget(mouv);
+    connect(mouv, &QCheckBox::toggled, this, [vue](bool on) { vue->setMouvement(on); });
 
     const QString styleBouton =
         "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #C9BFA8; border-radius:6px; padding:7px 10px; }"
@@ -588,6 +695,31 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     lp->addLayout(vues);
     connect(rot, &QCheckBox::toggled, this, [vue](bool on) { vue->setAuto(on); });
 
+    QHBoxLayout *actions = new QHBoxLayout;
+    actions->setSpacing(6);
+    QPushButton *reinit = new QPushButton("Réinitialiser");
+    QPushButton *capture = new QPushButton("Enregistrer l'image");
+    reinit->setStyleSheet(styleBouton);
+    capture->setStyleSheet(styleBouton);
+    actions->addWidget(reinit);
+    actions->addWidget(capture);
+    lp->addLayout(actions);
+    connect(reinit, &QPushButton::clicked, this, [vue, rot]() {
+        rot->setChecked(true);
+        vue->reinitialiser();
+    });
+    connect(capture, &QPushButton::clicked, this, [this, vue]() {
+        const QString nomFichier = "demonstration3d_" + QDate::currentDate().toString("yyyy-MM-dd") + ".png";
+        const QString chemin = QFileDialog::getSaveFileName(this, "Enregistrer l'image", nomFichier,
+                                                            "Image PNG (*.png)");
+        if (chemin.isEmpty())
+            return;
+        vue->setAide(false);                         // sans le texte d'aide
+        const QPixmap image = vue->grab();
+        vue->setAide(true);
+        image.save(chemin, "PNG");
+    });
+
     lp->addStretch();
     QPushButton *fermer = new QPushButton("Fermer");
     fermer->setMinimumHeight(40);
@@ -600,3 +732,5 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
 
     main->addWidget(panneau);
 }
+
+}  // namespace Cli

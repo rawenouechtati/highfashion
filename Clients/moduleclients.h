@@ -1,5 +1,5 @@
-#ifndef CLIENTSMAINWINDOW_H
-#define CLIENTSMAINWINDOW_H
+#ifndef MODULECLIENTS_H
+#define MODULECLIENTS_H
 
 #include <QMainWindow>
 #include <QTimer>
@@ -14,13 +14,18 @@
 
 class QDateEdit;
 class QLineEdit;
-struct ClientInfo;
 class QStackedWidget;
 class QVBoxLayout;
 
 QT_BEGIN_NAMESPACE
-namespace Ui { class MainWindow; }
+namespace Ui { class ModuleClients; }
 QT_END_NAMESPACE
+
+namespace Cli {
+
+struct ClientInfo;
+class ChatDialog;
+class BilanPage;
 
 class DiagrammeWidget : public QWidget
 {
@@ -40,13 +45,16 @@ private:
 
 
 
-class MainWindow : public QMainWindow
+// Module Clients : meme principe que Art::ModuleArticles et Mat::ModuleMatieres.
+// integre = true : le module est une simple page de la fenetre principale (menu lateral masque).
+class ModuleClients : public QMainWindow
 {
     Q_OBJECT
 
 public:
-    MainWindow(QWidget *parent = nullptr);
-    ~MainWindow();
+    explicit ModuleClients(QWidget *parent = nullptr, bool integre = false);
+    ~ModuleClients();
+    void rafraichir() { chargerClients(); }     // relit la table CLIENT (appele a chaque affichage)
 
 private slots:
 
@@ -59,12 +67,13 @@ private slots:
     void trierClients();
     void onAjouterClicked();
     void onModifierClicked();
+    void onAchatClicked();                     // achat d'un article : points + niveau
     void onExporterPdfClicked();               // bouton "Export PDF"
     void ouvrirChatbot();                      // assistant virtuel (fenêtre de discussion)
     void afficherNotificationAnniversaire(const ClientInfo &c);   // petite notification : anniversaire + réduction
 
 private:
-    Ui::MainWindow *ui;
+    Ui::ModuleClients *ui;
     void viderChamps();
     bool emailValide(const QString &email) const;
     bool modeAjout = false;
@@ -77,12 +86,22 @@ private:
 
     QDateEdit *editNaissance = nullptr;
     QLineEdit *editPrenom = nullptr;
+    QLineEdit *editCode = nullptr;      // code d'accès (aléatoire, lecture seule)
 
     // onglets « Clients | Statistiques »
     QStackedWidget *pagesCentre = nullptr;
     QVBoxLayout    *layStats = nullptr;
     QPushButton    *ongletClients = nullptr;
     QPushButton    *ongletStats = nullptr;
+    QPushButton    *ongletIA = nullptr;          // onglet « Assistant IA »
+    QPushButton    *ongletBilan = nullptr;       // onglet « Bilan » (Service + Matieres premieres)
+    BilanPage      *pageBilan = nullptr;
+    QWidget        *pageIA = nullptr;
+    QVBoxLayout    *layIA = nullptr;
+    ChatDialog     *chatPage = nullptr;
+    int             iaLigne = -2;
+    bool            iaAJour = false;
+    void afficherPageIA();
     void afficherOnglet(int i);
     void rafraichirStatistiques();
 
@@ -94,4 +113,6 @@ private:
 
 };
 
-#endif // CLIENTSMAINWINDOW_H
+}  // namespace Cli
+
+#endif // MODULECLIENTS_H

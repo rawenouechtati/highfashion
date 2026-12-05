@@ -1,4 +1,4 @@
-#include "chatbot.h"
+#include "clientschatbot.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -21,6 +21,9 @@
 #include <QTextStream>
 #include <QStandardPaths>
 #include <QDateTime>
+
+namespace Cli {
+
 
 // =====================================================================
 //  INFORMATIONS DE L'ATELIER  (à adapter : l'assistant répond avec ça)
@@ -281,6 +284,20 @@ QString AssistantIA::repondreLocal(const QString &question, const ClientInfo &c)
 // =====================================================================
 //  FENÊTRE DE DISCUSSION
 // =====================================================================
+void ChatDialog::integrer()
+{
+    m_integre = true;
+    setAttribute(Qt::WA_DeleteOnClose, false);
+    setWindowFlags(Qt::Widget);
+    setMinimumSize(0, 0);
+}
+
+void ChatDialog::reject()
+{
+    if (!m_integre)
+        QDialog::reject();
+}
+
 ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWidget *parent)
     : QDialog(parent), m_clients(clients)
 {
@@ -611,3 +628,5 @@ void ChatDialog::repondreOllama(const QString &texte)
                         "\n\n(IA locale indisponible : " + detail + " — réponse de l'assistant intégré.)");
     });
 }
+
+}  // namespace Cli

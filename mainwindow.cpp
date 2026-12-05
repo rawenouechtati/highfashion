@@ -3,6 +3,7 @@
 #include "service.h"
 #include "modulematieres.h"   // module Matieres premieres (dossier Matieres/)
 #include "modulearticles.h"    // module Articles (dossier Articles/)
+#include "moduleclients.h"     // module Clients (dossier Clients/)
 #include <QSqlQuery>
 #include <QSqlError>
 #include <algorithm>
@@ -217,8 +218,10 @@ void MainWindow::connecterNavigation()
     // que la page Services, et la liste des clients est rechargee depuis la base
     connect(ui->SWSmartStitch, &QStackedWidget::currentChanged, this, [this](int index) {
         statusBar()->setVisible(index == PageService);
-        if (index == PageClient)
+        if (index == PageClient) {
             chargerClients();
+            ouvrirModuleClients();   // nouvelle interface Clients (Clients/)
+        }
         if (index == PageMatiere)
             ouvrirModuleMatiere();   // les matieres sont relues dans Oracle a chaque affichage
         if (index == PageArticle)
@@ -3703,6 +3706,33 @@ void MainWindow::initialiserModuleClient()
     layClients->setContentsMargins(0, 0, 0, 0);
     layClients->addWidget(racine);
 }   // <-- fin du constructeur
+
+// Nouvelle interface Clients (dossier Clients/) : remplace la colonne principale de l'ancienne page.
+// Le menu lateral de la page (objet "side") est conserve : il permet de changer de page.
+// Creee au premier affichage de la page, puis relue dans Oracle a chaque affichage.
+void MainWindow::ouvrirModuleClients()
+{
+    if (m_moduleClients) {
+        m_moduleClients->rafraichir();
+        return;
+    }
+
+    QWidget *racine = ui->PClient->findChild<QWidget *>("racine");
+    QHBoxLayout *principal = racine ? qobject_cast<QHBoxLayout *>(racine->layout()) : nullptr;
+    if (!principal || principal->count() < 2)
+        return;                                   // structure inattendue : on garde l'ancienne page
+
+    // masque tout sauf le menu lateral, puis retire l'ancienne colonne de la mise en page
+    const QList<QWidget *> anciens = racine->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+    for (QWidget *w : anciens)
+        if (w->objectName() != "side")
+            w->hide();
+    delete principal->takeAt(1);
+
+    m_moduleClients = new Cli::ModuleClients(racine, true);
+    principal->addWidget(m_moduleClients, 1);
+    m_moduleClients->show();
+}
 
 bool MainWindow::emailClientValide(const QString &email) const
 {

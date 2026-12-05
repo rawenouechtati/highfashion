@@ -1,17 +1,20 @@
-#ifndef CHATBOT_H
-#define CHATBOT_H
+#ifndef CLIENTSCHATBOT_H
+#define CLIENTSCHATBOT_H
 
 #include <QDialog>
 #include <QDate>
 #include <QList>
 #include <QString>
 #include <QNetworkAccessManager>
+#include <QJsonArray>
 
 class QTextBrowser;
 class QLineEdit;
 class QPushButton;
 class QComboBox;
 class QLabel;
+
+namespace Cli {
 
 // Informations d'un client (lues dans le tableau de l'application)
 struct ClientInfo
@@ -38,14 +41,20 @@ class ChatDialog : public QDialog
 {
 public:
     ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWidget *parent = nullptr);
+    void integrer();                       // mode « page » : intégré dans la fenêtre principale
+
+protected:
+    void reject() override;                // Échap ne ferme pas la page intégrée
 
 private:
+    bool m_integre = false;
     struct Message { QString role; QString texte; };
 
     void    ajouterMessage(bool bot, const QString &texte);
     void    memoriser(const QString &role, const QString &texte);
     void    envoyer(const QString &brut);
-    void    repondreIA(const QString &texte);
+    void    repondreOllama(const QString &texte);      // IA locale gratuite (Ollama), sans clé
+    QJsonArray historique() const;                     // derniers messages au format JSON
     void    afficherReponse(const QString &reponse);
     QString salutation() const;
     QString promptSysteme() const;
@@ -60,9 +69,11 @@ private:
     QLineEdit    *m_saisie = nullptr;
     QPushButton  *m_envoyer = nullptr;
     QComboBox    *m_mode = nullptr;
-    QLineEdit    *m_cle = nullptr;
+    QLineEdit    *m_modele = nullptr;
     QLabel       *m_etat = nullptr;
     QNetworkAccessManager m_net;
 };
 
-#endif // CHATBOT_H
+}  // namespace Cli
+
+#endif // CLIENTSCHATBOT_H
