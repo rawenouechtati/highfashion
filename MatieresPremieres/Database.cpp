@@ -1,6 +1,7 @@
 #include "Database.h"
 #include "connection.h"
 #include <QDebug>
+#include <QFile>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSqlError>
@@ -21,7 +22,7 @@ Database::Database(QObject *parent) : QObject(parent)
 
 Database::~Database()
 {
-    if (db_.isValid()) {
+    if (db_.isValid() && ownsConnection_) {
         if (db_.isOpen()) db_.close();
         db_ = QSqlDatabase();
         QSqlDatabase::removeDatabase(conn_);
@@ -54,40 +55,42 @@ bool Database::exec(const QString &sql, const QVariantList &args) const
 // Remplace (supprime puis insère) une ligne de la table meta : portable Oracle / SQLite.
 bool Database::setMeta(const QString &key, const QString &value)
 {
-    return exec("DELETE FROM meta WHERE cle=?", {key}) && exec("INSERT INTO meta(cle,valeur) VALUES(?,?)", {key, value});
+    return exec("DELETE FROM MP_META WHERE cle=?", {key}) && exec("INSERT INTO MP_META(cle,valeur) VALUES(?,?)", {key, value});
 }
 
-QString Database::defaultTarget() { return QStringLiteral("odbc:") + Connection::defaultDsn(); }
+QString Database::defaultTarget() { return QStringLiteral("shared"); }
 
 bool Database::open(const QString &target, QString *error)
 {
     // ré-ouverture (ex. repli sur une base temporaire après un échec Oracle)
-    if (db_.isValid() && db_.isOpen()) db_.close();
+    if (db_.isValid() && ownsConnection_ && db_.isOpen()) db_.close();
     db_ = QSqlDatabase();
-    if (QSqlDatabase::contains(conn_)) QSqlDatabase::removeDatabase(conn_);
-    oracle_ = target.startsWith("odbc", Qt::CaseInsensitive);
-    if (oracle_) {
-        // « odbc:NOM_DSN » ou simplement « odbc » (DSN de l'équipe, défini dans Connection)
-        const QString dsn = target.contains(':') ? target.section(':', 1).trimmed() : QString();
-        db_ = Connection::create(conn_, dsn);
+    if (ownsConnection_ && QSqlDatabase::contains(conn_)) QSqlDatabase::removeDatabase(conn_);
+    ownsConnection_ = false;
+    if (target.compare("shared", Qt::CaseInsensitive) == 0 || target.startsWith("odbc", Qt::CaseInsensitive)) {
+        // HighFashion owns the default Oracle connection; the module borrows it and never closes it.
+        oracle_ = true;
+        db_ = QSqlDatabase::database();
     } else {
+        oracle_ = false;
         db_ = QSqlDatabase::addDatabase("QSQLITE", conn_);
         db_.setDatabaseName(target);
+        ownsConnection_ = true;
     }
-    if (!db_.open()) {
+    if (!db_.isOpen() && !db_.open()) {
         if (error) *error = db_.lastError().text();
         qWarning().noquote() << "Connexion impossible :" << db_.lastError().text();
         return false;
     }
     if (!createTables()) {
         if (error) *error = oracle_
-            ? "Tables Oracle introuvables : exécutez d'abord le script gestion_materiel_oracle.sql dans le schéma de l'utilisateur.\n" + lastError_
+            ? "Initialisation des tables matière première impossible. Vérifiez les droits Oracle de smartstitch.\n" + lastError_
             : QString("Impossible de créer les tables de la base de données.");
         return false;
     }
     // Premier lancement : on charge les données de démonstration (le script Oracle pose déjà « initialised »).
     QSqlQuery q(db_);
-    run(q, "SELECT valeur FROM meta WHERE cle='initialised'");
+    run(q, "SELECT valeur FROM MP_META WHERE cle='initialised'");
     if (!q.next()) {
         loadDemo();
         setMeta("initialised", "1");
@@ -99,27 +102,59 @@ bool Database::open(const QString &target, QString *error)
 bool Database::createTables()
 {
     if (oracle_) {
-        // Oracle : le schéma est créé une fois pour toutes par gestion_materiel_oracle.sql.
-        // On vérifie seulement que les tables sont présentes (et accessibles) pour l'utilisateur connecté.
-        for (const char *t : {"categories", "suppliers", "materials", "movements", "alerts", "meta"}) {
+        const QStringList tables = {"MP_CATEGORIES", "MP_SUPPLIERS", "MP_MATERIALS",
+                                    "MP_MOVEMENTS", "MP_ALERTS", "MP_META"};
+        int existingTables = 0;
+        for (const QString &table : tables) {
             QSqlQuery q(db_);
-            if (!run(q, QString("SELECT COUNT(*) FROM %1").arg(t))) return false;
+            if (q.exec(QString("SELECT COUNT(*) FROM %1").arg(table)))
+                ++existingTables;
+            else
+                lastError_ = q.lastError().text();
+        }
+        if (existingTables == tables.size()) return true;
+        if (existingTables != 0) {
+            lastError_ = QStringLiteral("Le schéma des matières premières est incomplet (%1/%2 tables). "
+                                        "Corrigez l'installation SQL puis relancez l'application.")
+                             .arg(existingTables).arg(tables.size());
+            return false;
+        }
+
+        // Initialisation au premier lancement avec le même script SQL livré pour l'installation manuelle.
+        QFile setupScript(QStringLiteral(":/matieres/gestion_matieres_oracle.sql"));
+        if (!setupScript.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            lastError_ = QStringLiteral("Ressource SQL introuvable : gestion_matieres_oracle.sql.");
+            return false;
+        }
+        QString sql = QString::fromUtf8(setupScript.readAll());
+        sql.remove(QRegularExpression(QStringLiteral("(?m)^\\s*--[^\\n]*(?:\\n|$)")));
+        const QStringList statements = sql.split(';', Qt::SkipEmptyParts);
+        for (const QString &statement : statements) {
+            const QString command = statement.trimmed();
+            if (command.isEmpty()) continue;
+            QSqlQuery q(db_);
+            if (!q.exec(command)) {
+                lastError_ = q.lastError().text();
+                qWarning().noquote() << "Initialisation Oracle des matières échouée:" << lastError_
+                                     << "|" << command.left(160);
+                return false;
+            }
         }
         return true;
     }
     // SQLite (tests / base temporaire de secours)
     const QStringList ddl = {
-        "CREATE TABLE IF NOT EXISTS categories(nom TEXT PRIMARY KEY COLLATE NOCASE)",
-        "CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL UNIQUE COLLATE NOCASE, contact TEXT, telephone TEXT, email TEXT)",
-        "CREATE TABLE IF NOT EXISTS materials(id TEXT PRIMARY KEY COLLATE NOCASE, nom TEXT NOT NULL, "
+        "CREATE TABLE IF NOT EXISTS MP_CATEGORIES(nom TEXT PRIMARY KEY COLLATE NOCASE)",
+        "CREATE TABLE IF NOT EXISTS MP_SUPPLIERS(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL UNIQUE COLLATE NOCASE, contact TEXT, telephone TEXT, email TEXT)",
+        "CREATE TABLE IF NOT EXISTS MP_MATERIALS(id TEXT PRIMARY KEY COLLATE NOCASE, nom TEXT NOT NULL, "
         "categorie TEXT NOT NULL, fournisseur_id INTEGER NOT NULL, quantite REAL NOT NULL CHECK(quantite>=0), "
         "unite TEXT NOT NULL, seuil REAL NOT NULL CHECK(seuil>=0), prix REAL NOT NULL CHECK(prix>=0))",
-        "CREATE TABLE IF NOT EXISTS movements(id INTEGER PRIMARY KEY AUTOINCREMENT, mov_date TEXT NOT NULL, "
+        "CREATE TABLE IF NOT EXISTS MP_MOVEMENTS(id INTEGER PRIMARY KEY AUTOINCREMENT, mov_date TEXT NOT NULL, "
         "material_id TEXT NOT NULL, nom TEXT, unite TEXT, type TEXT NOT NULL CHECK(type IN ('Entrée','Sortie')), "
         "quantite REAL NOT NULL CHECK(quantite>0), description TEXT)",
-        "CREATE TABLE IF NOT EXISTS alerts(material_id TEXT PRIMARY KEY COLLATE NOCASE, nom TEXT, statut TEXT, "
+        "CREATE TABLE IF NOT EXISTS MP_ALERTS(material_id TEXT PRIMARY KEY COLLATE NOCASE, nom TEXT, statut TEXT, "
         "quantite REAL, unite TEXT, seuil REAL, signature TEXT, alert_date TEXT)",
-        "CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT)"};
+        "CREATE TABLE IF NOT EXISTS MP_META(cle TEXT PRIMARY KEY, valeur TEXT)"};
     for (const QString &s : ddl)
         if (!exec(s)) return false;
     return true;
@@ -151,7 +186,7 @@ QVector<Material> Database::materials() const
 {
     QVector<Material> v;
     QSqlQuery q(db_);
-    run(q, "SELECT m.id,m.nom,m.categorie,s.nom,m.quantite,m.unite,m.seuil,m.prix FROM materials m JOIN suppliers s ON s.id=m.fournisseur_id ORDER BY m.id");
+    run(q, "SELECT m.id,m.nom,m.categorie,s.nom,m.quantite,m.unite,m.seuil,m.prix FROM MP_MATERIALS m JOIN MP_SUPPLIERS s ON s.id=m.fournisseur_id ORDER BY m.id");
     while (q.next()) v.push_back(readMaterial(q));
     return v;
 }
@@ -159,7 +194,7 @@ QVector<Material> Database::materials() const
 bool Database::getMaterial(const QString &id, Material *out) const
 {
     QSqlQuery q(db_);
-    q.prepare("SELECT m.id,m.nom,m.categorie,s.nom,m.quantite,m.unite,m.seuil,m.prix FROM materials m JOIN suppliers s ON s.id=m.fournisseur_id WHERE m.id=?");
+    q.prepare("SELECT m.id,m.nom,m.categorie,s.nom,m.quantite,m.unite,m.seuil,m.prix FROM MP_MATERIALS m JOIN MP_SUPPLIERS s ON s.id=m.fournisseur_id WHERE m.id=?");
     q.addBindValue(id);
     if (!run(q) || !q.next()) return false;
     if (out) *out = readMaterial(q);
@@ -173,7 +208,7 @@ QStringList Database::categories() const
 {
     QStringList l;
     QSqlQuery q(db_);
-    run(q, "SELECT nom FROM categories ORDER BY " + orderColumn());
+    run(q, "SELECT nom FROM MP_CATEGORIES ORDER BY " + orderColumn());
     while (q.next()) l << q.value(0).toString();
     return l;
 }
@@ -181,14 +216,14 @@ QStringList Database::categories() const
 int Database::categoryUsage(const QString &name) const
 {
     QSqlQuery q(db_);
-    q.prepare("SELECT COUNT(*) FROM materials WHERE categorie=?");
+    q.prepare("SELECT COUNT(*) FROM MP_MATERIALS WHERE categorie=?");
     q.addBindValue(name);
     return (run(q) && q.next()) ? q.value(0).toInt() : 0;
 }
 
 bool Database::addCategory(const QString &name)
 {
-    const bool ok = exec("INSERT INTO categories(nom) VALUES(?)", {name.trimmed()});
+    const bool ok = exec("INSERT INTO MP_CATEGORIES(nom) VALUES(?)", {name.trimmed()});
     if (ok) finishChange();
     return ok;
 }
@@ -196,8 +231,8 @@ bool Database::addCategory(const QString &name)
 bool Database::renameCategory(const QString &oldName, const QString &newName)
 {
     if (!db_.transaction()) return false;
-    const bool ok = exec("UPDATE categories SET nom=? WHERE nom=?", {newName.trimmed(), oldName}) &&
-                    exec("UPDATE materials SET categorie=? WHERE categorie=?", {newName.trimmed(), oldName});
+    const bool ok = exec("UPDATE MP_CATEGORIES SET nom=? WHERE nom=?", {newName.trimmed(), oldName}) &&
+                    exec("UPDATE MP_MATERIALS SET categorie=? WHERE categorie=?", {newName.trimmed(), oldName});
     if (!ok) { db_.rollback(); return false; }
     if (!db_.commit()) { lastError_ = db_.lastError().text(); db_.rollback(); return false; }
     finishChange();
@@ -207,7 +242,7 @@ bool Database::renameCategory(const QString &oldName, const QString &newName)
 bool Database::deleteCategory(const QString &name)
 {
     if (categoryUsage(name) > 0) return false;
-    const bool ok = exec("DELETE FROM categories WHERE nom=?", {name});
+    const bool ok = exec("DELETE FROM MP_CATEGORIES WHERE nom=?", {name});
     if (ok) finishChange();
     return ok;
 }
@@ -217,7 +252,7 @@ QVector<Supplier> Database::suppliers() const
 {
     QVector<Supplier> v;
     QSqlQuery q(db_);
-    run(q, "SELECT nom,contact,telephone,email,id FROM suppliers ORDER BY id");
+    run(q, "SELECT nom,contact,telephone,email,id FROM MP_SUPPLIERS ORDER BY id");
     while (q.next())
         v.push_back({q.value(0).toString(), q.value(1).toString(), q.value(2).toString(), q.value(3).toString(), q.value(4).toInt()});
     return v;
@@ -233,7 +268,7 @@ QStringList Database::supplierNames() const
 int Database::supplierUsage(const QString &name) const
 {
     QSqlQuery q(db_);
-    q.prepare("SELECT COUNT(*) FROM materials m JOIN suppliers s ON s.id=m.fournisseur_id WHERE s.nom=?");
+    q.prepare("SELECT COUNT(*) FROM MP_MATERIALS m JOIN MP_SUPPLIERS s ON s.id=m.fournisseur_id WHERE s.nom=?");
     q.addBindValue(name);
     return (run(q) && q.next()) ? q.value(0).toInt() : 0;
 }
@@ -243,7 +278,7 @@ QVector<Movement> Database::movements() const
 {
     QVector<Movement> v;
     QSqlQuery q(db_);
-    run(q, "SELECT id,mov_date,material_id,nom,unite,type,quantite,description FROM movements ORDER BY mov_date DESC, id DESC");
+    run(q, "SELECT id,mov_date,material_id,nom,unite,type,quantite,description FROM MP_MOVEMENTS ORDER BY mov_date DESC, id DESC");
     while (q.next()) {
         Movement m;
         m.id = q.value(0).toInt();
@@ -283,8 +318,8 @@ Stock::Errors Database::recordMovement(const QString &materialId, const QString 
 
     const double newQty = round3(type == "Entrée" ? m.quantite + q : m.quantite - q);
     if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
-    const bool ok = exec("UPDATE materials SET quantite=? WHERE id=?", {newQty, m.id}) &&
-                    exec("INSERT INTO movements(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
+    const bool ok = exec("UPDATE MP_MATERIALS SET quantite=? WHERE id=?", {newQty, m.id}) &&
+                    exec("INSERT INTO MP_MOVEMENTS(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
                          {date, m.id, m.nom, m.unite, type, q, description.trimmed()});   // id : séquence + trigger (Oracle)
     if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
     db_.commit();
@@ -299,7 +334,7 @@ Stock::Errors Database::recordMovement(const QString &materialId, const QString 
 bool Database::getMovement(int id, Movement *out) const
 {
     QSqlQuery q(db_);
-    q.prepare("SELECT id,mov_date,material_id,nom,unite,type,quantite,description FROM movements WHERE id=?");
+    q.prepare("SELECT id,mov_date,material_id,nom,unite,type,quantite,description FROM MP_MOVEMENTS WHERE id=?");
     q.addBindValue(id);
     if (!run(q) || !q.next()) return false;
     if (out) {
@@ -350,8 +385,8 @@ Stock::Errors Database::updateMovement(int id, const QString &type, const QStrin
 
     const double newQty = round3(type == "Entrée" ? base + q : base - q);
     if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
-    const bool ok = exec("UPDATE materials SET quantite=? WHERE id=?", {newQty, m.id}) &&
-                    exec("UPDATE movements SET mov_date=?, type=?, quantite=?, description=? WHERE id=?",
+    const bool ok = exec("UPDATE MP_MATERIALS SET quantite=? WHERE id=?", {newQty, m.id}) &&
+                    exec("UPDATE MP_MOVEMENTS SET mov_date=?, type=?, quantite=?, description=? WHERE id=?",
                          {date, type, q, description.trimmed(), id});
     if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
     db_.commit();
@@ -376,8 +411,8 @@ Stock::Errors Database::deleteMovement(int id)
         }
     }
     if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
-    bool ok = !hasMaterial || exec("UPDATE materials SET quantite=? WHERE id=?", {base, m.id});
-    ok = ok && exec("DELETE FROM movements WHERE id=?", {id});
+    bool ok = !hasMaterial || exec("UPDATE MP_MATERIALS SET quantite=? WHERE id=?", {base, m.id});
+    ok = ok && exec("DELETE FROM MP_MOVEMENTS WHERE id=?", {id});
     if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
     db_.commit();
     finishChange();
@@ -388,7 +423,7 @@ double Database::consumedSum(const QString &materialId, int windowDays) const
 {
     const QDate today = QDate::currentDate();
     QSqlQuery q(db_);
-    q.prepare("SELECT COALESCE(SUM(quantite),0) FROM movements WHERE type='Sortie' AND material_id=? AND mov_date>=? AND mov_date<=?");
+    q.prepare("SELECT COALESCE(SUM(quantite),0) FROM MP_MOVEMENTS WHERE type='Sortie' AND material_id=? AND mov_date>=? AND mov_date<=?");
     q.addBindValue(materialId);
     q.addBindValue(today.addDays(-(windowDays - 1)));
     q.addBindValue(today);
@@ -410,11 +445,11 @@ QVector<Alert> Database::syncAlerts()
         const QString sig = QString("%1|%2|%3").arg(st).arg(m.quantite, 0, 'g', 12).arg(m.seuil, 0, 'g', 12);
         keep.insert(m.id.toLower());
         QSqlQuery q(db_);
-        q.prepare("SELECT signature FROM alerts WHERE material_id=?");
+        q.prepare("SELECT signature FROM MP_ALERTS WHERE material_id=?");
         q.addBindValue(m.id);
         if (run(q) && q.next() && q.value(0).toString() == sig) continue;   // inchangée : pas de doublon
-        exec("DELETE FROM alerts WHERE material_id=?", {m.id});   // remplace l'alerte précédente (portable Oracle / SQLite)
-        exec("INSERT INTO alerts(material_id,nom,statut,quantite,unite,seuil,signature,alert_date) VALUES(?,?,?,?,?,?,?,?)",
+        exec("DELETE FROM MP_ALERTS WHERE material_id=?", {m.id});   // remplace l'alerte précédente (portable Oracle / SQLite)
+        exec("INSERT INTO MP_ALERTS(material_id,nom,statut,quantite,unite,seuil,signature,alert_date) VALUES(?,?,?,?,?,?,?,?)",
              {m.id, m.nom, st, m.quantite, m.unite, m.seuil, sig, QDate::currentDate()});
         Alert a;
         a.materialId = m.id; a.nom = m.nom; a.statut = st; a.unite = m.unite;
@@ -424,10 +459,10 @@ QVector<Alert> Database::syncAlerts()
     // supprime les alertes des matières qui ne sont plus en alerte
     QStringList stale;
     QSqlQuery q(db_);
-    run(q, "SELECT material_id FROM alerts");
+    run(q, "SELECT material_id FROM MP_ALERTS");
     while (q.next())
         if (!keep.contains(q.value(0).toString().toLower())) stale << q.value(0).toString();
-    for (const QString &id : stale) exec("DELETE FROM alerts WHERE material_id=?", {id});
+    for (const QString &id : stale) exec("DELETE FROM MP_ALERTS WHERE material_id=?", {id});
     return created;
 }
 
@@ -435,7 +470,7 @@ QVector<Alert> Database::alerts() const
 {
     QVector<Alert> v;
     QSqlQuery q(db_);
-    run(q, "SELECT material_id,nom,statut,quantite,unite,seuil,signature,alert_date FROM alerts "
+    run(q, "SELECT material_id,nom,statut,quantite,unite,seuil,signature,alert_date FROM MP_ALERTS "
            "ORDER BY CASE statut WHEN 'Rupture' THEN 0 ELSE 1 END, nom");
     while (q.next()) {
         Alert a;
@@ -450,7 +485,7 @@ QVector<Alert> Database::alerts() const
 int Database::alertCount() const
 {
     QSqlQuery q(db_);
-    return (run(q, "SELECT COUNT(*) FROM alerts") && q.next()) ? q.value(0).toInt() : 0;
+    return (run(q, "SELECT COUNT(*) FROM MP_ALERTS") && q.next()) ? q.value(0).toInt() : 0;
 }
 
 void Database::refreshAlerts() { finishChange(); }
@@ -490,20 +525,20 @@ Stats Database::stats() const
 bool Database::isDemo() const
 {
     QSqlQuery q(db_);
-    return run(q, "SELECT valeur FROM meta WHERE cle='demo'") && q.next() && q.value(0).toString() == "1";
+    return run(q, "SELECT valeur FROM MP_META WHERE cle='demo'") && q.next() && q.value(0).toString() == "1";
 }
 
 void Database::insertDefaultCategories()
 {
     const QStringList have = categories();
     for (const QString &c : kDefaultCategories)
-        if (!have.contains(c, Qt::CaseInsensitive)) exec("INSERT INTO categories(nom) VALUES(?)", {c});
+        if (!have.contains(c, Qt::CaseInsensitive)) exec("INSERT INTO MP_CATEGORIES(nom) VALUES(?)", {c});
 }
 
 void Database::clearAll()
 {
     db_.transaction();
-    for (const char *t : {"materials", "suppliers", "movements", "alerts", "categories"})
+    for (const char *t : {"MP_MATERIALS", "MP_SUPPLIERS", "MP_MOVEMENTS", "MP_ALERTS", "MP_CATEGORIES"})
         exec(QString("DELETE FROM %1").arg(t));
     insertDefaultCategories();
     setMeta("demo", "0");
@@ -515,11 +550,11 @@ void Database::clearAll()
 void Database::loadDemo()
 {
     db_.transaction();
-    for (const char *t : {"materials", "suppliers", "movements", "alerts", "categories"})
+    for (const char *t : {"MP_MATERIALS", "MP_SUPPLIERS", "MP_MOVEMENTS", "MP_ALERTS", "MP_CATEGORIES"})
         exec(QString("DELETE FROM %1").arg(t));
     insertDefaultCategories();
     for (const char *s : {"Fournisseur démo Alpha", "Fournisseur démo Bêta", "Fournisseur démo Gamma"})
-        exec("INSERT INTO suppliers(nom,contact,telephone,email) VALUES(?, '', '', '')", {QString(s)});
+        exec("INSERT INTO MP_SUPPLIERS(nom,contact,telephone,email) VALUES(?, '', '', '')", {QString(s)});
 
     struct M { const char *id, *nom, *cat, *sup; double q; const char *u; double seuil, prix; };
     const M mats[] = {
@@ -534,8 +569,8 @@ void Database::loadDemo()
         {"MP-009", "Doublure satin", "Doublure", "Fournisseur démo Alpha", 80, "mètre", 20, 5.75},
         {"MP-010", "Doublure viscose", "Doublure", "Fournisseur démo Gamma", 12, "mètre", 20, 6.4}};
     for (const M &m : mats)
-        exec("INSERT INTO materials(id,nom,categorie,fournisseur_id,quantite,unite,seuil,prix) "
-             "VALUES(?,?,?,(SELECT id FROM suppliers WHERE nom=?),?,?,?,?)",
+        exec("INSERT INTO MP_MATERIALS(id,nom,categorie,fournisseur_id,quantite,unite,seuil,prix) "
+             "VALUES(?,?,?,(SELECT id FROM MP_SUPPLIERS WHERE nom=?),?,?,?,?)",
              {QString(m.id), QString(m.nom), QString(m.cat), QString(m.sup), m.q, QString(m.u), m.seuil, m.prix});
 
     struct H { const char *id; int daysAgo; const char *type; double q; };
@@ -550,7 +585,7 @@ void Database::loadDemo()
     for (const H &h : hist) {
         Material m;
         getMaterial(QString(h.id), &m);
-        exec("INSERT INTO movements(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
+        exec("INSERT INTO MP_MOVEMENTS(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
              {QDate::currentDate().addDays(-h.daysAgo), m.id, m.nom, m.unite, QString(h.type), h.q,
               QString("Mouvement de démonstration")});
     }

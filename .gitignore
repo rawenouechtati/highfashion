@@ -28,7 +28,8 @@ Makefile*
 *.dll
 *.exe
 
-# --- Base de données : ne jamais la mettre sur GitHub ---
+# --- Database files ---
 *.dmp
 *.dbf
-*.sqlhighfashion/
+*.sql
+!MatieresPremieres/gestion_matieres_oracle.sql
