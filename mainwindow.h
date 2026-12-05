@@ -19,6 +19,7 @@
 namespace Mat { class ModuleMatieres; }   // module Matieres premieres (dossier Matieres/)
 namespace Art { class ModuleArticles; }   // module Articles (dossier Articles/)
 namespace Cli { class ModuleClients; }    // module Clients (dossier Clients/)
+class MaterialsStandaloneWindow;
 
 class QLabel;
 class QListWidgetItem;
@@ -302,6 +303,7 @@ private:
     void initialiserModuleMatiere();      // menu lateral : utilisateur, logo
     void ouvrirModuleMatiere();           // cree le widget au 1er affichage, puis relit Oracle a chaque affichage
     Mat::ModuleMatieres *m_moduleMatieres = nullptr;   // onglets Tableau de bord / Matieres / Mouvements (Matieres/)
+    MaterialsStandaloneWindow *m_materialsStandaloneWindow = nullptr;
     // === FIN MODULE MATIERE PREMIERE ===
 
 

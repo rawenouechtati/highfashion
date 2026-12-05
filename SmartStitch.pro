@@ -69,3 +69,6 @@ INCLUDEPATH += $$PWD/MatieresPremieres
 SOURCES += $$files($$PWD/MatieresPremieres/*.cpp)
 HEADERS += $$files($$PWD/MatieresPremieres/*.h)
 RESOURCES += MatieresPremieres/matieres_res.qrc
+SOURCES += $$PWD/MatieresPremieres/Standalone/materialsstandalonewindow.cpp
+HEADERS += $$PWD/MatieresPremieres/Standalone/materialsstandalonewindow.h
+FORMS += $$PWD/MatieresPremieres/Standalone/materialsstandalonewindow.ui

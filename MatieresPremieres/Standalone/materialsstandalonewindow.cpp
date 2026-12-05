@@ -1,12 +1,13 @@
-#include "mainwindow.h"
+#include "materialsstandalonewindow.h"
 #include <QHBoxLayout>
 #include <QTabBar>
 #include <QEvent>
 #include <QPainter>
 #include <QIcon>
 #include <QPixmap>
-#include "ui_mainwindow.h"
+#include "ui_materialsstandalonewindow.h"
 #include "Pages.h"
+#include <QCloseEvent>
 #include <QDialog>
 #include <QDir>
 #include <QLabel>
@@ -15,8 +16,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
-MainWindow::MainWindow(const QString &dbPath, QWidget *parent)
-    : QMainWindow(parent), ui(new Ui::MainWindow), db_(new Database(this))
+MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWidget *parent)
+    : QMainWindow(parent), ui(new Ui::MaterialsStandaloneWindow), db_(new Database(this))
 {
     ui->setupUi(this);
     setMinimumSize(1050, 680);
@@ -98,8 +99,8 @@ MainWindow::MainWindow(const QString &dbPath, QWidget *parent)
 
     const QVector<PageBase *> pages = {dashboard_, materials_, categories_, suppliers_, movements_, notifications_};
     for (PageBase *p : pages) {
-        connect(p, &PageBase::message, this, &MainWindow::showToast);
-        connect(p, &PageBase::navigate, this, &MainWindow::showPage);
+        connect(p, &PageBase::message, this, &MaterialsStandaloneWindow::showToast);
+        connect(p, &PageBase::navigate, this, &MaterialsStandaloneWindow::showPage);
         connect(p, &PageBase::openMaterial, this, [this](const QString &id) {
             showPage(PgMaterials);
             materials_->selectMaterial(id);
@@ -133,14 +134,14 @@ MainWindow::MainWindow(const QString &dbPath, QWidget *parent)
         });
         tray_->show();
     }
-    connect(db_, &Database::alertsCreated, this, &MainWindow::onAlertsCreated);
+    connect(db_, &Database::alertsCreated, this, &MaterialsStandaloneWindow::onAlertsCreated);
     showPage(PgMaterials);        // page d'accueil : Matières premières
     backBar->setVisible(false);
 }
 
-MainWindow::~MainWindow() { delete ui; }
+MaterialsStandaloneWindow::~MaterialsStandaloneWindow() { delete ui; }
 
-void MainWindow::showPage(int index)
+void MaterialsStandaloneWindow::showPage(int index)
 {
     if (index == PgNotifications) {   // la liste des alertes s'ouvre dans une fenêtre
         QDialog dlg(this);
@@ -159,7 +160,7 @@ void MainWindow::showPage(int index)
     tabs_->setCurrentIndex(index);
 }
 
-void MainWindow::onAlertsCreated(const QVector<Alert> &created)
+void MaterialsStandaloneWindow::onAlertsCreated(const QVector<Alert> &created)
 {
     if (tray_ && !created.isEmpty()) {   // notification du système (centre de notifications de Windows)
         QStringList lignes;
@@ -178,7 +179,7 @@ void MainWindow::onAlertsCreated(const QVector<Alert> &created)
     if (created.size() > 3) showToast(QString("… et %1 autre(s) alerte(s).").arg(created.size() - 3), "warn");
 }
 
-void MainWindow::showToast(const QString &text, const QString &type)
+void MaterialsStandaloneWindow::showToast(const QString &text, const QString &type)
 {
     while (toastLayout_->count() > 5) {   // pas plus de 4 messages à la fois
         QLayoutItem *it = toastLayout_->takeAt(1);
@@ -198,7 +199,7 @@ void MainWindow::showToast(const QString &text, const QString &type)
     QTimer::singleShot(3800, label, &QWidget::deleteLater);
 }
 
-void MainWindow::resizeEvent(QResizeEvent *event)
+void MaterialsStandaloneWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
     const QRect c = ui->centralwidget->rect();
@@ -208,7 +209,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 // Photo de fond : « cover » (remplit toute la fenêtre sans déformer), puis un voile crème sur la zone des pages
 // pour que les tableaux et les formulaires restent lisibles. La barre latérale est un voile marine translucide.
-bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == ui->centralwidget && event->type() == QEvent::Paint && !fond_.isNull()) {
         QWidget *w = ui->centralwidget;
@@ -227,4 +228,10 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         p.fillRect(QRect(side, 0, sz.width() - side, sz.height()), QColor(245, 241, 232, 105));   // voile crème
     }
     return QMainWindow::eventFilter(watched, event);
+}
+
+void MaterialsStandaloneWindow::closeEvent(QCloseEvent *event)
+{
+    emit returnToHighFashion();
+    QMainWindow::closeEvent(event);
 }

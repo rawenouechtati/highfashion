@@ -1,4 +1,4 @@
-#include "mainwindow.h"
+#include "materialsstandalonewindow.h"
 #include <QApplication>
 #include <QMessageBox>
 #include "../../connection.h"
@@ -102,7 +102,7 @@ int main(int argc, char *argv[])
                               QObject::tr("Connexion Oracle impossible. Vérifiez le DSN Projet2A25."));
         return 1;
     }
-    MainWindow w(dbPath);
+    MaterialsStandaloneWindow w(dbPath);
     w.showMaximized();
     return app.exec();
 }

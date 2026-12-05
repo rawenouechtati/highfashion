@@ -7,7 +7,7 @@ INCLUDEPATH += $$PWD/.. $$PWD/../..
 
 SOURCES += \
     main.cpp \
-    mainwindow.cpp \
+    materialsstandalonewindow.cpp \
     ../Database.cpp \
     ../Fournisseur.cpp \
     ../MatiereData.cpp \
@@ -16,7 +16,7 @@ SOURCES += \
     ../../connection.cpp
 
 HEADERS += \
-    mainwindow.h \
+    materialsstandalonewindow.h \
     ../Models.h \
     ../Stock.h \
     ../Database.h \
@@ -25,5 +25,5 @@ HEADERS += \
     ../Pages.h \
     ../../connection.h
 
-FORMS += mainwindow.ui
+FORMS += materialsstandalonewindow.ui
 RESOURCES += ../matieres_res.qrc

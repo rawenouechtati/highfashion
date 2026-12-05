@@ -1,5 +1,5 @@
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
+#ifndef MATERIALS_STANDALONE_WINDOW_H
+#define MATERIALS_STANDALONE_WINDOW_H
 
 #include "Database.h"
 #include <QMainWindow>
@@ -10,8 +10,10 @@
 #include <QVBoxLayout>
 
 QT_BEGIN_NAMESPACE
-namespace Ui { class MainWindow; }
+namespace Ui { class MaterialsStandaloneWindow; }
 QT_END_NAMESPACE
+
+class QCloseEvent;
 
 class DashboardPage;
 class MaterialsPage;
@@ -22,26 +24,30 @@ class NotificationsPage;
 
 // Fenêtre principale : la barre latérale et la zone de pages viennent de Forms/mainwindow.ui
 // (modifiable dans Qt Designer) ; les pages sont créées ici et regroupées en onglets sous l'unique entrée « Matières premières ».
-class MainWindow : public QMainWindow
+class MaterialsStandaloneWindow : public QMainWindow
 {
     Q_OBJECT
 public:
-    explicit MainWindow(const QString &dbPath = QString(), QWidget *parent = nullptr);
-    ~MainWindow() override;
+    explicit MaterialsStandaloneWindow(const QString &dbPath = QString(), QWidget *parent = nullptr);
+    ~MaterialsStandaloneWindow() override;
 
     Database *database() const { return db_; }
     void showPage(int index);
 
+signals:
+    void returnToHighFashion();
+
 protected:
     void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;   // dessine la photo de fond
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void showToast(const QString &text, const QString &type);
     void onAlertsCreated(const QVector<Alert> &created);
 
 private:
-    Ui::MainWindow *ui;
+    Ui::MaterialsStandaloneWindow *ui;
     Database *db_;
     QTabWidget *tabs_;   // 4 onglets sous l'unique entrée « Matières premières »
     DashboardPage *dashboard_;
@@ -57,4 +63,4 @@ private:
     QVBoxLayout *toastLayout_;
 };
 
-#endif  // MAINWINDOW_H
+#endif  // MATERIALS_STANDALONE_WINDOW_H

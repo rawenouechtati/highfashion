@@ -4,6 +4,7 @@
 #include "modulematieres.h"   // module Matieres premieres (dossier Matieres/)
 #include "modulearticles.h"    // module Articles (dossier Articles/)
 #include "moduleclients.h"     // module Clients (dossier Clients/)
+#include "MatieresPremieres/Standalone/materialsstandalonewindow.h"
 #include <QSqlQuery>
 #include <QSqlError>
 #include <algorithm>
@@ -237,7 +238,24 @@ void MainWindow::allerVersServices()
 }
 void MainWindow::allerVersClients()    { ui->SWSmartStitch->setCurrentIndex(PageClient); }
 void MainWindow::allerVersArticles()   { ui->SWSmartStitch->setCurrentIndex(PageArticle); }
-void MainWindow::allerVersMatieres()   { ui->SWSmartStitch->setCurrentIndex(PageMatiere); }
+void MainWindow::allerVersMatieres()
+{
+    if (!m_materialsStandaloneWindow) {
+        m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this);
+        m_materialsStandaloneWindow->setWindowFlag(Qt::Window, true);
+        m_materialsStandaloneWindow->setAttribute(Qt::WA_DeleteOnClose);
+        connect(m_materialsStandaloneWindow, &MaterialsStandaloneWindow::returnToHighFashion, this, [this] {
+            m_materialsStandaloneWindow = nullptr;
+            showMaximized();
+            raise();
+            activateWindow();
+        });
+    }
+    hide();
+    m_materialsStandaloneWindow->showMaximized();
+    m_materialsStandaloneWindow->raise();
+    m_materialsStandaloneWindow->activateWindow();
+}
 void MainWindow::allerVersEvenements() { ui->SWSmartStitch->setCurrentIndex(PageEvenement); }
 // === FIN SLOTS GÉNÉRAUX ===
 
