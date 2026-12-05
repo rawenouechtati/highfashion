@@ -80,7 +80,9 @@ bool Fournisseur::ajouter()
     if (!db_) { erreur_ = "Aucune connexion à la base de données."; return false; }
     if (!verifier().isEmpty()) { erreur_ = "Saisie invalide."; return false; }
 
-    const bool ok = executer("INSERT INTO MP_SUPPLIERS (nom, contact, telephone, email) VALUES (?, ?, ?, ?)",
+    const bool ok = executer(db_->isOracle()
+                                 ? "INSERT INTO MP_SUPPLIERS (id, nom, contact, telephone, email) VALUES (MP_SUPPLIERS_SEQ.NEXTVAL, ?, ?, ?, ?)"
+                                 : "INSERT INTO MP_SUPPLIERS (nom, contact, telephone, email) VALUES (?, ?, ?, ?)",
                              {nom.trimmed(), contact.trimmed(), telephone.trimmed(), email.trimmed()});
     if (ok) {
         id = idDuNom(nom.trimmed());

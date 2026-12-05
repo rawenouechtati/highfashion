@@ -113,41 +113,73 @@ bool Database::createTables()
             else
                 lastError_ = q.lastError().text();
         }
-        if (missingTables.isEmpty()) return true;
-
-        // Initialisation au premier lancement avec le script SQL embarqué.
-        QFile setupScript(QStringLiteral(":/matieres/gestion_matieres_oracle.sql"));
-        if (!setupScript.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            lastError_ = QStringLiteral("Ressource SQL introuvable : gestion_matieres_oracle.sql.");
-            return false;
-        }
-        QString sql = QString::fromUtf8(setupScript.readAll());
-        sql.remove(QRegularExpression(QStringLiteral("(?m)^\\s*--[^\\n]*(?:\\n|$)")));
-        const QStringList statements = sql.split(';', Qt::SkipEmptyParts);
-        for (const QString &statement : statements) {
-            const QString command = statement.trimmed();
-            if (command.isEmpty()) continue;
-            const QRegularExpressionMatch match = QRegularExpression(
-                QStringLiteral("^CREATE\\s+TABLE\\s+([A-Z0-9_]+)\\b"),
-                QRegularExpression::CaseInsensitiveOption).match(command);
-            if (!match.hasMatch()) continue;
-            const QString table = match.captured(1).toUpper();
-            if (!missingTables.contains(table)) continue;
-
-            QSqlQuery q(db_);
-            if (!q.exec(command)) {
-                lastError_ = q.lastError().text();
-                qWarning().noquote() << "Initialisation Oracle des matières échouée:" << lastError_
-                                     << "|" << command.left(160);
+        if (!missingTables.isEmpty()) {
+            // Apply only missing CREATE TABLE statements. Existing tables and data are preserved.
+            QFile setupScript(QStringLiteral(":/matieres/gestion_matieres_oracle.sql"));
+            if (!setupScript.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                lastError_ = QStringLiteral("Ressource SQL introuvable : gestion_matieres_oracle.sql.");
                 return false;
             }
-            missingTables.removeAll(table);
+            QString sql = QString::fromUtf8(setupScript.readAll());
+            sql.remove(QRegularExpression(QStringLiteral("(?m)^\\s*--[^\\n]*(?:\\n|$)")));
+            const QStringList statements = sql.split(';', Qt::SkipEmptyParts);
+            for (const QString &statement : statements) {
+                const QString command = statement.trimmed();
+                if (command.isEmpty()) continue;
+                const QRegularExpressionMatch match = QRegularExpression(
+                    QStringLiteral("^CREATE\\s+TABLE\\s+([A-Z0-9_]+)\\b"),
+                    QRegularExpression::CaseInsensitiveOption).match(command);
+                if (!match.hasMatch()) continue;
+                const QString table = match.captured(1).toUpper();
+                if (!missingTables.contains(table)) continue;
+
+                QSqlQuery q(db_);
+                if (!q.exec(command)) {
+                    lastError_ = q.lastError().text();
+                    qWarning().noquote() << "Initialisation Oracle des matières échouée:" << lastError_
+                                         << "|" << command.left(160);
+                    return false;
+                }
+                missingTables.removeAll(table);
+            }
+            if (!missingTables.isEmpty()) {
+                lastError_ = QStringLiteral("Installation incomplète. Tables non créées : %1")
+                                 .arg(missingTables.join(", "));
+                return false;
+            }
         }
-        if (!missingTables.isEmpty()) {
-            lastError_ = QStringLiteral("Installation incomplète. Tables non créées : %1")
-                             .arg(missingTables.join(", "));
+
+        // Oracle versions used by the team don't all support IDENTITY columns. Use regular
+        // sequences instead, starting above any IDs already stored in a partially-created schema.
+        const auto ensureSequence = [this](const QString &sequence, const QString &table) {
+            QSqlQuery exists(db_);
+            exists.prepare("SELECT COUNT(*) FROM USER_SEQUENCES WHERE SEQUENCE_NAME=?");
+            exists.addBindValue(sequence);
+            if (!exists.exec() || !exists.next()) {
+                lastError_ = exists.lastError().text();
+                return false;
+            }
+            if (exists.value(0).toInt() > 0) return true;
+
+            QSqlQuery maxId(db_);
+            if (!maxId.exec(QString("SELECT NVL(MAX(id),0)+1 FROM %1").arg(table)) || !maxId.next()) {
+                lastError_ = maxId.lastError().text();
+                return false;
+            }
+            const qlonglong firstId = qMax<qlonglong>(1, maxId.value(0).toLongLong());
+            QSqlQuery create(db_);
+            const QString statement = QString("CREATE SEQUENCE %1 START WITH %2 INCREMENT BY 1 NOCACHE")
+                                          .arg(sequence).arg(firstId);
+            if (!create.exec(statement)) {
+                lastError_ = create.lastError().text();
+                qWarning().noquote() << "Création de séquence impossible:" << lastError_ << "|" << statement;
+                return false;
+            }
+            return true;
+        };
+        if (!ensureSequence("MP_SUPPLIERS_SEQ", "MP_SUPPLIERS") ||
+            !ensureSequence("MP_MOVEMENTS_SEQ", "MP_MOVEMENTS"))
             return false;
-        }
         return true;
     }
     // SQLite (tests / base temporaire de secours)
@@ -327,7 +359,9 @@ Stock::Errors Database::recordMovement(const QString &materialId, const QString 
     const double newQty = round3(type == "Entrée" ? m.quantite + q : m.quantite - q);
     if (!db_.transaction()) { e["quantite"] = "Erreur de base de données."; return e; }
     const bool ok = exec("UPDATE MP_MATERIALS SET quantite=? WHERE id=?", {newQty, m.id}) &&
-                    exec("INSERT INTO MP_MOVEMENTS(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
+                    exec(oracle_
+                             ? "INSERT INTO MP_MOVEMENTS(id,mov_date,material_id,nom,unite,type,quantite,description) VALUES(MP_MOVEMENTS_SEQ.NEXTVAL,?,?,?,?,?,?,?)"
+                             : "INSERT INTO MP_MOVEMENTS(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
                          {date, m.id, m.nom, m.unite, type, q, description.trimmed()});   // id : séquence + trigger (Oracle)
     if (!ok) { db_.rollback(); e["quantite"] = "Erreur de base de données."; return e; }
     db_.commit();
@@ -562,7 +596,10 @@ void Database::loadDemo()
         exec(QString("DELETE FROM %1").arg(t));
     insertDefaultCategories();
     for (const char *s : {"Fournisseur démo Alpha", "Fournisseur démo Bêta", "Fournisseur démo Gamma"})
-        exec("INSERT INTO MP_SUPPLIERS(nom,contact,telephone,email) VALUES(?, '', '', '')", {QString(s)});
+        exec(oracle_
+                 ? "INSERT INTO MP_SUPPLIERS(id,nom,contact,telephone,email) VALUES(MP_SUPPLIERS_SEQ.NEXTVAL,?, '', '', '')"
+                 : "INSERT INTO MP_SUPPLIERS(nom,contact,telephone,email) VALUES(?, '', '', '')",
+             {QString(s)});
 
     struct M { const char *id, *nom, *cat, *sup; double q; const char *u; double seuil, prix; };
     const M mats[] = {
@@ -593,7 +630,9 @@ void Database::loadDemo()
     for (const H &h : hist) {
         Material m;
         getMaterial(QString(h.id), &m);
-        exec("INSERT INTO MP_MOVEMENTS(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
+        exec(oracle_
+                 ? "INSERT INTO MP_MOVEMENTS(id,mov_date,material_id,nom,unite,type,quantite,description) VALUES(MP_MOVEMENTS_SEQ.NEXTVAL,?,?,?,?,?,?,?)"
+                 : "INSERT INTO MP_MOVEMENTS(mov_date,material_id,nom,unite,type,quantite,description) VALUES(?,?,?,?,?,?,?)",
              {QDate::currentDate().addDays(-h.daysAgo), m.id, m.nom, m.unite, QString(h.type), h.q,
               QString("Mouvement de démonstration")});
     }

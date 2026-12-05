@@ -27,7 +27,8 @@ public:
 
     // Connexion unique (patron Singleton) réutilisée par les classes entités (ex. Fournisseur)
     QSqlDatabase connection() const { return db_; }
-    QString orderColumn() const { return oracle_ ? QStringLiteral("ordre") : QStringLiteral("rowid"); }
+    QString orderColumn() const { return oracle_ ? QStringLiteral("nom") : QStringLiteral("rowid"); }
+    bool isOracle() const { return oracle_; }
     void reportError(const QSqlQuery &q) const { noteError(q, q.lastQuery()); }
     void notifyChanged() { finishChange(); }          // à appeler après une modification des données
 
