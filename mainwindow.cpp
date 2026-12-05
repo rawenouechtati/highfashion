@@ -4645,12 +4645,12 @@ void MainWindow::initialiserModuleMatiere()
     layout->addSpacing(22);
 
     const QList<QPair<QPushButton *, QPair<QString, QString>>> nav = {
-        {ui->btnNavEvenementsMat, {"Événements", "🗓️"}},
-        {ui->btnNavArticlesMat,   {"Articles", "👗"}},
         {ui->btnNavServicesMat,   {"Services", "⚙️"}},
         {ui->btnNavClientsMat,    {"Clients", "👥"}},
         {ui->btnNavEmployesMat,   {"Employés", "👤"}},
-        {ui->btnNavMatieresMat,   {"Matières premières", "🧵"}}
+        {ui->btnNavMatieresMat,   {"Matières premières", "🧵"}},
+        {ui->btnNavArticlesMat,   {"Articles", "👗"}},
+        {ui->btnNavEvenementsMat, {"Événements", "🗓️"}}
     };
     for (const auto &entry : nav) {
         QPushButton *button = entry.first;
