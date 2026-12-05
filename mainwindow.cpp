@@ -4594,8 +4594,113 @@ void MainWindow::initialiserModuleMatiere()
 {
     ui->lblUserNameMat->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
     ui->lblUserRoleMat->setText(m_employeConnecte.poste());
-    const QPixmap logo(":/images/logo.png");
-    ui->lblLogoMat->setPixmap(logo.scaled(ui->lblLogoMat->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+
+    QFrame *sidebar = ui->sidebarMat;
+    sidebar->setFixedWidth(240);
+    sidebar->setStyleSheet(
+        "QFrame#sidebarMat{background:rgba(31,46,74,185);}"
+        "QLabel{background:transparent;}"
+        "QPushButton{background:transparent;color:white;border:none;border-radius:8px;"
+        "text-align:left;padding:0 14px;font-size:14px;font-weight:bold;}"
+        "QPushButton:hover{background:#2F4060;}"
+        "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
+        "QPushButton[actif=\"true\"]:hover{background:#A02636;}");
+    ui->PMatiere->setStyleSheet(
+        "QWidget#PMatiere{background:transparent;}"
+        "QFrame#contentFrameMat{background:#f5f3ef;}"
+        "QFrame#sidebarMat QLabel{color:white;}"
+        "QLabel#lblUserNameMat{font-weight:bold;font-size:13px;}"
+        "QLabel#lblUserRoleMat{font-size:11px;color:white;}");
+    ui->PMatiere->setAutoFillBackground(false);
+    new FondImage(ui->PMatiere, chargerFondService(), 0, 3, 30);
+
+    // Rebuild the Designer sidebar with the same spacing and bottom profile as Services.
+    QVBoxLayout *layout = ui->layout3Mat;
+    while (QLayoutItem *item = layout->takeAt(0))
+        delete item;
+    layout->setContentsMargins(14, 20, 14, 18);
+    layout->setSpacing(6);
+
+    QLabel *logo = ui->lblLogoMat;
+    logo->setMinimumSize(0, 0);
+    logo->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    logo->setFixedHeight(92);
+    logo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    logo->setAlignment(Qt::AlignCenter);
+    const QPixmap logoSource(":/matieres/images/logo_atelier.png");
+    const qreal dpr = logo->devicePixelRatioF();
+    QPixmap logoImage = logoSource.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    logoImage.setDevicePixelRatio(dpr);
+    QPixmap rounded(logoImage.size());
+    rounded.setDevicePixelRatio(dpr);
+    rounded.fill(Qt::transparent);
+    QPainter painter(&rounded);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(logoImage.size()) / dpr), 14, 14);
+    painter.setClipPath(clip);
+    painter.drawPixmap(0, 0, logoImage);
+    logo->setPixmap(rounded);
+    layout->addWidget(logo);
+    layout->addSpacing(22);
+
+    const QList<QPair<QPushButton *, QPair<QString, QString>>> nav = {
+        {ui->btnNavEvenementsMat, {"Événements", "🗓️"}},
+        {ui->btnNavArticlesMat,   {"Articles", "👗"}},
+        {ui->btnNavServicesMat,   {"Services", "⚙️"}},
+        {ui->btnNavClientsMat,    {"Clients", "👥"}},
+        {ui->btnNavEmployesMat,   {"Employés", "👤"}},
+        {ui->btnNavMatieresMat,   {"Matières premières", "🧵"}}
+    };
+    for (const auto &entry : nav) {
+        QPushButton *button = entry.first;
+        const bool active = button == ui->btnNavMatieresMat;
+        button->setText("  " + entry.second.first);
+        button->setIcon(iconeEmoji(entry.second.second));
+        button->setIconSize(QSize(22, 22));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFlat(true);
+        button->setMinimumHeight(48);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setProperty("actif", active);
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+        layout->addWidget(button);
+    }
+
+    layout->addStretch(1);
+    auto *avatar = new QLabel(sidebar);
+    avatar->setFixedSize(38, 38);
+    avatar->setAlignment(Qt::AlignCenter);
+    QString initials;
+    if (!m_employeConnecte.prenom().isEmpty()) initials += m_employeConnecte.prenom().left(1);
+    if (!m_employeConnecte.nom().isEmpty()) initials += m_employeConnecte.nom().left(1);
+    avatar->setText(initials.isEmpty() ? QStringLiteral("U") : initials.toUpper());
+    avatar->setStyleSheet("background:#B39B6A;color:white;font-weight:bold;border-radius:19px;");
+    auto *profileText = new QWidget(sidebar);
+    profileText->setStyleSheet("background:transparent;");
+    auto *profileLayout = new QVBoxLayout(profileText);
+    profileLayout->setContentsMargins(0, 0, 0, 0);
+    profileLayout->setSpacing(0);
+    ui->lblUserNameMat->setWordWrap(true);
+    ui->lblUserRoleMat->setWordWrap(true);
+    profileLayout->addWidget(ui->lblUserNameMat);
+    profileLayout->addWidget(ui->lblUserRoleMat);
+    auto *profileRow = new QHBoxLayout;
+    profileRow->setSpacing(8);
+    profileRow->addWidget(avatar);
+    profileRow->addWidget(profileText, 1);
+    layout->addLayout(profileRow);
+
+    ui->btnNavDeconnexionMat->setText("Déconnexion");
+    ui->btnNavDeconnexionMat->setMinimumHeight(32);
+    ui->btnNavDeconnexionMat->setFlat(true);
+    ui->btnNavDeconnexionMat->setCursor(Qt::PointingHandCursor);
+    ui->btnNavDeconnexionMat->setStyleSheet(
+        "QPushButton{background:transparent;color:#D8CFBC;text-align:left;padding-left:8px;"
+        "font-size:13px;font-weight:bold;}"
+        "QPushButton:hover{color:white;background:transparent;}");
+    layout->addWidget(ui->btnNavDeconnexionMat);
     // le widget du module est cree au premier affichage de la page (voir ouvrirModuleMatiere)
 }
 
