@@ -9,6 +9,7 @@
 #include "connexion.h"
 #include "connection.h"
 #include "employe.h"
+#include "themeclair.h"
 
 int main(int argc, char *argv[])
 {
@@ -44,7 +45,7 @@ int main(int argc, char *argv[])
     }
     // ===== FIN DU BLOC A SUPPRIMER =====
 
-    a.setStyle(QStyleFactory::create("Fusion"));
+    ThemeClair::appliquer(a);
     // Feuille de style du module Employes (declaree sous l'alias style_employes.qss dans
     // Employes/ressources.qrc, pour ne pas entrer en conflit avec le style.qss de la racine).
     QFile fichierStyle(":/style_employes.qss");
