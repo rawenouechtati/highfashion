@@ -529,24 +529,118 @@ static QIcon iconeEmoji(const QString &emoji, int px = 22)
     return QIcon(pm);
 }
 
-static void reorderSidebarButtons(QWidget *sidebar, const QList<QPushButton *> &orderedButtons)
-{
-    if (!sidebar || !sidebar->layout())
-        return;
-    auto *layout = qobject_cast<QBoxLayout *>(sidebar->layout());
-    if (!layout)
-        return;
+using SidebarEntry = QPair<QPushButton *, QPair<QString, QString>>;
 
-    int insertAt = layout->count();
-    for (int i = 0; i < layout->count(); ++i)
-        if (orderedButtons.contains(qobject_cast<QPushButton *>(layout->itemAt(i)->widget())))
-            insertAt = qMin(insertAt, i);
-    for (QPushButton *button : orderedButtons)
-        if (button)
-            layout->removeWidget(button);
-    for (int i = 0; i < orderedButtons.size(); ++i)
-        if (orderedButtons[i])
-            layout->insertWidget(insertAt + i, orderedButtons[i]);
+static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *userName, QLabel *userRole,
+                                    QPushButton *logout, const QList<SidebarEntry> &entries,
+                                    QPushButton *activeButton, const QString &name, const QString &role)
+{
+    if (!sidebar || !logo || !logout)
+        return;
+    sidebar->setFixedWidth(240);
+    sidebar->setStyleSheet(
+        QString("#%1{background:rgba(31,46,74,185);}"
+                "QLabel{background:transparent;color:white;}"
+                "QPushButton{background:transparent;color:white;border:none;border-radius:8px;"
+                "text-align:left;padding:0 14px;font-size:14px;font-weight:bold;}"
+                "QPushButton:hover{background:#2F4060;}"
+                "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
+                "QPushButton[actif=\"true\"]:hover{background:#A02636;}").arg(sidebar->objectName()));
+    new FondImage(sidebar, chargerFondService(), 0, 3, 30);
+
+    auto *layout = qobject_cast<QVBoxLayout *>(sidebar->layout());
+    if (!layout)
+        layout = new QVBoxLayout(sidebar);
+    while (QLayoutItem *item = layout->takeAt(0))
+        delete item;
+    layout->setContentsMargins(14, 20, 14, 18);
+    layout->setSpacing(6);
+
+    logo->setMinimumSize(0, 0);
+    logo->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    logo->setFixedHeight(92);
+    logo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    logo->setAlignment(Qt::AlignCenter);
+    const qreal dpr = logo->devicePixelRatioF();
+    const QPixmap source(":/matieres/images/logo_atelier.png");
+    QPixmap image = source.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    image.setDevicePixelRatio(dpr);
+    QPixmap rounded(image.size());
+    rounded.setDevicePixelRatio(dpr);
+    rounded.fill(Qt::transparent);
+    QPainter painter(&rounded);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(image.size()) / dpr), 14, 14);
+    painter.setClipPath(clip);
+    painter.drawPixmap(0, 0, image);
+    logo->setPixmap(rounded);
+    logo->show();
+    layout->addWidget(logo);
+    layout->addSpacing(22);
+
+    for (const SidebarEntry &entry : entries) {
+        QPushButton *button = entry.first;
+        if (!button)
+            continue;
+        button->setText("  " + entry.second.first);
+        button->setIcon(iconeEmoji(entry.second.second));
+        button->setIconSize(QSize(22, 22));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFlat(true);
+        button->setMinimumHeight(48);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setProperty("actif", button == activeButton);
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+        button->show();
+        layout->addWidget(button);
+    }
+    layout->addStretch(1);
+
+    if (userName && userRole) {
+        userName->setText(name);
+        userRole->setText(role);
+        userName->setWordWrap(true);
+        userRole->setWordWrap(true);
+        userName->show();
+        userRole->show();
+        userName->setStyleSheet("background:transparent;color:white;font-weight:bold;");
+        userRole->setStyleSheet("background:transparent;color:white;font-size:11px;");
+
+        QString initials;
+        const QStringList parts = name.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+        for (const QString &part : parts)
+            if (!part.isEmpty() && initials.size() < 2)
+                initials += part.left(1);
+        auto *avatar = new QLabel(initials.isEmpty() ? QStringLiteral("U") : initials.toUpper(), sidebar);
+        avatar->setFixedSize(38, 38);
+        avatar->setAlignment(Qt::AlignCenter);
+        avatar->setStyleSheet("background:#B39B6A;color:white;font-weight:bold;border-radius:19px;");
+
+        auto *text = new QWidget(sidebar);
+        text->setStyleSheet("background:transparent;");
+        auto *textLayout = new QVBoxLayout(text);
+        textLayout->setContentsMargins(0, 0, 0, 0);
+        textLayout->setSpacing(0);
+        textLayout->addWidget(userName);
+        textLayout->addWidget(userRole);
+        auto *profile = new QHBoxLayout;
+        profile->setSpacing(8);
+        profile->addWidget(avatar);
+        profile->addWidget(text, 1);
+        layout->addLayout(profile);
+    }
+
+    logout->setText("Déconnexion");
+    logout->setMinimumHeight(32);
+    logout->setFlat(true);
+    logout->setCursor(Qt::PointingHandCursor);
+    logout->setStyleSheet("QPushButton{background:transparent;color:#D8CFBC;text-align:left;padding-left:8px;"
+                          "font-size:13px;font-weight:bold;}"
+                          "QPushButton:hover{color:white;background:transparent;}");
+    logout->show();
+    layout->addWidget(logout);
 }
 
 void MainWindow::setupSidebar()
@@ -2485,8 +2579,9 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
                             || poste.compare("Gerant", Qt::CaseInsensitive) == 0;
 
     // Affiche dans la barre laterale, pour tout le monde (remplace le "Mouna Ayari" fige du .ui)
-    ui->labelUtilisateurEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom()
-                                   + "\n" + poste);
+    ui->labelUtilisateurEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
+    if (m_lblRoleEmpl)
+        m_lblRoleEmpl->setText(poste);
 
     if (estGerant) {
         ui->SMEmpl->setCurrentIndex(0);
@@ -2950,24 +3045,20 @@ void MainWindow::adapterMiseEnPageEmploye()
 
     QWidget *barreRecherche = ui->champRecherche->parentWidget();
     QWidget *navigation = ui->navArticlesEmpl->parentWidget();
-    reorderSidebarButtons(navigation, QList<QPushButton *>{
-        ui->navServicesEmpl, ui->navClientsEmpl, ui->navEmployesEmpl,
-        ui->navMatieresEmpl, ui->navArticlesEmpl, ui->navEvenementsEmpl
-    });
-
-    // --- barre laterale : logo, navigation, puis utilisateur et deconnexion en bas ---
-    ui->sidebarEmpl->setFixedWidth(281);
-    auto *lateral = new QVBoxLayout(ui->sidebarEmpl);
-    lateral->setContentsMargins(25, 28, 25, 28);
-    lateral->setSpacing(18);
-    ui->labelLogoEmpl->setFixedSize(231, 101);
-    lateral->addWidget(ui->labelLogoEmpl, 0, Qt::AlignHCenter);
-    lateral->addSpacing(10);
-    navigation->setFixedHeight(360);   // 6 boutons (au lieu de 4 : + Evenements, Matieres) ; 60 px par bouton pour tenir sur un ecran 768 px
-    lateral->addWidget(navigation);
-    lateral->addStretch();
-    lateral->addWidget(ui->labelUtilisateurEmpl);
-    lateral->addWidget(ui->btnDeconnexionEmpl);
+    navigation->hide();
+    new QVBoxLayout(ui->sidebarEmpl);
+    m_lblRoleEmpl = new QLabel(ui->sidebarEmpl);
+    appliquerSidebarAtelier(ui->sidebarEmpl, ui->labelLogoEmpl, ui->labelUtilisateurEmpl, m_lblRoleEmpl,
+                            ui->btnDeconnexionEmpl,
+                            {{ui->navServicesEmpl, {"Services", "⚙️"}},
+                             {ui->navClientsEmpl, {"Clients", "👥"}},
+                             {ui->navEmployesEmpl, {"Employés", "👤"}},
+                             {ui->navMatieresEmpl, {"Matières premières", "🧵"}},
+                             {ui->navArticlesEmpl, {"Articles", "👗"}},
+                             {ui->navEvenementsEmpl, {"Événements", "🗓️"}}},
+                            ui->navEmployesEmpl,
+                            m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
+                            m_employeConnecte.poste());
 
     // --- fenetre : barre laterale a gauche, titre + pages a droite ---
     auto *principal = new QHBoxLayout(ui->PEmpl);
@@ -3449,55 +3540,28 @@ void MainWindow::initialiserModuleClient()
     // ---------------- barre latérale ----------------
     QFrame *side = new QFrame;
     side->setObjectName("side");
-    side->setStyleSheet("#side { background:#1F3A4D; }");
-    side->setMinimumWidth(190);
-    side->setMaximumWidth(250);
-    QVBoxLayout *ls = new QVBoxLayout(side);
-    ls->setContentsMargins(12, 16, 12, 14);
-    ls->setSpacing(8);
-
-    const QPixmap logoRedim = logo.scaledToWidth(170, Qt::SmoothTransformation);
-    ui->cli_label_13->setPixmap(logoRedim);
-    ui->cli_label_13->setAlignment(Qt::AlignCenter);
-    ui->cli_label_13->setFixedHeight(qMax(60, logoRedim.height() + 4));
-    ls->addWidget(ui->cli_label_13);
-    ls->addSpacing(14);
-
-    QList<QPushButton*> ordre;
-    for (const QString &nomMenu : titres)
-        for (QPushButton *bm : m_boutonsMenuClient)
-            if (bm->text().trimmed().toLower().startsWith(nomMenu) && !ordre.contains(bm))
-                ordre.append(bm);
-    for (QPushButton *bm : ordre) {
-        bm->setMinimumHeight(40);
-        bm->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        ls->addWidget(bm);
-    }
-    ls->addStretch();
-
-    QLabel *lblUser = new QLabel("r.clientele");
-    lblUser->setStyleSheet("color:#FFFFFF; font-weight:bold; background:transparent;");
-    QLabel *lblRole = new QLabel("Responsable clientèle");
-    lblRole->setStyleSheet("color:#B39B6A; background:transparent;");
-    ls->addWidget(lblUser);
-    ls->addWidget(lblRole);
-    ui->btnDeconnexionClient->setText("Déconnexion");
-    ui->btnDeconnexionClient->setMinimumHeight(36);
-    ui->btnDeconnexionClient->setStyleSheet(
-        "QPushButton { background:transparent; color:#FFFFFF; border:1px solid #3C5A70;"
-        "  border-radius:6px; padding:6px; }"
-        "QPushButton:hover { background:#2A4B63; }");
-    ls->addWidget(ui->btnDeconnexionClient);
+    auto *userName = new QLabel(side);
+    auto *userRole = new QLabel(side);
+    appliquerSidebarAtelier(side, ui->cli_label_13, userName, userRole, ui->btnDeconnexionClient,
+                            {{ui->navServicesClient, {"Services", "⚙️"}},
+                             {ui->navClientsClient, {"Clients", "👥"}},
+                             {ui->navEmployesClient, {"Employés", "👤"}},
+                             {ui->navMatieresClient, {"Matières premières", "🧵"}},
+                             {ui->navArticlesClient, {"Articles", "👗"}},
+                             {ui->navEvenementsClient, {"Événements", "🗓️"}}},
+                            ui->navClientsClient,
+                            m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
+                            m_employeConnecte.poste());
     principal->addWidget(side);
 
     // styles du menu (texte aligné à gauche)
     m_styleMenuActifClient =
-        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:6px;"
-        "  padding:8px 14px; text-align:left; font-weight:bold; }";
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:8px;"
+        "  padding:0 14px; text-align:left; font-size:14px; font-weight:bold; }";
     m_styleMenuNormalClient =
-        "QPushButton { background:transparent; color:#E8E2D2; border:none; border-radius:6px;"
-        "  padding:8px 14px; text-align:left; }"
-        "QPushButton:hover { background:#2A4B63; }";
+        "QPushButton { background:transparent; color:#FFFFFF; border:none; border-radius:8px;"
+        "  padding:0 14px; text-align:left; font-size:14px; font-weight:bold; }"
+        "QPushButton:hover { background:#2F4060; }";
     for (QPushButton *bm : m_boutonsMenuClient)
         if (bm->text().trimmed().toLower() == "client")
             activerMenuClient(bm);
@@ -4574,14 +4638,17 @@ void MainWindow::appliquerEchelleClient()
 // place dans la page PArticle, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleArticle()
 {
-    ui->lblUserNameArt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lblUserRoleArt->setText(m_employeConnecte.poste());
-    reorderSidebarButtons(ui->btnNavServicesArt->parentWidget(), QList<QPushButton *>{
-        ui->btnNavServicesArt, ui->btnNavClientsArt, ui->btnNavEmployesArt,
-        ui->btnNavMatieresArt, ui->btnNavArticlesArt, ui->btnNavEvenementsArt
-    });
-    const QPixmap logo(":/images/logo.png");
-    ui->lblLogoArt->setPixmap(logo.scaled(ui->lblLogoArt->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
+    const QString role = m_employeConnecte.poste();
+    appliquerSidebarAtelier(ui->sidebarArt, ui->lblLogoArt, ui->lblUserNameArt, ui->lblUserRoleArt,
+                            ui->btnNavDeconnexionArt,
+                            {{ui->btnNavServicesArt, {"Services", "⚙️"}},
+                             {ui->btnNavClientsArt, {"Clients", "👥"}},
+                             {ui->btnNavEmployesArt, {"Employés", "👤"}},
+                             {ui->btnNavMatieresArt, {"Matières premières", "🧵"}},
+                             {ui->btnNavArticlesArt, {"Articles", "👗"}},
+                             {ui->btnNavEvenementsArt, {"Événements", "🗓️"}}},
+                            ui->btnNavArticlesArt, name, role);
     // le widget du module est cree au premier affichage de la page (voir ouvrirModuleArticle)
 }
 
@@ -4619,118 +4686,18 @@ void MainWindow::onDeconnexionArticleClicked()
 // place dans la page PMatiere, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleMatiere()
 {
-    ui->lblUserNameMat->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lblUserRoleMat->setText(m_employeConnecte.poste());
-
-    QFrame *sidebar = ui->sidebarMat;
-    sidebar->setFixedWidth(240);
-    sidebar->setStyleSheet(
-        "QFrame#sidebarMat{background:rgba(31,46,74,185);}"
-        "QLabel{background:transparent;}"
-        "QPushButton{background:transparent;color:white;border:none;border-radius:8px;"
-        "text-align:left;padding:0 14px;font-size:14px;font-weight:bold;}"
-        "QPushButton:hover{background:#2F4060;}"
-        "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
-        "QPushButton[actif=\"true\"]:hover{background:#A02636;}");
-    ui->PMatiere->setStyleSheet(
-        "QWidget#PMatiere{background:transparent;}"
-        "QFrame#contentFrameMat{background:#f5f3ef;}"
-        "QFrame#sidebarMat QLabel{color:white;}"
-        "QLabel#lblUserNameMat{font-weight:bold;font-size:13px;}"
-        "QLabel#lblUserRoleMat{font-size:11px;color:white;}");
-    ui->PMatiere->setAutoFillBackground(false);
-    new FondImage(ui->PMatiere, chargerFondService(), 0, 3, 30);
-
-    // Rebuild the Designer sidebar with the same spacing and bottom profile as Services.
-    QVBoxLayout *layout = ui->layout3Mat;
-    while (QLayoutItem *item = layout->takeAt(0))
-        delete item;
-    layout->setContentsMargins(14, 20, 14, 18);
-    layout->setSpacing(6);
-
-    QLabel *logo = ui->lblLogoMat;
-    logo->setMinimumSize(0, 0);
-    logo->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
-    logo->setFixedHeight(92);
-    logo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    logo->setAlignment(Qt::AlignCenter);
-    const QPixmap logoSource(":/matieres/images/logo_atelier.png");
-    const qreal dpr = logo->devicePixelRatioF();
-    QPixmap logoImage = logoSource.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    logoImage.setDevicePixelRatio(dpr);
-    QPixmap rounded(logoImage.size());
-    rounded.setDevicePixelRatio(dpr);
-    rounded.fill(Qt::transparent);
-    QPainter painter(&rounded);
-    painter.setRenderHint(QPainter::Antialiasing);
-    QPainterPath clip;
-    clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(logoImage.size()) / dpr), 14, 14);
-    painter.setClipPath(clip);
-    painter.drawPixmap(0, 0, logoImage);
-    logo->setPixmap(rounded);
-    layout->addWidget(logo);
-    layout->addSpacing(22);
-
-    const QList<QPair<QPushButton *, QPair<QString, QString>>> nav = {
-        {ui->btnNavServicesMat,   {"Services", "⚙️"}},
-        {ui->btnNavClientsMat,    {"Clients", "👥"}},
-        {ui->btnNavEmployesMat,   {"Employés", "👤"}},
-        {ui->btnNavMatieresMat,   {"Matières premières", "🧵"}},
-        {ui->btnNavArticlesMat,   {"Articles", "👗"}},
-        {ui->btnNavEvenementsMat, {"Événements", "🗓️"}}
-    };
-    for (const auto &entry : nav) {
-        QPushButton *button = entry.first;
-        const bool active = button == ui->btnNavMatieresMat;
-        button->setText("  " + entry.second.first);
-        button->setIcon(iconeEmoji(entry.second.second));
-        button->setIconSize(QSize(22, 22));
-        button->setCursor(Qt::PointingHandCursor);
-        button->setFlat(true);
-        button->setMinimumHeight(48);
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        button->setProperty("actif", active);
-        button->style()->unpolish(button);
-        button->style()->polish(button);
-        layout->addWidget(button);
-    }
-
-    layout->addStretch(1);
-    auto *avatar = new QLabel(sidebar);
-    avatar->setFixedSize(38, 38);
-    avatar->setAlignment(Qt::AlignCenter);
-    QString initials;
-    if (!m_employeConnecte.prenom().isEmpty()) initials += m_employeConnecte.prenom().left(1);
-    if (!m_employeConnecte.nom().isEmpty()) initials += m_employeConnecte.nom().left(1);
-    avatar->setText(initials.isEmpty() ? QStringLiteral("U") : initials.toUpper());
-    avatar->setStyleSheet("background:#B39B6A;color:white;font-weight:bold;border-radius:19px;");
-    auto *profileText = new QWidget(sidebar);
-    profileText->setStyleSheet("background:transparent;");
-    auto *profileLayout = new QVBoxLayout(profileText);
-    profileLayout->setContentsMargins(0, 0, 0, 0);
-    profileLayout->setSpacing(0);
-    ui->lblUserNameMat->setWordWrap(true);
-    ui->lblUserRoleMat->setWordWrap(true);
-    profileLayout->addWidget(ui->lblUserNameMat);
-    profileLayout->addWidget(ui->lblUserRoleMat);
-    auto *profileRow = new QHBoxLayout;
-    profileRow->setSpacing(8);
-    profileRow->addWidget(avatar);
-    profileRow->addWidget(profileText, 1);
-    layout->addLayout(profileRow);
-
-    ui->btnNavDeconnexionMat->setText("Déconnexion");
-    ui->btnNavDeconnexionMat->setMinimumHeight(32);
-    ui->btnNavDeconnexionMat->setFlat(true);
-    ui->btnNavDeconnexionMat->setCursor(Qt::PointingHandCursor);
-    ui->btnNavDeconnexionMat->setStyleSheet(
-        "QPushButton{background:transparent;color:#D8CFBC;text-align:left;padding-left:8px;"
-        "font-size:13px;font-weight:bold;}"
-        "QPushButton:hover{color:white;background:transparent;}");
-    layout->addWidget(ui->btnNavDeconnexionMat);
-    // le widget du module est cree au premier affichage de la page (voir ouvrirModuleMatiere)
+    const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
+    const QString role = m_employeConnecte.poste();
+    appliquerSidebarAtelier(ui->sidebarMat, ui->lblLogoMat, ui->lblUserNameMat, ui->lblUserRoleMat,
+                            ui->btnNavDeconnexionMat,
+                            {{ui->btnNavServicesMat, {"Services", "⚙️"}},
+                             {ui->btnNavClientsMat, {"Clients", "👥"}},
+                             {ui->btnNavEmployesMat, {"Employés", "👤"}},
+                             {ui->btnNavMatieresMat, {"Matières premières", "🧵"}},
+                             {ui->btnNavArticlesMat, {"Articles", "👗"}},
+                             {ui->btnNavEvenementsMat, {"Événements", "🗓️"}}},
+                            ui->btnNavMatieresMat, name, role);
 }
-
 void MainWindow::ouvrirModuleMatiere()
 {
     if (!m_materialsStandaloneWindow) {
@@ -4796,13 +4763,17 @@ void MainWindow::initialiserModuleEvenement()
         ui->PEvenement->setStyleSheet(qss);
     }
 
-    // Utilisateur connecte dans la barre laterale (remplace le nom fige du .ui)
-    ui->lblUserNameEvt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lblUserRoleEvt->setText(m_employeConnecte.poste());
-    reorderSidebarButtons(ui->btnNavServicesEvt->parentWidget(), QList<QPushButton *>{
-        ui->btnNavServicesEvt, ui->btnNavClientsEvt, ui->btnNavEmployesEvt,
-        ui->btnNavMatieresEvt, ui->btnNavArticlesEvt, ui->btnNavEvenementsEvt
-    });
+    const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
+    const QString role = m_employeConnecte.poste();
+    appliquerSidebarAtelier(ui->sidebarEvt, ui->lblLogoEvt, ui->lblUserNameEvt, ui->lblUserRoleEvt,
+                            ui->btnNavDeconnexionEvt,
+                            {{ui->btnNavServicesEvt, {"Services", "⚙️"}},
+                             {ui->btnNavClientsEvt, {"Clients", "👥"}},
+                             {ui->btnNavEmployesEvt, {"Employés", "👤"}},
+                             {ui->btnNavMatieresEvt, {"Matières premières", "🧵"}},
+                             {ui->btnNavArticlesEvt, {"Articles", "👗"}},
+                             {ui->btnNavEvenementsEvt, {"Événements", "🗓️"}}},
+                            ui->btnNavEvenementsEvt, name, role);
 
     const QLocale fr(QLocale::French, QLocale::France);
     ui->calendarEvt->setLocale(fr);

@@ -233,6 +233,7 @@ private:
     QLabel *m_valeursStatut[3] = {nullptr, nullptr, nullptr};   // tuiles "Actifs / En conge / Inactifs"
     QMap<int, QString> m_libellesServices;      // ID_SERVICE -> type de service (fiche d'un poste en 3D)
     QTimer *m_timerPostes = nullptr;        // rafraichit le plan : plusieurs instances partagent la base
+    QLabel *m_lblRoleEmpl = nullptr;
     // === FIN MODULE EMPLOYE ===
 
 
