@@ -17,6 +17,7 @@
 #include "evenement.h"      // module Evenement
 
 namespace Mat { class ModuleMatieres; }   // module Matieres premieres (dossier Matieres/)
+class PosterService;                       // module Evenement : affiche generee par IA (Evenements/)
 namespace Art { class ModuleArticles; }   // module Articles (dossier Articles/)
 namespace Cli { class ModuleClients; }    // module Clients (dossier Clients/)
 class MaterialsStandaloneWindow;
@@ -63,6 +64,14 @@ private:
     QVector<int> comptes = QVector<int>(5, 0);
     int trancheSel = -1;
     QStringList noms;                       // noms des barres (Bronze, Argent, Or)
+};
+
+// === MODULE EVENEMENT : ligne du tableau "Clients invites" (un client + ses evenements) ===
+struct ClientInviteEvenement
+{
+    int     id = 0;
+    QString nom, image, types, lieux, premier, dernier;
+    int     nbEvenements = 0;
 };
 
 class MainWindow : public QMainWindow
@@ -309,7 +318,7 @@ private:
 
 
     // ==========================================================================
-    // === MODULE EVENEMENT ===   (Melek : ex-projet GEvents)
+    // === MODULE EVENEMENT ===   (Melek : ex-projet GEvents, version "fond Atelier")
     // ==========================================================================
 private slots:
     void enregistrerEvenement();
@@ -327,24 +336,48 @@ private slots:
     void onCalendrierEvenementClicked(const QDate &date);
     void onDeconnexionEvenementClicked();
 
-    // navigation interne : tableau de bord / page "Calendrier"
+    // navigation interne : tableau de bord / Calendrier / par type / par lieu / clients invites
     void afficherListeEvenements();
     void afficherCalendrierEvenements();
+    void afficherEvenementsParType();
+    void afficherEvenementsParLieu();
+    void afficherClientsEvenement();
     void majListeJourEvenement();
     void ouvrirEvenementDuJour();
     void onJourEvenementActivated(QListWidgetItem *item);
 
+    // page "Clients invites" : liste, PDF, bons de reservation
+    void onTousLesClientsEvenement();
+    void exporterBonReservationClient();      // bon(s) du client selectionne dans la page Clients invites
+    void exporterBonReservationEvenement();   // bon du client invite a l'evenement selectionne
+
+    // clients partages avec le module Clients (table CLIENT)
+    void ajouterClientEvenement();
+    void modifierClientEvenement();
+    void supprimerClientEvenement();
+    void nouveauClientDepuisFicheEvenement(); // bouton "+" de la fiche
+
+    // affiche generee par IA
+    void genererAfficheEvenement();
+    void voirAfficheEvenement();
+    void parametresIAEvenement();
+    void onAfficheEvenementTerminee(int idEvenement, const QImage &affiche, const QString &mode,
+                                    const QString &message);
+
 private:
     void initialiserModuleEvenement();      // ex-constructeur de la fenetre GEvents : connexions, chargement
 
-    // donnees : table Oracle EVENEMENT, via la classe Evenement (Evenements/evenement.h)
+    // donnees : table Oracle EVENEMENT (+ CLIENT), via la classe Evenement (Evenements/evenement.h)
     void chargerEvenements();
-    QString dossierDonneesEvenement() const;      // copie locale des affiches (images)
+    void chargerClientsEvenement();
+    QString dossierDonneesEvenement() const;      // copies locales : images, affiches, photos des clients
     const Evenement *trouverEvenementParId(int id) const;
+    const ClientEvenement *trouverClientEvenement(int id) const;
 
     // affichage
     void rafraichirEvenements(int selectId = -1);
     void remplirTableEvenements(int selectId);
+    void ajusterLignesEvenements();
     QVector<Evenement> evenementsFiltresTries() const;
     void majCombosFiltreEvenement();
     void majCartesEvenement();
@@ -354,6 +387,11 @@ private:
     void ouvrirEvenementDansFiche(int id);
     QDate dateInitialeCalendrierEvenement() const;
     static QWidget *creerBadgeEvenement(const QString &statut);
+    static int largeurBadgeEvenement(const QString &statut);
+
+    // fond "Atelier" et theme clair / sombre (limites a la page Evenements)
+    void appliquerThemeEvenement(bool sombre);
+    QString styleFondEvenement() const;
 
     // fiche evenement
     int  idEvenementSelectionne() const;
@@ -362,11 +400,47 @@ private:
     Evenement donneesFicheEvenement();
     void definirApercuEvenement(const QString &path);
     QString copierImageEvenement(const QString &path) const;
+    bool sauvegarderFicheEvenement(bool silencieux);
+
+    // clients invites
+    QVector<ClientInviteEvenement> construireClientsEvenement() const;
+    void remplirClientsEvenement();
+    void majComboClientsEvenement();
+    void selectionnerClientFicheEvenement(int idClient);
+    void selectionnerLigneClientEvenement(int idClient);
+    bool dialogueClientEvenement(ClientEvenement &c, QString &photo, bool nouveau);
+    bool enregistrerClientEvenement(ClientEvenement &c, bool nouveau);
+    QString photoClientEvenement(int idClient) const;
+    void definirPhotoClientEvenement(int idClient, const QString &photo);
+    QVector<Evenement> evenementsDuClient(int idClient) const;
+
+    // exports PDF
+    void telechargerPdfClientsEvenement(const QVector<ClientInviteEvenement> &lignes, const QString &nomBase,
+                                        const QString &filtre);
+    bool ecrirePdfClientsEvenement(const QString &path, const QVector<ClientInviteEvenement> &lignes,
+                                   const QString &filtre) const;
+    void telechargerBonReservation(const QVector<Evenement> &evs, const QString &nomBase);
+    bool ecrireBonReservationPdf(const QString &path, const QVector<Evenement> &evs) const;
+
+    // affiche IA (fichier affiches/affiche_<id>.png + empreinte dans les reglages)
+    QString dossierAffichesEvenement() const;
+    QString cheminAfficheEvenement(int id) const;
+    QString signatureAfficheEvenement(const Evenement &e) const;
+    void lancerAfficheEvenement(const Evenement &e, bool forcerLocal);
+    void montrerAfficheEvenement(const Evenement &e);
+    void majAfficheEvenementUi();
 
     QVector<Evenement> m_evenements;          // toutes les donnees
     QVector<Evenement> m_evenementsVisibles;  // lignes affichees (apres filtres + tri)
+    QVector<ClientEvenement> m_clientsEvenement;            // table CLIENT
+    QVector<ClientInviteEvenement> m_clientsInvitesAffiches; // tableau "Clients invites" (apres recherche)
     int     m_idEvenementCourant = -1;        // -1 = nouvel evenement
     QString m_imageEvenementCourante;
+    PosterService *m_afficheService = nullptr;
+    QString m_signatureAfficheEnCours;        // empreinte de l'evenement dont l'affiche est en cours
+    QString m_qssClairEvenement;              // feuille de style claire d'origine (page PEvenement du .ui)
+    bool    m_themeSombreEvenement = false;
+    bool    m_themeEvenementPret = false;     // faux tant que le theme initial n'est pas applique
     // === FIN MODULE EVENEMENT ===
 };
 

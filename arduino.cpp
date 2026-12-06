@@ -1,3 +1,4 @@
+#ifndef SANS_SERIALPORT
 #include "arduino.h"
 #include <QSerialPortInfo>
 #include <QDebug>
@@ -102,3 +103,4 @@ QString Arduino::sansAccents(const QString &t)
         if (c.category() != QChar::Mark_NonSpacing) r += c;
     return r;
 }
+#endif // SANS_SERIALPORT

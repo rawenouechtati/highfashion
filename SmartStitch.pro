@@ -1,4 +1,13 @@
-QT       += core gui widgets sql charts printsupport network serialport
+QT       += core gui widgets sql charts printsupport network
+
+# Qt Serial Port (Arduino) : module optionnel. S'il n'est pas installe dans le kit Qt, le projet
+# compile quand meme (classe Arduino desactivee) au lieu de l'erreur "Unknown module(s) in QT: serialport".
+qtHaveModule(serialport) {
+    QT += serialport
+} else {
+    DEFINES += SANS_SERIALPORT
+    message("Module Qt Serial Port absent : Arduino desactive. Installez-le avec Qt Maintenance Tool pour l'activer.")
+}
 # Standard C++ : C++11 avec Qt 5. Qt 6 EXIGE au minimum C++17 (ses en-tetes ne compilent pas en C++11),
 # donc on passe a c++17 seulement si Qt 6 est utilise. Le code du projet, lui, reste ecrit en C++11.
 greaterThan(QT_MAJOR_VERSION, 5) {

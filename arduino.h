@@ -1,6 +1,8 @@
 #ifndef ARDUINO_H
 #define ARDUINO_H
 
+#ifndef SANS_SERIALPORT
+
 #include <QObject>
 #include <QSerialPort>
 #include <QByteArray>
@@ -41,5 +43,7 @@ private:
     QSerialPort m_port;
     QByteArray  m_tampon;
 };
+
+#endif // SANS_SERIALPORT
 
 #endif // ARDUINO_H
