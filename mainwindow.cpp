@@ -359,9 +359,10 @@ class FondImage : public QObject
 public:
     // voileAlpha : voile crème (0 à 255) ; flou : 1 = net, 3 = léger, 6 = fort ;
     // desaturation : 0 à 100 (% de gris mélangé aux couleurs, pour les adoucir)
-    FondImage(QWidget *cible, const QPixmap &image, int voileAlpha, int flou = 3, int desaturation = 30)
+    FondImage(QWidget *cible, const QPixmap &image, int voileAlpha, int flou = 3, int desaturation = 30,
+              const QColor &couleurVoile = QColor(250, 245, 238))
         : QObject(cible), m_src(image), m_alpha(voileAlpha),
-          m_flou(qMax(1, flou)), m_desat(qBound(0, desaturation, 100))
+          m_flou(qMax(1, flou)), m_desat(qBound(0, desaturation, 100)), m_couleurVoile(couleurVoile)
     {
         cible->installEventFilter(this);
     }
@@ -399,7 +400,8 @@ protected:
             p.drawPixmap(QPointF((w->width() - s.width()) / 2.0,
                                  (w->height() - s.height()) / 2.0), m_cache);
             if (m_alpha > 0)
-                p.fillRect(w->rect(), QColor(250, 245, 238, m_alpha));   // voile crème (0 = aucun)
+                p.fillRect(w->rect(), QColor(m_couleurVoile.red(), m_couleurVoile.green(),
+                                             m_couleurVoile.blue(), m_alpha));
         }
         return false;   // le widget se dessine ensuite normalement
     }
@@ -411,6 +413,7 @@ private:
     int     m_alpha;
     int     m_flou;
     int     m_desat;
+    QColor  m_couleurVoile;
 };
 
 // Cherche l'image de fond dans les ressources (.qrc), quel que soit son préfixe,
@@ -539,14 +542,14 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
         return;
     sidebar->setFixedWidth(240);
     sidebar->setStyleSheet(
-        QString("#%1{background:rgba(31,46,74,185);}"
+        QString("#%1{background:transparent;}"
                 "QLabel{background:transparent;color:white;}"
                 "QPushButton{background:transparent;color:white;border:none;border-radius:8px;"
                 "text-align:left;padding:0 14px;font-size:14px;font-weight:bold;}"
                 "QPushButton:hover{background:#2F4060;}"
                 "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
                 "QPushButton[actif=\"true\"]:hover{background:#A02636;}").arg(sidebar->objectName()));
-    new FondImage(sidebar, chargerFondService(), 0, 3, 30);
+    new FondImage(sidebar, chargerFondService(), 185, 3, 30, QColor(31, 46, 74));
 
     auto *layout = qobject_cast<QVBoxLayout *>(sidebar->layout());
     if (!layout)
@@ -633,6 +636,8 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
     }
 
     logout->setText("Déconnexion");
+    logout->setCheckable(false);
+    logout->setAutoExclusive(false);
     logout->setMinimumHeight(32);
     logout->setFlat(true);
     logout->setCursor(Qt::PointingHandCursor);
@@ -646,109 +651,25 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
 void MainWindow::setupSidebar()
 {
     QFrame *sb = ui->frameSidebar;
-    sb->setFixedWidth(240);
-    sb->setStyleSheet(
-        "QFrame#frameSidebar{background:rgba(31,46,74,185);}"   // bleu translucide : la photo de fond passe derrière
-        "QLabel{background:transparent;}"
-        "QPushButton{background:transparent; color:white; border:none; border-radius:8px;"
-        "            text-align:left; padding:0px 14px; font-size:14px; font-weight:bold;}"
-        "QPushButton:hover{background:#2F4060;}"
-        "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
-        "QPushButton[actif=\"true\"]:hover{background:#A02636;}");
-
-    auto *lay = new QVBoxLayout(sb);
-    lay->setContentsMargins(14, 20, 14, 18);
-    lay->setSpacing(6);
-
-    // ---- logo (coins arrondis) ----
     auto *logo = new QLabel(sb);
-    logo->setFixedHeight(92);
-    logo->setAlignment(Qt::AlignCenter);
+    auto *userName = new QLabel(sb);
+    auto *userRole = new QLabel(sb);
+    auto *logout = new QPushButton(sb);
 
-    QString path;                       // cherche le logo dans les ressources, quel que soit son dossier
-    QDirIterator it(":/", QStringList() << "logo.jpeg*", QDir::Files, QDirIterator::Subdirectories);
-    if (it.hasNext()) path = it.next();
-    QPixmap pm(path);
-    if (path.isEmpty() || pm.isNull()) {
-        qWarning("Logo introuvable ou illisible");
-        logo->setText("Atelier Vintage Couture");
-        logo->setWordWrap(true);
-        logo->setStyleSheet("color:white; font-size:18px; font-weight:bold;");
-    } else {
-        const qreal dpr = logo->devicePixelRatioF();
-        QPixmap img = pm.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        img.setDevicePixelRatio(dpr);
-        QPixmap arrondi(img.size());
-        arrondi.setDevicePixelRatio(dpr);
-        arrondi.fill(Qt::transparent);
-        QPainter p(&arrondi);
-        p.setRenderHint(QPainter::Antialiasing);
-        QPainterPath clip;
-        clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(img.size()) / dpr), 14, 14);
-        p.setClipPath(clip);
-        p.drawPixmap(0, 0, img);
-        p.end();
-        logo->setPixmap(arrondi);
-    }
-    lay->addWidget(logo);
-    lay->addSpacing(22);
-
-    // ---- navigation : Événements, Articles, Services, Clients, Employés, Matières premières ----
-    ui->navTableauBordServ->hide();     // remplacé par ce nouveau menu (le bouton reste dans le .ui)
-
-    struct Entree { QPushButton *btn; QString texte; QString emoji; bool actif; };
-    const QList<Entree> entrees = {
-        {ui->navServicesServ,   "Services",         "⚙️", true},
-        {ui->navClientsServ,    "Clients",          "👥", false},
-        {ui->navEmployesServ,   "Employés",         "👤", false},
-        {ui->navMatieresServ,   "Matières premières","🧵", false},
-        {ui->navArticlesServ,   "Articles",         "👗", false},
-        {ui->navEvenementsServ, "Événements",       "📅", false},
-    };
-    auto styliser = [](QPushButton *b, const QString &texte, const QString &emoji, bool actif) {
-        b->setText("  " + texte);
-        b->setIcon(iconeEmoji(emoji));
-        b->setIconSize(QSize(22, 22));
-        b->setCursor(Qt::PointingHandCursor);
-        b->setFlat(true);
-        b->setMinimumHeight(48);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        b->setProperty("actif", actif);
-        b->style()->unpolish(b);
-        b->style()->polish(b);
-    };
-    for (const Entree &e : entrees) {
-        styliser(e.btn, e.texte, e.emoji, e.actif);
-        lay->addWidget(e.btn);
-    }
-
-    lay->addStretch(1);
-
-    // ---- profil + déconnexion, en bas du menu ----
-    auto *profilRow = new QHBoxLayout;
-    profilRow->setSpacing(8);
-    auto *avatar = new QLabel("RS", sb);
-    avatar->setFixedSize(38, 38);
-    avatar->setAlignment(Qt::AlignCenter);
-    avatar->setStyleSheet("background:#B39B6A; color:white; font-weight:bold; border-radius:19px;");
-    auto *profil = new QLabel("<b>r.services</b><br><small>Responsable des services</small>", sb);
-    profil->setWordWrap(true);
-    profil->setStyleSheet("background:transparent; color:white;");
-    profilRow->addWidget(avatar);
-    profilRow->addWidget(profil, 1);
-    lay->addLayout(profilRow);
-
-    auto *logout = new QPushButton("Déconnexion", sb);
-    logout->setMinimumHeight(32);
-    logout->setFlat(true);
-    logout->setCursor(Qt::PointingHandCursor);
-    logout->setStyleSheet("QPushButton{background:transparent; color:#D8CFBC; text-align:left; padding-left:8px;"
-                          "            font-size:13px; font-weight:bold;}"
-                          "QPushButton:hover{color:white; background:transparent;}");
-    lay->addWidget(logout);
+    // Services uses the exact same shared sidebar layout as every other module.
+    ui->navTableauBordServ->hide();
+    appliquerSidebarAtelier(sb, logo, userName, userRole, logout,
+                            {{ui->navServicesServ, {"Services", "⚙️"}},
+                             {ui->navClientsServ, {"Clients", "👥"}},
+                             {ui->navEmployesServ, {"Employés", "👤"}},
+                             {ui->navMatieresServ, {"Matières premières", "🧵"}},
+                             {ui->navArticlesServ, {"Articles", "👗"}},
+                             {ui->navEvenementsServ, {"Événements", "🗓️"}}},
+                            ui->navServicesServ,
+                            m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
+                            m_employeConnecte.poste());
     connect(logout, &QPushButton::clicked, this, &MainWindow::deconnexionDemandee);
 }
-
 // ---------- En-tête : création des widgets (placés par setupLayout) ----------
 void MainWindow::setupHeader()
 {
@@ -3042,6 +2963,10 @@ void MainWindow::adapterMiseEnPageEmploye()
     // remplace ces positions par des layouts qui suivent la taille de la fenetre.
     // (taille minimale de la fenetre : geree par MainWindow)
     ui->menubar->hide();
+    ui->PEmpl->setAutoFillBackground(false);
+    ui->PEmpl->setStyleSheet(ui->PEmpl->styleSheet() +
+        "QWidget#PEmpl{background:transparent;} QScrollArea{background:transparent;}");
+    new FondImage(ui->PEmpl, chargerFondService(), 45, 3, 30);
 
     QWidget *barreRecherche = ui->champRecherche->parentWidget();
     QWidget *navigation = ui->navArticlesEmpl->parentWidget();
@@ -3532,7 +3457,8 @@ void MainWindow::initialiserModuleClient()
 
     QWidget *racine = new QWidget;
     racine->setObjectName("racine");
-    racine->setStyleSheet("#racine { background:#F5F1E8; }");
+    racine->setStyleSheet("#racine { background:transparent; }");
+    new FondImage(racine, chargerFondService(), 45, 3, 30);
     QHBoxLayout *principal = new QHBoxLayout(racine);
     principal->setContentsMargins(0, 0, 0, 0);
     principal->setSpacing(0);
@@ -4638,6 +4564,10 @@ void MainWindow::appliquerEchelleClient()
 // place dans la page PArticle, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleArticle()
 {
+    ui->PArticle->setAutoFillBackground(false);
+    ui->PArticle->setStyleSheet(ui->PArticle->styleSheet() +
+        "QWidget#PArticle{background:transparent;} QFrame#contentFrameArt{background:transparent;}");
+    new FondImage(ui->PArticle, chargerFondService(), 45, 3, 30);
     const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
     const QString role = m_employeConnecte.poste();
     appliquerSidebarAtelier(ui->sidebarArt, ui->lblLogoArt, ui->lblUserNameArt, ui->lblUserRoleArt,
@@ -4656,6 +4586,9 @@ void MainWindow::ouvrirModuleArticle()
 {
     if (!m_moduleArticles) {
         m_moduleArticles = new Art::ModuleArticles(ui->contentFrameArt);
+        m_moduleArticles->setStyleSheet(m_moduleArticles->styleSheet() +
+            "QWidget#artRoot,QWidget#artPage,QWidget#artScrollInner{background:transparent;}"
+            "QScrollArea#artScroll{background:transparent;}");
         ui->contentLayoutArt->addWidget(m_moduleArticles);
         m_moduleArticles->charger();      // premiere lecture de la table Oracle
         return;
@@ -4761,6 +4694,23 @@ void MainWindow::initialiserModuleEvenement()
         const QString qss = ui->PEvenement->styleSheet();
         ui->PEvenement->setStyleSheet(QString());
         ui->PEvenement->setStyleSheet(qss);
+    }
+    ui->PEvenement->setAutoFillBackground(false);
+    ui->PEvenement->setStyleSheet(ui->PEvenement->styleSheet() +
+        "QWidget#PEvenement,QWidget#contenuEvenement,QFrame#contentFrameEvt{background:transparent;}"
+        "QScrollArea#scrollEvenement{background:transparent;}");
+    new FondImage(ui->PEvenement, chargerFondService(), 45, 3, 30);
+
+    // Garder le bouton Calendrier sur la même ligne que les actions, après Supprimer.
+    auto *actionsEvenement = ui->pageEvenementsEvt->findChild<QHBoxLayout *>("layout7Evt");
+    auto *ancienneLigneCalendrier = ui->pageEvenementsEvt->findChild<QHBoxLayout *>("layoutCalendrierEvt");
+    if (actionsEvenement && ancienneLigneCalendrier) {
+        ancienneLigneCalendrier->removeWidget(ui->btnCalendrierEvt);
+        while (QLayoutItem *item = ancienneLigneCalendrier->takeAt(0))
+            delete item;
+        ui->lineSearchEvt->setMinimumWidth(220);
+        ui->lineSearchEvt->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        actionsEvenement->addWidget(ui->btnCalendrierEvt);
     }
 
     const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
