@@ -45,6 +45,7 @@
 #include "clientsdemo3d.h"
 #include "clientsbilan.h"
 #include "clientsachat.h"
+#include "clientsacces.h"
 #include <QDateEdit>
 #include <QProgressBar>
 #include <QTimer>
@@ -458,6 +459,17 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     lblSession->setStyleSheet("color:#1F3A4D; font-weight:bold; background:rgba(255,255,255,170); border-radius:4px; padding:2px 8px;");
     blocDate->addWidget(ui->dateTimeEdit, 0, Qt::AlignRight);
     blocDate->addWidget(lblSession);
+
+    // controle d'acces : clavier Arduino -> code d'acces verifie dans la base -> resultat sur l'ecran LCD
+    QPushButton *btnAcces = new QPushButton("Contrôle d'accès par code (Arduino)");
+    btnAcces->setStyleSheet(btnContour);
+    btnAcces->setMinimumHeight(38);
+    btnAcces->setCursor(Qt::PointingHandCursor);
+    connect(btnAcces, &QPushButton::clicked, this, [this]() {
+        AccesDialog dlg(this, [this]() { chargerClients(); });   // +10 points -> tableau relu
+        dlg.exec();
+    });
+    blocDate->addWidget(btnAcces);
     entete->addLayout(blocDate);
     colonne->addLayout(entete);
 
@@ -695,6 +707,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     btnAchat->setCursor(Qt::PointingHandCursor);
     connect(btnAchat, &QPushButton::clicked, this, &ModuleClients::onAchatClicked);
     lf->addWidget(btnAchat);
+
 
     QHBoxLayout *lbtn = new QHBoxLayout;
     ui->pushButtonEnregistrer->setText("Enregistrer");

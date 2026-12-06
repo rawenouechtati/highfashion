@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "author": "Atelier Vintage Couture",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-arduino-uno",
+      "id": "uno",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-membrane-keypad",
+      "id": "keypad",
+      "top": -330,
+      "left": -20,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [
+      "keypad:R1",
+      "uno:9",
+      "green",
+      []
+    ],
+    [
+      "keypad:R2",
+      "uno:8",
+      "green",
+      []
+    ],
+    [
+      "keypad:R3",
+      "uno:7",
+      "green",
+      []
+    ],
+    [
+      "keypad:R4",
+      "uno:6",
+      "green",
+      []
+    ],
+    [
+      "keypad:C1",
+      "uno:5",
+      "blue",
+      []
+    ],
+    [
+      "keypad:C2",
+      "uno:4",
+      "blue",
+      []
+    ],
+    [
+      "keypad:C3",
+      "uno:3",
+      "blue",
+      []
+    ],
+    [
+      "keypad:C4",
+      "uno:2",
+      "blue",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
