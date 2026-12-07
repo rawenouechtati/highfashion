@@ -1,17 +1,22 @@
 #include "arduino.h"
+#ifdef SMARTSTITCH_WITH_SERIALPORT
 #include <QSerialPortInfo>
+#endif
 #include <QDebug>
 #include <QChar>
 
 Arduino::Arduino(QObject *parent) : QObject(parent)
 {
+#ifdef SMARTSTITCH_WITH_SERIALPORT
     connect(&m_port, &QSerialPort::readyRead, this, &Arduino::lire);
     connect(&m_port, &QSerialPort::errorOccurred, this, &Arduino::onErreur);
+#endif
 }
 
 Arduino::~Arduino() { deconnecter(); }
 
 // Cherche une carte Arduino (ou clone) parmi les ports série disponibles
+#ifdef SMARTSTITCH_WITH_SERIALPORT
 QString Arduino::detecterPort()
 {
     const auto ports = QSerialPortInfo::availablePorts();
@@ -28,8 +33,11 @@ QString Arduino::detecterPort()
     return QString();
 }
 
+#endif
+
 bool Arduino::connecter(const QString &nomPort)
 {
+#ifdef SMARTSTITCH_WITH_SERIALPORT
     if (m_port.isOpen()) return true;
 
     const QString nom = nomPort.isEmpty() ? detecterPort() : nomPort;
@@ -51,27 +59,55 @@ bool Arduino::connecter(const QString &nomPort)
     m_tampon.clear();
     emit etatChange(true);
     return true;                                     // la carte redémarre : attendre le signal pret()
+#else
+    Q_UNUSED(nomPort);
+    qWarning() << "Arduino unavailable: install Qt Serial Port for the selected Qt kit";
+    return false;
+#endif
 }
 
 void Arduino::deconnecter()
 {
+#ifdef SMARTSTITCH_WITH_SERIALPORT
     if (m_port.isOpen()) {
         m_port.close();
         emit etatChange(false);
     }
+#endif
 }
 
-bool Arduino::estConnecte() const { return m_port.isOpen(); }
-QString Arduino::portUtilise() const { return m_port.portName(); }
+bool Arduino::estConnecte() const
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    return m_port.isOpen();
+#else
+    return false;
+#endif
+}
+
+QString Arduino::portUtilise() const
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    return m_port.portName();
+#else
+    return QString();
+#endif
+}
 
 bool Arduino::envoyer(const QString &ligne)
 {
+#ifdef SMARTSTITCH_WITH_SERIALPORT
     if (!m_port.isOpen()) return false;
     const QByteArray data = sansAccents(ligne).toLatin1() + '\n';
     return m_port.write(data) == data.size();
+#else
+    Q_UNUSED(ligne);
+    return false;
+#endif
 }
 
 // Reçoit les octets par morceaux : on ne traite que les lignes complètes
+#ifdef SMARTSTITCH_WITH_SERIALPORT
 void Arduino::lire()
 {
     m_tampon += m_port.readAll();
@@ -93,6 +129,7 @@ void Arduino::onErreur(QSerialPort::SerialPortError e)
         deconnecter();
     }
 }
+#endif
 
 QString Arduino::sansAccents(const QString &t)
 {

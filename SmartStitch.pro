@@ -1,4 +1,12 @@
-QT       += core gui widgets sql charts printsupport network serialport
+QT       += core gui widgets sql charts printsupport network
+
+# Enable Arduino serial communication when the selected Qt kit provides it.
+qtHaveModule(serialport) {
+    QT += serialport
+    DEFINES += SMARTSTITCH_WITH_SERIALPORT
+} else {
+    message("Qt Serial Port is missing: Arduino access control is disabled; install the Qt Serial Port add-on to enable it.")
+}
 # Standard C++ : C++11 avec Qt 5. Qt 6 EXIGE au minimum C++17 (ses en-tetes ne compilent pas en C++11),
 # donc on passe a c++17 seulement si Qt 6 est utilise. Le code du projet, lui, reste ecrit en C++11.
 greaterThan(QT_MAJOR_VERSION, 5) {

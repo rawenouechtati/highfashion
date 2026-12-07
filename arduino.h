@@ -2,13 +2,16 @@
 #define ARDUINO_H
 
 #include <QObject>
-#include <QSerialPort>
 #include <QByteArray>
 #include <QString>
 
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+#include <QSerialPort>
+#endif
+
 // Classe C++ pure de communication Qt <-> Arduino (liaison série USB, 9600 bauds).
 // Protocole : une commande = une ligne de texte terminée par '\n'.
-// Ajouter dans le .pro :   QT += serialport
+// Le support serie est active par SmartStitch.pro si le kit Qt contient serialport.
 class Arduino : public QObject
 {
     Q_OBJECT
@@ -32,14 +35,18 @@ signals:
     void etatChange(bool connecte);               // branchée / débranchée
 
 private slots:
+#ifdef SMARTSTITCH_WITH_SERIALPORT
     void lire();
     void onErreur(QSerialPort::SerialPortError e);
+#endif
 
 private:
+#ifdef SMARTSTITCH_WITH_SERIALPORT
     static QString detecterPort();
 
     QSerialPort m_port;
     QByteArray  m_tampon;
+#endif
 };
 
 #endif // ARDUINO_H
