@@ -1,9 +1,12 @@
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
 #include "service.h"
+#include "smtpclient.h"      // envoi e-mail direct par SMTP
+#include <QGuiApplication>
 #include "modulematieres.h"   // module Matieres premieres (dossier Matieres/)
 #include "modulearticles.h"    // module Articles (dossier Articles/)
 #include "moduleclients.h"     // module Clients (dossier Clients/)
+#include "MatieresPremieres/Standalone/materialsstandalonewindow.h"
 #include <QSqlQuery>
 #include <QSqlError>
 #include <algorithm>
@@ -78,6 +81,7 @@
 #include <QLabel>
 #include <QGroupBox>
 #include <QTimer>
+#include <QLabel>
 #include <QSqlQueryModel>
 #include <QRegularExpression>
 #include "posteTravail.h"
@@ -125,6 +129,14 @@
 #include <QTime>
 #include <QCalendarWidget>
 #include <QListWidget>
+#include <QCryptographicHash>
+#include <QFontMetrics>
+#include <QPointer>
+#include <QRegularExpressionValidator>
+#include <QSettings>
+#include "posterservice.h"   // module Evenement : affiche generee par IA
+#include "appdialogs.h"      // module Evenement : fiche client, visionneuse d'affiche, parametres IA
+#include "themeswitch.h"     // module Evenement : interrupteur clair / sombre
 #include <climits>
 
 // ====================================================================================
@@ -237,7 +249,10 @@ void MainWindow::allerVersServices()
 }
 void MainWindow::allerVersClients()    { ui->SWSmartStitch->setCurrentIndex(PageClient); }
 void MainWindow::allerVersArticles()   { ui->SWSmartStitch->setCurrentIndex(PageArticle); }
-void MainWindow::allerVersMatieres()   { ui->SWSmartStitch->setCurrentIndex(PageMatiere); }
+void MainWindow::allerVersMatieres()
+{
+    ui->SWSmartStitch->setCurrentIndex(PageMatiere);
+}
 void MainWindow::allerVersEvenements() { ui->SWSmartStitch->setCurrentIndex(PageEvenement); }
 // === FIN SLOTS GÉNÉRAUX ===
 
@@ -355,9 +370,10 @@ class FondImage : public QObject
 public:
     // voileAlpha : voile crème (0 à 255) ; flou : 1 = net, 3 = léger, 6 = fort ;
     // desaturation : 0 à 100 (% de gris mélangé aux couleurs, pour les adoucir)
-    FondImage(QWidget *cible, const QPixmap &image, int voileAlpha, int flou = 3, int desaturation = 30)
+    FondImage(QWidget *cible, const QPixmap &image, int voileAlpha, int flou = 3, int desaturation = 30,
+              const QColor &couleurVoile = QColor(250, 245, 238))
         : QObject(cible), m_src(image), m_alpha(voileAlpha),
-          m_flou(qMax(1, flou)), m_desat(qBound(0, desaturation, 100))
+          m_flou(qMax(1, flou)), m_desat(qBound(0, desaturation, 100)), m_couleurVoile(couleurVoile)
     {
         cible->installEventFilter(this);
     }
@@ -395,7 +411,8 @@ protected:
             p.drawPixmap(QPointF((w->width() - s.width()) / 2.0,
                                  (w->height() - s.height()) / 2.0), m_cache);
             if (m_alpha > 0)
-                p.fillRect(w->rect(), QColor(250, 245, 238, m_alpha));   // voile crème (0 = aucun)
+                p.fillRect(w->rect(), QColor(m_couleurVoile.red(), m_couleurVoile.green(),
+                                             m_couleurVoile.blue(), m_alpha));
         }
         return false;   // le widget se dessine ensuite normalement
     }
@@ -407,6 +424,7 @@ private:
     int     m_alpha;
     int     m_flou;
     int     m_desat;
+    QColor  m_couleurVoile;
 };
 
 // Cherche l'image de fond dans les ressources (.qrc), quel que soit son préfixe,
@@ -525,112 +543,144 @@ static QIcon iconeEmoji(const QString &emoji, int px = 22)
     return QIcon(pm);
 }
 
-void MainWindow::setupSidebar()
+using SidebarEntry = QPair<QPushButton *, QPair<QString, QString>>;
+
+static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *userName, QLabel *userRole,
+                                    QPushButton *logout, const QList<SidebarEntry> &entries,
+                                    QPushButton *activeButton, const QString &name, const QString &role)
 {
-    QFrame *sb = ui->frameSidebar;
-    sb->setFixedWidth(240);
-    sb->setStyleSheet(
-        "QFrame#frameSidebar{background:rgba(31,46,74,185);}"   // bleu translucide : la photo de fond passe derrière
-        "QLabel{background:transparent;}"
-        "QPushButton{background:transparent; color:white; border:none; border-radius:8px;"
-        "            text-align:left; padding:0px 14px; font-size:14px; font-weight:bold;}"
-        "QPushButton:hover{background:#2F4060;}"
-        "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
-        "QPushButton[actif=\"true\"]:hover{background:#A02636;}");
+    if (!sidebar || !logo || !logout)
+        return;
+    sidebar->setFixedWidth(240);
+    sidebar->setStyleSheet(
+        QString("#%1{background:transparent;}"
+                "QLabel{background:transparent;color:white;}"
+                "QPushButton{background:transparent;color:white;border:none;border-radius:8px;"
+                "text-align:left;padding:0 14px;font-size:14px;font-weight:bold;}"
+                "QPushButton:hover{background:#2F4060;}"
+                "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
+                "QPushButton[actif=\"true\"]:hover{background:#A02636;}").arg(sidebar->objectName()));
+    new FondImage(sidebar, chargerFondService(), 185, 3, 30, QColor(31, 46, 74));
 
-    auto *lay = new QVBoxLayout(sb);
-    lay->setContentsMargins(14, 20, 14, 18);
-    lay->setSpacing(6);
+    auto *layout = qobject_cast<QVBoxLayout *>(sidebar->layout());
+    if (!layout)
+        layout = new QVBoxLayout(sidebar);
+    while (QLayoutItem *item = layout->takeAt(0))
+        delete item;
+    layout->setContentsMargins(14, 20, 14, 18);
+    layout->setSpacing(6);
 
-    // ---- logo (coins arrondis) ----
-    auto *logo = new QLabel(sb);
+    logo->setMinimumSize(0, 0);
+    logo->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     logo->setFixedHeight(92);
+    logo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     logo->setAlignment(Qt::AlignCenter);
+    const qreal dpr = logo->devicePixelRatioF();
+    const QPixmap source(":/matieres/images/logo_atelier.png");
+    QPixmap image = source.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    image.setDevicePixelRatio(dpr);
+    QPixmap rounded(image.size());
+    rounded.setDevicePixelRatio(dpr);
+    rounded.fill(Qt::transparent);
+    QPainter painter(&rounded);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(image.size()) / dpr), 14, 14);
+    painter.setClipPath(clip);
+    painter.drawPixmap(0, 0, image);
+    logo->setPixmap(rounded);
+    logo->show();
+    layout->addWidget(logo);
+    layout->addSpacing(22);
 
-    QString path;                       // cherche le logo dans les ressources, quel que soit son dossier
-    QDirIterator it(":/", QStringList() << "logo.jpeg*", QDir::Files, QDirIterator::Subdirectories);
-    if (it.hasNext()) path = it.next();
-    QPixmap pm(path);
-    if (path.isEmpty() || pm.isNull()) {
-        qWarning("Logo introuvable ou illisible");
-        logo->setText("Atelier Vintage Couture");
-        logo->setWordWrap(true);
-        logo->setStyleSheet("color:white; font-size:18px; font-weight:bold;");
-    } else {
-        const qreal dpr = logo->devicePixelRatioF();
-        QPixmap img = pm.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        img.setDevicePixelRatio(dpr);
-        QPixmap arrondi(img.size());
-        arrondi.setDevicePixelRatio(dpr);
-        arrondi.fill(Qt::transparent);
-        QPainter p(&arrondi);
-        p.setRenderHint(QPainter::Antialiasing);
-        QPainterPath clip;
-        clip.addRoundedRect(QRectF(QPointF(0, 0), QSizeF(img.size()) / dpr), 14, 14);
-        p.setClipPath(clip);
-        p.drawPixmap(0, 0, img);
-        p.end();
-        logo->setPixmap(arrondi);
+    for (const SidebarEntry &entry : entries) {
+        QPushButton *button = entry.first;
+        if (!button)
+            continue;
+        button->setText("  " + entry.second.first);
+        button->setIcon(iconeEmoji(entry.second.second));
+        button->setIconSize(QSize(22, 22));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFlat(true);
+        button->setMinimumHeight(48);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setProperty("actif", button == activeButton);
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+        button->show();
+        layout->addWidget(button);
     }
-    lay->addWidget(logo);
-    lay->addSpacing(22);
+    layout->addStretch(1);
 
-    // ---- navigation : Événements, Articles, Services, Clients, Employés, Matières premières ----
-    ui->navTableauBordServ->hide();     // remplacé par ce nouveau menu (le bouton reste dans le .ui)
+    if (userName && userRole) {
+        userName->setText(name);
+        userRole->setText(role);
+        userName->setWordWrap(true);
+        userRole->setWordWrap(true);
+        userName->show();
+        userRole->show();
+        userName->setStyleSheet("background:transparent;color:white;font-weight:bold;");
+        userRole->setStyleSheet("background:transparent;color:white;font-size:11px;");
 
-    struct Entree { QPushButton *btn; QString texte; QString emoji; bool actif; };
-    const QList<Entree> entrees = {
-        {ui->navEvenementsServ, "Événements",       "📅", false},
-        {ui->navArticlesServ,   "Articles",         "👗", false},
-        {ui->navServicesServ,   "Services",         "⚙️", true},
-        {ui->navClientsServ,    "Clients",          "👥", false},
-        {ui->navEmployesServ,   "Employés",         "👤", false},
-        {ui->navMatieresServ,   "Matières premières","🧵", false},
-    };
-    auto styliser = [](QPushButton *b, const QString &texte, const QString &emoji, bool actif) {
-        b->setText("  " + texte);
-        b->setIcon(iconeEmoji(emoji));
-        b->setIconSize(QSize(22, 22));
-        b->setCursor(Qt::PointingHandCursor);
-        b->setFlat(true);
-        b->setMinimumHeight(48);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        b->setProperty("actif", actif);
-        b->style()->unpolish(b);
-        b->style()->polish(b);
-    };
-    for (const Entree &e : entrees) {
-        styliser(e.btn, e.texte, e.emoji, e.actif);
-        lay->addWidget(e.btn);
+        QString initials;
+        const QStringList parts = name.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+        for (const QString &part : parts)
+            if (!part.isEmpty() && initials.size() < 2)
+                initials += part.left(1);
+        auto *avatar = new QLabel(initials.isEmpty() ? QStringLiteral("U") : initials.toUpper(), sidebar);
+        avatar->setFixedSize(38, 38);
+        avatar->setAlignment(Qt::AlignCenter);
+        avatar->setStyleSheet("background:#B39B6A;color:white;font-weight:bold;border-radius:19px;");
+
+        auto *text = new QWidget(sidebar);
+        text->setStyleSheet("background:transparent;");
+        auto *textLayout = new QVBoxLayout(text);
+        textLayout->setContentsMargins(0, 0, 0, 0);
+        textLayout->setSpacing(0);
+        textLayout->addWidget(userName);
+        textLayout->addWidget(userRole);
+        auto *profile = new QHBoxLayout;
+        profile->setSpacing(8);
+        profile->addWidget(avatar);
+        profile->addWidget(text, 1);
+        layout->addLayout(profile);
     }
 
-    lay->addStretch(1);
-
-    // ---- profil + déconnexion, en bas du menu ----
-    auto *profilRow = new QHBoxLayout;
-    profilRow->setSpacing(8);
-    auto *avatar = new QLabel("RS", sb);
-    avatar->setFixedSize(38, 38);
-    avatar->setAlignment(Qt::AlignCenter);
-    avatar->setStyleSheet("background:#B39B6A; color:white; font-weight:bold; border-radius:19px;");
-    auto *profil = new QLabel("<b>r.services</b><br><small>Responsable des services</small>", sb);
-    profil->setWordWrap(true);
-    profil->setStyleSheet("background:transparent; color:white;");
-    profilRow->addWidget(avatar);
-    profilRow->addWidget(profil, 1);
-    lay->addLayout(profilRow);
-
-    auto *logout = new QPushButton("Déconnexion", sb);
+    logout->setText("Déconnexion");
+    logout->setCheckable(false);
+    logout->setAutoExclusive(false);
     logout->setMinimumHeight(32);
     logout->setFlat(true);
     logout->setCursor(Qt::PointingHandCursor);
-    logout->setStyleSheet("QPushButton{background:transparent; color:#D8CFBC; text-align:left; padding-left:8px;"
-                          "            font-size:13px; font-weight:bold;}"
-                          "QPushButton:hover{color:white; background:transparent;}");
-    lay->addWidget(logout);
-    connect(logout, &QPushButton::clicked, this, &MainWindow::deconnexionDemandee);
+    logout->setStyleSheet("QPushButton{background:transparent;color:#D8CFBC;text-align:left;padding-left:8px;"
+                          "font-size:13px;font-weight:bold;}"
+                          "QPushButton:hover{color:white;background:transparent;}");
+    logout->show();
+    layout->addWidget(logout);
 }
 
+void MainWindow::setupSidebar()
+{
+    QFrame *sb = ui->frameSidebar;
+    auto *logo = new QLabel(sb);
+    auto *userName = new QLabel(sb);
+    auto *userRole = new QLabel(sb);
+    auto *logout = new QPushButton(sb);
+
+    // Services uses the exact same shared sidebar layout as every other module.
+    ui->navTableauBordServ->hide();
+    appliquerSidebarAtelier(sb, logo, userName, userRole, logout,
+                            {{ui->navServicesServ, {"Services", "⚙️"}},
+                             {ui->navClientsServ, {"Clients", "👥"}},
+                             {ui->navEmployesServ, {"Employés", "👤"}},
+                             {ui->navMatieresServ, {"Matières premières", "🧵"}},
+                             {ui->navArticlesServ, {"Articles", "👗"}},
+                             {ui->navEvenementsServ, {"Événements", "🗓️"}}},
+                            ui->navServicesServ,
+                            m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
+                            m_employeConnecte.poste());
+    connect(logout, &QPushButton::clicked, this, &MainWindow::deconnexionDemandee);
+}
 // ---------- En-tête : création des widgets (placés par setupLayout) ----------
 void MainWindow::setupHeader()
 {
@@ -776,7 +826,7 @@ void MainWindow::setupFiche()
     cmbModeleMail = new QComboBox(ui->frameAlertesEmail);
     cmbModeleMail->addItems({"E-mail : automatique", "E-mail : confirmation", "E-mail : rappel", "E-mail : retard"});
     cmbModeleMail->setMinimumHeight(26);
-    btnMailClient = new QPushButton("Préparer le mail", ui->frameAlertesEmail);
+    btnMailClient = new QPushButton("Envoyer le mail", ui->frameAlertesEmail);
     btnMailClient->setMinimumHeight(29);
     colPrix->addWidget(lblCaution);
     colPrix->addWidget(spinCaution);
@@ -1299,18 +1349,42 @@ void MainWindow::onPreparerMailClient()
     Service::composerMail(t, modele, ui->cmbClient->currentText(), sujet, corps);
 
     const QString email = Service::emailClient(idClient);
-    const QByteArray url = "mailto:" + QUrl::toPercentEncoding(email, "@.")
-                         + "?subject=" + QUrl::toPercentEncoding(sujet)
-                         + "&body=" + QUrl::toPercentEncoding(corps);
-    if (!QDesktopServices::openUrl(QUrl::fromEncoded(url))) {
-        QMessageBox::warning(this, "E-mail", "Aucun logiciel de messagerie n'a pu être ouvert sur ce PC.");
+    if (email.isEmpty()) {
+        QMessageBox::warning(this, "E-mail", "Ce client n'a pas d'adresse e-mail dans sa fiche : ajoutez-la d'abord.");
+        return;
+    }
+
+    QString erreur;
+    if (!envoyerMailSmtp(email, sujet, corps, erreur)) {
+        if (!erreur.isEmpty())
+            QMessageBox::warning(this, "E-mail", "L'e-mail n'a pas pu être envoyé.\n\n" + erreur);
         return;
     }
     Service::noterMailPrepare(t.reference, modele);
-    txtAlertes->append(QString("● E-mail « %1 » préparé pour %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
-    statusBar()->showMessage(email.isEmpty()
-        ? QString("E-mail « %1 » préparé : aucune adresse trouvée pour ce client, saisissez le destinataire").arg(nomModele)
-        : QString("E-mail « %1 » préparé pour %2").arg(nomModele, email), 6000);
+    txtAlertes->append(QString("● E-mail « %1 » envoyé à %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
+    statusBar()->showMessage(QString("E-mail « %1 » envoyé à %2").arg(nomModele, email), 6000);
+}
+
+// Envoi SMTP direct (sans Outlook). Demande les parametres la premiere fois ou apres un echec.
+bool MainWindow::envoyerMailSmtp(const QString &dest, const QString &sujet, const QString &corps, QString &erreur)
+{
+    SmtpConfig cfg = SmtpClient::charger();
+    if (!cfg.complete()) {
+        if (!SmtpClient::configurer(this)) { erreur.clear(); return false; }
+        cfg = SmtpClient::charger();
+    }
+    while (true) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const bool ok = SmtpClient::envoyer(cfg, dest, sujet, corps, erreur);
+        QGuiApplication::restoreOverrideCursor();
+        if (ok) return true;
+
+        const auto rep = QMessageBox::question(this, "E-mail",
+            "L'envoi a échoué :\n" + erreur + "\n\nModifier les paramètres SMTP et réessayer ?");
+        if (rep != QMessageBox::Yes) { erreur.clear(); return false; }
+        if (!SmtpClient::configurer(this)) { erreur.clear(); return false; }
+        cfg = SmtpClient::charger();
+    }
 }
 
 // ---------- Statistiques : 2 boutons -> fenêtre de courbes ----------
@@ -2295,14 +2369,47 @@ void MainWindow::genererRecu()
 
 void MainWindow::envoyerRappels()
 {
-    int n = 0;
+    // services en retard ayant un client lie
+    QVector<Service> aEnvoyer;
     for (const Service &s : std::as_const(m_services))
-        if (s.statut == "En retard") {
-            txtAlertes->append(QString("● Rappel envoyé à %1 — %2 en retard.").arg(s.employe, refService(s)));
-            ++n;
+        if (s.statut == "En retard" && s.idClient > 0)
+            aEnvoyer.append(s);
+    if (aEnvoyer.isEmpty()) {
+        QMessageBox::information(this, "Rappels", "Aucun service en retard avec un client à prévenir.");
+        return;
+    }
+
+    SmtpConfig cfg = SmtpClient::charger();
+    if (!cfg.complete()) {
+        if (!SmtpClient::configurer(this)) return;
+        cfg = SmtpClient::charger();
+    }
+
+    const ListeChoix clients = Service::listerClients();
+    int envoyes = 0;
+    QStringList echecs;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    for (const Service &s : std::as_const(aEnvoyer)) {
+        QString nom;
+        for (const auto &c : clients) if (c.first == s.idClient) { nom = c.second; break; }
+        const QString email = Service::emailClient(s.idClient);
+        if (email.isEmpty()) { echecs << refService(s) + " : pas d'adresse e-mail"; continue; }
+
+        QString sujet, corps, erreur;
+        Service::composerMail(s, ModeleMail::Retard, nom, sujet, corps);
+        if (SmtpClient::envoyer(cfg, email, sujet, corps, erreur)) {
+            Service::noterMailPrepare(s.reference, ModeleMail::Retard);
+            txtAlertes->append(QString("● Rappel envoyé à %1 (%2) — %3 en retard.").arg(nom, email, refService(s)));
+            ++envoyes;
+        } else {
+            echecs << refService(s) + " : " + erreur;
         }
-    // TODO : envoi réel par e-mail (SMTP) ici
-    QMessageBox::information(this, "Rappels", QString("%1 rappel(s) envoyé(s).").arg(n));
+    }
+    QGuiApplication::restoreOverrideCursor();
+
+    QString msg = QString("%1 rappel(s) envoyé(s) sur %2.").arg(envoyes).arg(aEnvoyer.size());
+    if (!echecs.isEmpty()) msg += "\n\nÉchecs :\n" + echecs.join("\n");
+    QMessageBox::information(this, "Rappels", msg);
 }
 
 // ---------- Ajouter / Modifier / Supprimer ----------
@@ -2418,6 +2525,11 @@ void MainWindow::initialiserModuleEmploye()
 
     ui->champMotDePasse->setEchoMode(QLineEdit::Password);
 
+    // 7e colonne : presence (Present / Absent), mise a jour a chaque passage de badge. Creee avant
+    // le premier chargement, sinon actualiserTableauEmployes() ecrirait hors du tableau.
+    ui->tableEmployes->setColumnCount(7);
+    ui->tableEmployes->setHorizontalHeaderItem(6, new QTableWidgetItem("Présence"));
+
     viderFormulaireEmploye();
     chargerEmployesDepuisBase(); // charge les employes existants depuis Oracle (construit aussi le graphique)
 
@@ -2446,6 +2558,10 @@ void MainWindow::initialiserModuleEmploye()
     m_timerPostes->start();
 
     ui->tableEmployes->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    // Statut et Presence ne contiennent qu'un mot : elles gardent leur largeur, les autres colonnes
+    // se partagent le reste (sinon "Telephone" est coupe quand la fenetre est etroite).
+    ui->tableEmployes->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    ui->tableEmployes->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
 
     appliquerRestrictionsSelonPosteEmploye();
 }
@@ -2461,8 +2577,9 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
                             || poste.compare("Gerant", Qt::CaseInsensitive) == 0;
 
     // Affiche dans la barre laterale, pour tout le monde (remplace le "Mouna Ayari" fige du .ui)
-    ui->labelUtilisateurEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom()
-                                   + "\n" + poste);
+    ui->labelUtilisateurEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
+    if (m_lblRoleEmpl)
+        m_lblRoleEmpl->setText(poste);
 
     if (estGerant) {
         ui->SMEmpl->setCurrentIndex(0);
@@ -2550,6 +2667,14 @@ void MainWindow::actualiserTableauEmployes()
         ui->tableEmployes->setItem(row, 3, new QTableWidgetItem(e.email()));
         ui->tableEmployes->setItem(row, 4, new QTableWidgetItem(e.telephone()));
         ui->tableEmployes->setItem(row, 5, new QTableWidgetItem(e.statut()));
+
+        // presence : vide tant que la base n'a pas les colonnes de badge
+        auto *presence = new QTableWidgetItem(e.presence() == "Present" ? "Présent"
+                                              : e.presence() == "Absent" ? "Absent" : QString());
+        presence->setForeground(e.presence() == "Present" ? QColor("#2E7D32") : QColor("#5F707D"));
+        if (e.dernierPointage().isValid())
+            presence->setToolTip("Dernier pointage : " + e.dernierPointage().toString("dd/MM/yyyy HH:mm"));
+        ui->tableEmployes->setItem(row, 6, presence);
     }
 }
 
@@ -2923,23 +3048,27 @@ void MainWindow::adapterMiseEnPageEmploye()
     // remplace ces positions par des layouts qui suivent la taille de la fenetre.
     // (taille minimale de la fenetre : geree par MainWindow)
     ui->menubar->hide();
+    ui->PEmpl->setAutoFillBackground(false);
+    ui->PEmpl->setStyleSheet(ui->PEmpl->styleSheet() +
+        "QWidget#PEmpl{background:transparent;} QScrollArea{background:transparent;}");
+    new FondImage(ui->PEmpl, chargerFondService(), 45, 3, 30);
 
     QWidget *barreRecherche = ui->champRecherche->parentWidget();
     QWidget *navigation = ui->navArticlesEmpl->parentWidget();
-
-    // --- barre laterale : logo, navigation, puis utilisateur et deconnexion en bas ---
-    ui->sidebarEmpl->setFixedWidth(281);
-    auto *lateral = new QVBoxLayout(ui->sidebarEmpl);
-    lateral->setContentsMargins(25, 28, 25, 28);
-    lateral->setSpacing(18);
-    ui->labelLogoEmpl->setFixedSize(231, 101);
-    lateral->addWidget(ui->labelLogoEmpl, 0, Qt::AlignHCenter);
-    lateral->addSpacing(10);
-    navigation->setFixedHeight(360);   // 6 boutons (au lieu de 4 : + Evenements, Matieres) ; 60 px par bouton pour tenir sur un ecran 768 px
-    lateral->addWidget(navigation);
-    lateral->addStretch();
-    lateral->addWidget(ui->labelUtilisateurEmpl);
-    lateral->addWidget(ui->btnDeconnexionEmpl);
+    navigation->hide();
+    new QVBoxLayout(ui->sidebarEmpl);
+    m_lblRoleEmpl = new QLabel(ui->sidebarEmpl);
+    appliquerSidebarAtelier(ui->sidebarEmpl, ui->labelLogoEmpl, ui->labelUtilisateurEmpl, m_lblRoleEmpl,
+                            ui->btnDeconnexionEmpl,
+                            {{ui->navServicesEmpl, {"Services", "⚙️"}},
+                             {ui->navClientsEmpl, {"Clients", "👥"}},
+                             {ui->navEmployesEmpl, {"Employés", "👤"}},
+                             {ui->navMatieresEmpl, {"Matières premières", "🧵"}},
+                             {ui->navArticlesEmpl, {"Articles", "👗"}},
+                             {ui->navEvenementsEmpl, {"Événements", "🗓️"}}},
+                            ui->navEmployesEmpl,
+                            m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
+                            m_employeConnecte.poste());
 
     // --- fenetre : barre laterale a gauche, titre + pages a droite ---
     auto *principal = new QHBoxLayout(ui->PEmpl);
@@ -2979,6 +3108,27 @@ void MainWindow::adapterMiseEnPageEmploye()
     lEmployes->setSpacing(10);
     lEmployes->addWidget(barreRecherche);
     lEmployes->addWidget(ui->tableEmployes, 1);
+    m_pointage = new PointageBadge();
+    lEmployes->addWidget(m_pointage);
+    connect(m_pointage, &PointageBadge::pointageEffectue, this,
+            [this](const Employe &employe, Employe::ResultatPointage resultat, const QString &message) {
+                chargerEmployesDepuisBase();
+                notifierPointage(employe, resultat, message);
+            });
+    connect(m_pointage, &PointageBadge::attributionDemandee, this, [this](const QString &badge) {
+        if (m_ligneEmployeSelectionnee < 0 || m_ligneEmployeSelectionnee >= m_employes.size()) {
+            m_pointage->afficherMessage("Sélectionne d'abord un employé dans le tableau.", true);
+            return;
+        }
+        Employe e = m_employes.at(m_ligneEmployeSelectionnee);
+        QString erreur;
+        if (!e.attribuerBadge(badge, &erreur)) {
+            m_pointage->afficherMessage(erreur, true);
+            return;
+        }
+        chargerEmployesDepuisBase();
+        m_pointage->afficherMessage("Badge attribué à " + e.prenom() + " " + e.nom(), false);
+    });
     ui->tableEmployes->setMinimumHeight(170);
     ui->tableEmployes->verticalHeader()->setDefaultSectionSize(34);
     QFrame *carteEmployes = creerCarteSection("Gestion des employés", contenuEmployes);
@@ -3316,8 +3466,7 @@ void MainWindow::initialiserModuleClient()
         " border:1px solid #3C5A70; border-radius:4px; padding:4px; }"
         "QPushButton:hover { background:#355F7C; }";
 
-    const QStringList titres = {"tableau de bord", "article", "service", "client", "employ",
-                                 "événement", "matière"};
+    const QStringList titres = {"service", "client", "employ", "mati", "article", "even"};
     const auto boutons = ui->PClient->findChildren<QPushButton*>();
     for (QPushButton *b : boutons) {
         const QString tx = b->text().trimmed().toLower();
@@ -3414,7 +3563,8 @@ void MainWindow::initialiserModuleClient()
 
     QWidget *racine = new QWidget;
     racine->setObjectName("racine");
-    racine->setStyleSheet("#racine { background:#F5F1E8; }");
+    racine->setStyleSheet("#racine { background:transparent; }");
+    new FondImage(racine, chargerFondService(), 45, 3, 30);
     QHBoxLayout *principal = new QHBoxLayout(racine);
     principal->setContentsMargins(0, 0, 0, 0);
     principal->setSpacing(0);
@@ -3422,55 +3572,28 @@ void MainWindow::initialiserModuleClient()
     // ---------------- barre latérale ----------------
     QFrame *side = new QFrame;
     side->setObjectName("side");
-    side->setStyleSheet("#side { background:#1F3A4D; }");
-    side->setMinimumWidth(190);
-    side->setMaximumWidth(250);
-    QVBoxLayout *ls = new QVBoxLayout(side);
-    ls->setContentsMargins(12, 16, 12, 14);
-    ls->setSpacing(8);
-
-    const QPixmap logoRedim = logo.scaledToWidth(170, Qt::SmoothTransformation);
-    ui->cli_label_13->setPixmap(logoRedim);
-    ui->cli_label_13->setAlignment(Qt::AlignCenter);
-    ui->cli_label_13->setFixedHeight(qMax(60, logoRedim.height() + 4));
-    ls->addWidget(ui->cli_label_13);
-    ls->addSpacing(14);
-
-    QList<QPushButton*> ordre;
-    for (const QString &nomMenu : titres)
-        for (QPushButton *bm : m_boutonsMenuClient)
-            if (bm->text().trimmed().toLower().startsWith(nomMenu) && !ordre.contains(bm))
-                ordre.append(bm);
-    for (QPushButton *bm : ordre) {
-        bm->setMinimumHeight(40);
-        bm->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        ls->addWidget(bm);
-    }
-    ls->addStretch();
-
-    QLabel *lblUser = new QLabel("r.clientele");
-    lblUser->setStyleSheet("color:#FFFFFF; font-weight:bold; background:transparent;");
-    QLabel *lblRole = new QLabel("Responsable clientèle");
-    lblRole->setStyleSheet("color:#B39B6A; background:transparent;");
-    ls->addWidget(lblUser);
-    ls->addWidget(lblRole);
-    ui->btnDeconnexionClient->setText("Déconnexion");
-    ui->btnDeconnexionClient->setMinimumHeight(36);
-    ui->btnDeconnexionClient->setStyleSheet(
-        "QPushButton { background:transparent; color:#FFFFFF; border:1px solid #3C5A70;"
-        "  border-radius:6px; padding:6px; }"
-        "QPushButton:hover { background:#2A4B63; }");
-    ls->addWidget(ui->btnDeconnexionClient);
+    auto *userName = new QLabel(side);
+    auto *userRole = new QLabel(side);
+    appliquerSidebarAtelier(side, ui->cli_label_13, userName, userRole, ui->btnDeconnexionClient,
+                            {{ui->navServicesClient, {"Services", "⚙️"}},
+                             {ui->navClientsClient, {"Clients", "👥"}},
+                             {ui->navEmployesClient, {"Employés", "👤"}},
+                             {ui->navMatieresClient, {"Matières premières", "🧵"}},
+                             {ui->navArticlesClient, {"Articles", "👗"}},
+                             {ui->navEvenementsClient, {"Événements", "🗓️"}}},
+                            ui->navClientsClient,
+                            m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
+                            m_employeConnecte.poste());
     principal->addWidget(side);
 
     // styles du menu (texte aligné à gauche)
     m_styleMenuActifClient =
-        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:6px;"
-        "  padding:8px 14px; text-align:left; font-weight:bold; }";
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:8px;"
+        "  padding:0 14px; text-align:left; font-size:14px; font-weight:bold; }";
     m_styleMenuNormalClient =
-        "QPushButton { background:transparent; color:#E8E2D2; border:none; border-radius:6px;"
-        "  padding:8px 14px; text-align:left; }"
-        "QPushButton:hover { background:#2A4B63; }";
+        "QPushButton { background:transparent; color:#FFFFFF; border:none; border-radius:8px;"
+        "  padding:0 14px; text-align:left; font-size:14px; font-weight:bold; }"
+        "QPushButton:hover { background:#2F4060; }";
     for (QPushButton *bm : m_boutonsMenuClient)
         if (bm->text().trimmed().toLower() == "client")
             activerMenuClient(bm);
@@ -4547,10 +4670,21 @@ void MainWindow::appliquerEchelleClient()
 // place dans la page PArticle, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleArticle()
 {
-    ui->lblUserNameArt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lblUserRoleArt->setText(m_employeConnecte.poste());
-    const QPixmap logo(":/images/logo.png");
-    ui->lblLogoArt->setPixmap(logo.scaled(ui->lblLogoArt->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    ui->PArticle->setAutoFillBackground(false);
+    ui->PArticle->setStyleSheet(ui->PArticle->styleSheet() +
+        "QWidget#PArticle{background:transparent;} QFrame#contentFrameArt{background:transparent;}");
+    new FondImage(ui->PArticle, chargerFondService(), 45, 3, 30);
+    const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
+    const QString role = m_employeConnecte.poste();
+    appliquerSidebarAtelier(ui->sidebarArt, ui->lblLogoArt, ui->lblUserNameArt, ui->lblUserRoleArt,
+                            ui->btnNavDeconnexionArt,
+                            {{ui->btnNavServicesArt, {"Services", "⚙️"}},
+                             {ui->btnNavClientsArt, {"Clients", "👥"}},
+                             {ui->btnNavEmployesArt, {"Employés", "👤"}},
+                             {ui->btnNavMatieresArt, {"Matières premières", "🧵"}},
+                             {ui->btnNavArticlesArt, {"Articles", "👗"}},
+                             {ui->btnNavEvenementsArt, {"Événements", "🗓️"}}},
+                            ui->btnNavArticlesArt, name, role);
     // le widget du module est cree au premier affichage de la page (voir ouvrirModuleArticle)
 }
 
@@ -4558,6 +4692,9 @@ void MainWindow::ouvrirModuleArticle()
 {
     if (!m_moduleArticles) {
         m_moduleArticles = new Art::ModuleArticles(ui->contentFrameArt);
+        m_moduleArticles->setStyleSheet(m_moduleArticles->styleSheet() +
+            "QWidget#artRoot,QWidget#artPage,QWidget#artScrollInner{background:transparent;}"
+            "QScrollArea#artScroll{background:transparent;}");
         ui->contentLayoutArt->addWidget(m_moduleArticles);
         m_moduleArticles->charger();      // premiere lecture de la table Oracle
         return;
@@ -4588,22 +4725,32 @@ void MainWindow::onDeconnexionArticleClicked()
 // place dans la page PMatiere, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleMatiere()
 {
-    ui->lblUserNameMat->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lblUserRoleMat->setText(m_employeConnecte.poste());
-    const QPixmap logo(":/images/logo.png");
-    ui->lblLogoMat->setPixmap(logo.scaled(ui->lblLogoMat->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    // le widget du module est cree au premier affichage de la page (voir ouvrirModuleMatiere)
+    const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
+    const QString role = m_employeConnecte.poste();
+    appliquerSidebarAtelier(ui->sidebarMat, ui->lblLogoMat, ui->lblUserNameMat, ui->lblUserRoleMat,
+                            ui->btnNavDeconnexionMat,
+                            {{ui->btnNavServicesMat, {"Services", "⚙️"}},
+                             {ui->btnNavClientsMat, {"Clients", "👥"}},
+                             {ui->btnNavEmployesMat, {"Employés", "👤"}},
+                             {ui->btnNavMatieresMat, {"Matières premières", "🧵"}},
+                             {ui->btnNavArticlesMat, {"Articles", "👗"}},
+                             {ui->btnNavEvenementsMat, {"Événements", "🗓️"}}},
+                            ui->btnNavMatieresMat, name, role);
 }
-
 void MainWindow::ouvrirModuleMatiere()
 {
-    if (!m_moduleMatieres) {
-        m_moduleMatieres = new Mat::ModuleMatieres(ui->contentFrameMat);
-        ui->contentLayoutMat->addWidget(m_moduleMatieres);
-        m_moduleMatieres->charger();      // premiere lecture de la table Oracle
-        return;
+    if (!m_materialsStandaloneWindow) {
+        m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this, true);
+        ui->contentLayoutMat->addWidget(m_materialsStandaloneWindow->embeddedView());
+        connect(m_materialsStandaloneWindow, &MaterialsStandaloneWindow::notificationActivated, this, [this] {
+            ui->SWSmartStitch->setCurrentIndex(PageMatiere);
+            QTimer::singleShot(0, this, [this] {
+                if (m_materialsStandaloneWindow)
+                    m_materialsStandaloneWindow->showNotifications();
+            });
+        });
     }
-    m_moduleMatieres->rafraichir();       // relit la table (modifications faites depuis un autre poste)
+    m_materialsStandaloneWindow->showPage(1); // relit/affiche la page MatiÃ¨res premiÃ¨res dans la coque partagÃ©e
 }
 
 // Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
@@ -4621,14 +4768,24 @@ void MainWindow::onDeconnexionMatiereClicked()
 
 
 // ====================================================================================
-// === MODULE EVENEMENT ===   (Melek : ex-projet GEvents)
+// === MODULE EVENEMENT ===   (Melek : ex-projet GEvents, version "fond Atelier")
 // ====================================================================================
-// Donnees : table Oracle EVENEMENT, via la classe Evenement (Evenements/evenement.h/.cpp).
-// Cette zone ne contient AUCUNE requete SQL : elle affiche et saisit, la classe fait le reste.
+// Donnees : tables Oracle EVENEMENT et CLIENT, via la classe Evenement (Evenements/evenement.h/.cpp)
+// et la classe Client du module Clients (ajout / modification / suppression d'un client).
+// Cette zone ne contient AUCUNE requete SQL : elle affiche et saisit, les classes font le reste.
+// Fichiers du module : Evenements/ (evenement, posterservice = affiche IA, appdialogs = fenetres,
+// themeswitch = interrupteur clair / sombre, fond_atelier.jpg = photo de fond).
 namespace {
 
 const QStringList kTypesEvenement = Evenement::typesAutorises();
 const char *kFormatDateEvenement = "yyyy-MM-dd";   // affichage de la date dans le tableau
+
+// Nom de l'evenement : uniquement des lettres (accents compris), espaces, apostrophe et tiret
+const QString kRegexNomEvenement = QStringLiteral("^[\\p{L}\\s'’\\-]*$");
+bool nomEvenementValide(const QString &t)
+{
+    return QRegularExpression(kRegexNomEvenement).match(t).hasMatch();
+}
 
 // clé utilisée par le QSS : QLabel[badge="programme"] { ... }
 QString cleBadgeEvenement(const QString &statut)
@@ -4640,6 +4797,188 @@ QString cleBadgeEvenement(const QString &statut)
     return map.value(statut, "termine");
 }
 
+// ----------------------------------------------------------------------
+//  Thème sombre : la feuille de style claire de la page est convertie couleur
+//  par couleur (selon la propriété : fond, texte, bordure, sélection).
+// ----------------------------------------------------------------------
+QString remplacerHexEvenement(const QString &value, const QHash<QString, QString> &map)
+{
+    static const QRegularExpression hex(QStringLiteral("#[0-9a-fA-F]{6}"));
+    QString out;
+    int last = 0;
+    for (auto it = hex.globalMatch(value); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        out += value.mid(last, m.capturedStart() - last);
+        out += map.value(m.captured().toLower(), m.captured());
+        last = m.capturedEnd();
+    }
+    return out + value.mid(last);
+}
+
+QString styleSombreEvenement(const QString &clair)
+{
+    static const QHash<QString, QString> bg = {
+        { "#f5f3ef", "#111823" }, { "#ffffff", "#1a2433" }, { "#faf8f5", "#1e2a3a" },
+        { "#eef1f5", "#263447" }, { "#eef3f9", "#243349" }, { "#dce9f7", "#2b4468" },
+        { "#fdecea", "#3a2226" }, { "#c9c4bb", "#44546a" },
+        { "#d4f0dc", "#1f4d33" }, { "#d6e8fb", "#1f3f66" }, { "#fdf0c4", "#5a4a14" },
+        { "#fbd9c3", "#5e3a22" }, { "#e1e4e8", "#3a4452" }, { "#fbdcdc", "#4a2326" } };
+    static const QHash<QString, QString> selBg = {
+        { "#dce9f7", "#2b4468" }, { "#17375e", "#2f5f9a" } };
+    static const QHash<QString, QString> text = {
+        { "#17375e", "#8fb8e8" }, { "#1c2b3a", "#e3e9f0" }, { "#4a5a6b", "#aab6c4" },
+        { "#6b7785", "#8a97a6" }, { "#4b5563", "#cbd2da" }, { "#1e7e3e", "#7fd9a0" },
+        { "#1f5fa8", "#8fc0f5" }, { "#a07a00", "#f0cf6a" }, { "#b4531a", "#f5b184" },
+        { "#b5bcc5", "#5b6776" }, { "#c0392b", "#ff7a6b" }, { "#b42318", "#ff8a80" } };
+    static const QHash<QString, QString> selText = {
+        { "#17375e", "#e3e9f0" }, { "#1c2b3a", "#e3e9f0" } };
+    static const QHash<QString, QString> border = {
+        { "#17375e", "#5f8fc9" }, { "#c0392b", "#e0584a" }, { "#c9c4bb", "#44546a" },
+        { "#d9d5ce", "#344258" }, { "#e3e0da", "#2a3647" }, { "#f0ede8", "#243041" } };
+
+    static const QRegularExpression decl(QStringLiteral("(?<![\\w-])([a-z-]+)(\\s*:\\s*)([^;{}]*)"));
+    QString out;
+    int last = 0;
+    for (auto it = decl.globalMatch(clair); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        const QString prop = m.captured(1);
+        const QHash<QString, QString> *map = nullptr;
+        if (prop == "background" || prop == "background-color" || prop == "alternate-background-color")
+            map = &bg;
+        else if (prop == "selection-background-color") map = &selBg;
+        else if (prop == "color")                      map = &text;
+        else if (prop == "selection-color")            map = &selText;
+        else if (prop.startsWith("border"))            map = &border;
+        if (!map)
+            continue;
+        out += clair.mid(last, m.capturedStart(3) - last);
+        out += remplacerHexEvenement(m.captured(3), *map);
+        last = m.capturedEnd(3);
+    }
+    out += clair.mid(last);
+
+    // boîtes de dialogue du module, info-bulles, barres du graphique
+    out += QStringLiteral(
+        "\nQDialog, QMessageBox { background: #1a2433; }"
+        "\nQCalendarWidget QAbstractItemView { alternate-background-color: #1e2a3a; }"
+        "\nQScrollArea#scrollRightEvt, QScrollArea#scrollRightEvt > QWidget, QWidget#scrollContentsEvt { background: transparent; }"
+        "\nQToolTip { background: #1a2433; color: #e3e9f0; border: 1px solid #344258; }"
+        "\nQProgressBar::chunk { background: #4f8fd6; border-radius: 4px; }\n");
+    return out;
+}
+
+// Icône « PDF » dessinée (page blanche + bandeau rouge) pour les boutons « Exporter PDF »
+QIcon iconePdfEvenement()
+{
+    const int px = 24;
+    QPixmap pm(px * 2, px * 2);
+    pm.setDevicePixelRatio(2.0);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    QPainterPath page;                                      // page avec coin plié
+    page.moveTo(5, 1.5);
+    page.lineTo(15.5, 1.5);
+    page.lineTo(20, 6);
+    page.lineTo(20, 21.5);
+    page.quadTo(20, 22.5, 19, 22.5);
+    page.lineTo(5, 22.5);
+    page.quadTo(4, 22.5, 4, 21.5);
+    page.lineTo(4, 2.5);
+    page.quadTo(4, 1.5, 5, 1.5);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#ffffff"));
+    p.drawPath(page);
+    p.setBrush(QColor("#d9d5ce"));                          // pli
+    QPainterPath fold;
+    fold.moveTo(15.5, 1.5);
+    fold.lineTo(15.5, 6);
+    fold.lineTo(20, 6);
+    fold.closeSubpath();
+    p.drawPath(fold);
+    p.setBrush(QColor("#c0392b"));                          // bandeau « PDF »
+    p.drawRoundedRect(QRectF(2, 11, 17, 8), 1.5, 1.5);
+    QFont f;
+    f.setPixelSize(7);
+    f.setBold(true);
+    p.setFont(f);
+    p.setPen(QColor("#ffffff"));
+    p.drawText(QRectF(2, 11, 17, 8), Qt::AlignCenter, QStringLiteral("PDF"));
+    p.end();
+    return QIcon(pm);
+}
+
+// nom de fichier sûr : lettres / chiffres, le reste devient « _ »
+QString nomFichierSurEvenement(const QString &s)
+{
+    QString r = s.simplified();
+    r.replace(QRegularExpression(QStringLiteral("[^\\p{L}\\p{N}]+")), QStringLiteral("_"));
+    while (r.startsWith('_')) r.remove(0, 1);
+    while (r.endsWith('_'))   r.chop(1);
+    return r.isEmpty() ? QStringLiteral("Client") : r;
+}
+
+// dossier « Téléchargements » du PC, sans écraser un fichier existant
+QString cheminTelechargementEvenement(const QString &nomBase)
+{
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (dir.isEmpty())
+        dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QDir().mkpath(dir);
+    QString path = QDir(dir).filePath(nomBase + ".pdf");
+    for (int i = 1; QFileInfo::exists(path); ++i)
+        path = QDir(dir).filePath(QString("%1_(%2).pdf").arg(nomBase).arg(i));
+    return path;
+}
+
+// ----------------------------------------------------------------------
+//  Fond « Atelier » : la photo est peinte derrière toute la page Événements (barre latérale
+//  comprise), en « cover » (recadrage centré, sans déformation), avec un voile léger sur la
+//  zone de contenu. Les conteneurs de la page sont transparents (voir styleFondEvenement).
+// ----------------------------------------------------------------------
+class FondEvenement : public QObject
+{
+public:
+    FondEvenement(QWidget *cible, QWidget *contenu, std::function<bool()> sombre)
+        : QObject(cible), m_contenu(contenu), m_sombre(std::move(sombre))
+    {
+        m_src.load(QStringLiteral(":/evenements/fond_atelier.jpg"));
+        if (m_src.isNull())
+            qWarning("Evenements : image de fond introuvable (:/evenements/fond_atelier.jpg) : "
+                     "verifiez Evenements/ressources_evenements.qrc et le plugin JPEG de Qt.");
+        cible->installEventFilter(this);
+    }
+    bool valide() const { return !m_src.isNull(); }
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::Paint && !m_src.isNull()) {
+            QWidget *w = static_cast<QWidget *>(o);
+            const QSize cible = w->size();
+            const QSize voulu = m_src.size().scaled(cible, Qt::KeepAspectRatioByExpanding);
+            if (m_cache.isNull() || m_cache.size() != voulu)    // recalcul seulement si la taille change
+                m_cache = m_src.scaled(cible, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            QPainter p(w);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            p.drawPixmap((cible.width() - m_cache.width()) / 2, (cible.height() - m_cache.height()) / 2, m_cache);
+            // voile sur la zone de contenu (0 = photo pure, 255 = fond uni)
+            constexpr int kVoileClair = 35, kVoileSombre = 190;
+            const bool sombre = m_sombre && m_sombre();
+            if (m_contenu)
+                p.fillRect(m_contenu->geometry(),
+                           sombre ? QColor(17, 24, 35, kVoileSombre) : QColor(250, 246, 240, kVoileClair));
+        }
+        return false;   // le widget et ses enfants se dessinent ensuite normalement
+    }
+
+private:
+    QPixmap m_src, m_cache;
+    QPointer<QWidget> m_contenu;
+    std::function<bool()> m_sombre;
+};
+
 } // namespace
 
 // ------------------------------------------------------------------------------------
@@ -4647,21 +4986,60 @@ QString cleBadgeEvenement(const QString &statut)
 // ------------------------------------------------------------------------------------
 void MainWindow::initialiserModuleEvenement()
 {
-    // Reapplique la feuille de style de la page : certains widgets (dans la zone de
-    // defilement) sont "polis" avant d'avoir un parent, donc sans style.
-    {
-        const QString qss = ui->PEvenement->styleSheet();
-        ui->PEvenement->setStyleSheet(QString());
-        ui->PEvenement->setStyleSheet(qss);
+    // Feuille de style claire d'origine (page PEvenement du .ui) : base du theme clair / sombre
+    m_qssClairEvenement = ui->PEvenement->styleSheet();
+
+    // Fond atelier : photo derriere le contenu, avec le voile gere par le theme clair/sombre.
+    ui->scrollEvenement->viewport()->setAutoFillBackground(false);
+    ui->contenuEvenement->setAutoFillBackground(false);
+    ui->scrollRightEvt->viewport()->setAutoFillBackground(false);
+    ui->scrollContentsEvt->setAutoFillBackground(false);
+    new FondEvenement(ui->contenuEvenement, ui->contentFrameEvt, [this]() { return m_themeSombreEvenement; });
+
+    // Conserver le placement demande : Calendrier sur la ligne d'actions, apres Supprimer.
+    auto *actionsEvenement = ui->pageEvenementsEvt->findChild<QHBoxLayout *>("layout7Evt");
+    auto *ligneOutilsEvenement = ui->pageEvenementsEvt->findChild<QHBoxLayout *>("layoutCalendrierEvt");
+    if (actionsEvenement && ligneOutilsEvenement) {
+        ligneOutilsEvenement->removeWidget(ui->btnCalendrierEvt);
+        ui->lineSearchEvt->setMinimumWidth(220);
+        ui->lineSearchEvt->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        actionsEvenement->addWidget(ui->btnCalendrierEvt);
     }
 
-    // Utilisateur connecte dans la barre laterale (remplace le nom fige du .ui)
-    ui->lblUserNameEvt->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lblUserRoleEvt->setText(m_employeConnecte.poste());
+    const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
+    const QString role = m_employeConnecte.poste();
+    appliquerSidebarAtelier(ui->sidebarEvt, ui->lblLogoEvt, ui->lblUserNameEvt, ui->lblUserRoleEvt,
+                            ui->btnNavDeconnexionEvt,
+                            {{ui->btnNavServicesEvt, {"Services", "⚙️"}},
+                             {ui->btnNavClientsEvt, {"Clients", "👥"}},
+                             {ui->btnNavEmployesEvt, {"Employés", "👤"}},
+                             {ui->btnNavMatieresEvt, {"Matières premières", "🧵"}},
+                             {ui->btnNavArticlesEvt, {"Articles", "👗"}},
+                             {ui->btnNavEvenementsEvt, {"Événements", "🗓️"}}},
+                            ui->btnNavEvenementsEvt, name, role);
 
     const QLocale fr(QLocale::French, QLocale::France);
     ui->calendarEvt->setLocale(fr);
     ui->dateEditEvt->setLocale(fr);
+
+    // Statuts : ceux autorises par la base (contrainte CHECK CK_EVENEMENT_STATUT)
+    {
+        const QStringList statuts = Evenement::statutsAutorises();
+        const QString tous = ui->comboStatutEvt->count() ? ui->comboStatutEvt->itemText(0) : QStringLiteral("Tous");
+        const QSignalBlocker b1(ui->comboStatutEvt), b2(ui->comboStatutFormEvt);
+        ui->comboStatutEvt->clear();
+        ui->comboStatutEvt->addItem(tous);
+        ui->comboStatutEvt->addItems(statuts);
+        ui->comboStatutFormEvt->clear();
+        ui->comboStatutFormEvt->addItems(statuts);
+    }
+
+    // Fiche : « Nom » n'accepte que des lettres (la saisie de chiffres est bloquee)
+    ui->lineNomEvt->setValidator(new QRegularExpressionValidator(QRegularExpression(kRegexNomEvenement), this));
+
+    ui->tableEventsEvt->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    connect(ui->tableEventsEvt->horizontalHeader(), &QHeaderView::sectionResized, this,
+            [this](int col, int, int) { if (col == 7) ajusterLignesEvenements(); });
 
     // Connexions vers les slots de MainWindow (celles entre widgets restent dans le .ui)
     connect(ui->btnEnregistrerEvt,  &QPushButton::clicked, this, &MainWindow::enregistrerEvenement);
@@ -4671,7 +5049,7 @@ void MainWindow::initialiserModuleEvenement()
     connect(ui->lineSearchEvt, &QLineEdit::textChanged, this, &MainWindow::rechercherEvenements);
     connect(ui->comboTriEvt, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::trierEvenements);
-    for (QComboBox *c : { ui->comboStatutEvt, ui->comboTypeEvt, ui->comboLieuEvt })
+    for (QComboBox *c : { ui->comboStatutEvt, ui->comboTypeEvt, ui->comboLieuEvt, ui->comboClientEvt })
         connect(c, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::filtrerEvenements);
 
     connect(ui->btnAjouterEvt,       &QPushButton::clicked, this, &MainWindow::onAjouterEvenementClicked);
@@ -4681,38 +5059,87 @@ void MainWindow::initialiserModuleEvenement()
     connect(ui->calendarEvt,         &QCalendarWidget::clicked,           this, &MainWindow::onCalendrierEvenementClicked);
     connect(ui->calendarEvt,         &QCalendarWidget::selectionChanged,  this, &MainWindow::majListeJourEvenement);
 
-    // Navigation interne : menu lateral "Evenements" (tableau de bord) / bouton "Calendrier" (sous la recherche)
-    connect(ui->btnNavEvenementsEvt, &QPushButton::clicked, this, &MainWindow::afficherListeEvenements);
-    connect(ui->btnCalendrierEvt,    &QPushButton::clicked, this, &MainWindow::afficherCalendrierEvenements);
+    // Navigation interne : menu lateral "Evenements" (tableau de bord) / boutons sous la recherche
+    connect(ui->btnNavEvenementsEvt,     &QPushButton::clicked, this, &MainWindow::afficherListeEvenements);
+    connect(ui->btnCalendrierEvt,        &QPushButton::clicked, this, &MainWindow::afficherCalendrierEvenements);
+    connect(ui->btnParTypeEvt,           &QPushButton::clicked, this, &MainWindow::afficherEvenementsParType);
+    connect(ui->btnParLieuEvt,           &QPushButton::clicked, this, &MainWindow::afficherEvenementsParLieu);
+    connect(ui->btnClientsInvitesEvt,    &QPushButton::clicked, this, &MainWindow::afficherClientsEvenement);
     // Page "Calendrier" : ouvrir un evenement du jour dans la fiche
-    connect(ui->listJourEvt,         &QListWidget::itemDoubleClicked, this, &MainWindow::onJourEvenementActivated);
-    connect(ui->btnOuvrirFicheEvt,   &QPushButton::clicked,           this, &MainWindow::ouvrirEvenementDuJour);
+    connect(ui->listJourEvt,             &QListWidget::itemDoubleClicked, this, &MainWindow::onJourEvenementActivated);
+    connect(ui->btnOuvrirFicheEvt,       &QPushButton::clicked,           this, &MainWindow::ouvrirEvenementDuJour);
 
-    // A chaque retour sur cette page : menu lateral sur "Evenements" et liste (pas le calendrier)
+    // Exports PDF : bon de reservation (evenement selectionne / client selectionne) et liste des clients
+    for (QPushButton *b : { ui->btnExportPdfEvt, ui->btnExportPdfEventsEvt }) {
+        b->setIcon(iconePdfEvenement());
+        b->setIconSize(QSize(20, 20));
+    }
+    connect(ui->btnExportPdfEventsEvt, &QPushButton::clicked, this, &MainWindow::exporterBonReservationEvenement);
+    connect(ui->btnExportPdfEvt,       &QPushButton::clicked, this, &MainWindow::exporterBonReservationClient);
+    connect(ui->btnTousClientsEvt,     &QPushButton::clicked, this, &MainWindow::onTousLesClientsEvenement);
+    ui->tableClientsEvt->horizontalHeader()->setStretchLastSection(true);
+    connect(ui->lineSearchClientsEvt, &QLineEdit::textChanged, this, [this]() { remplirClientsEvenement(); });
+
+    // Clients partages avec le module Clients (table CLIENT)
+    connect(ui->btnAjouterClientEvt,   &QPushButton::clicked, this, &MainWindow::ajouterClientEvenement);
+    connect(ui->btnModifierClientEvt,  &QPushButton::clicked, this, &MainWindow::modifierClientEvenement);
+    connect(ui->btnSupprimerClientEvt, &QPushButton::clicked, this, &MainWindow::supprimerClientEvenement);
+    connect(ui->btnNouveauClientEvt,   &QPushButton::clicked, this, &MainWindow::nouveauClientDepuisFicheEvenement);
+    connect(ui->tableClientsEvt, &QTableWidget::cellDoubleClicked, this, [this]() { modifierClientEvenement(); });
+
+    // Affiche generee par IA
+    m_afficheService = new PosterService(this);
+    connect(m_afficheService, &PosterService::finished, this, &MainWindow::onAfficheEvenementTerminee);
+    connect(ui->btnGenererAfficheEvt, &QPushButton::clicked, this, &MainWindow::genererAfficheEvenement);
+    connect(ui->btnVoirAfficheEvt,    &QPushButton::clicked, this, &MainWindow::voirAfficheEvenement);
+    connect(ui->btnParamIAEvt,        &QPushButton::clicked, this, &MainWindow::parametresIAEvenement);
+
+    // Interrupteur Light / Dark (coche = mode sombre) : ne concerne que la page Evenements
+    connect(ui->btnThemeEvt, &QAbstractButton::toggled, this, [this](bool sombre) {
+        appliquerThemeEvenement(sombre);
+        QSettings().setValue("evenements/themeSombre", sombre);
+    });
+
+    // Liaison client : colonne EVENEMENT.ID_CLIENT (creee si besoin) ; sinon la liste est desactivee
+    if (!Evenement::liaisonClientDisponible()) {
+        ui->comboClientFormEvt->setEnabled(false);
+        ui->btnNouveauClientEvt->setEnabled(false);
+        ui->comboClientFormEvt->setToolTip("Liaison client indisponible : exécutez le script "
+                                           "Evenements/ajout_client_evenement.sql dans la base Oracle.");
+    }
+
+    // A chaque retour sur cette page : menu lateral sur "Evenements", tableau de bord, et donnees
+    // relues (un client a pu etre ajoute ou renomme dans le module Clients)
     connect(ui->SWSmartStitch, &QStackedWidget::currentChanged, this, [this](int index) {
         if (index == PageEvenement) {
             ui->btnNavEvenementsEvt->setChecked(true);
             ui->stackPagesEvt->setCurrentWidget(ui->pageEvenementsEvt);
+            chargerClientsEvenement();
+            chargerEvenements();
+            rafraichirEvenements(m_idEvenementCourant);
         }
     });
 
+    chargerClientsEvenement();
     chargerEvenements();
     ui->calendarEvt->setSelectedDate(dateInitialeCalendrierEvenement());
     viderFicheEvenement();
     rafraichirEvenements();
     if (ui->tableEventsEvt->rowCount() > 0)
         ui->tableEventsEvt->selectRow(0);
+
+    // theme enregistre (clair par defaut) : applique aussi la feuille de style du fond
+    appliquerThemeEvenement(QSettings().value("evenements/themeSombre", false).toBool());
 }
 
 // ======================================================================
-//  Données : table Oracle EVENEMENT (via la classe Evenement)
+//  Données : tables Oracle EVENEMENT et CLIENT (via les classes Evenement et Client)
 // ======================================================================
-// Dossier de l'application : copie locale des affiches (images) choisies dans la fiche.
+// Dossier de l'application : copies locales des images, des affiches et des photos des clients.
 QString MainWindow::dossierDonneesEvenement() const
 {
-    QString d = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/evenements";
-    if (d.isEmpty())
-        d = QDir::homePath() + "/.smartstitch_evenements";
+    QString d = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    d = d.isEmpty() ? QDir::homePath() + "/.smartstitch_evenements" : d + "/evenements";
     QDir().mkpath(d);
     return d;
 }
@@ -4722,10 +5149,17 @@ void MainWindow::chargerEvenements()
     m_evenements = Evenement::afficher();
     if (m_evenements.isEmpty() && !Evenement::derniereErreur().isEmpty()) {
         qWarning() << "Evenements : lecture impossible :" << Evenement::derniereErreur();
-        QMessageBox::warning(this, "Événements",
+        QMessageBox::warning(ui->PEvenement, "Événements",
                              "Impossible de lire les événements dans la base de données.\n"
                              "Vérifiez que le script Oracle v5 a bien été exécuté (table EVENEMENT).");
     }
+}
+
+void MainWindow::chargerClientsEvenement()
+{
+    m_clientsEvenement = Evenement::listerClients();
+    if (m_clientsEvenement.isEmpty() && !Evenement::derniereErreur().isEmpty())
+        qWarning() << "Evenements : lecture des clients impossible :" << Evenement::derniereErreur();
 }
 
 const Evenement *MainWindow::trouverEvenementParId(int id) const
@@ -4736,11 +5170,22 @@ const Evenement *MainWindow::trouverEvenementParId(int id) const
     return nullptr;
 }
 
+const ClientEvenement *MainWindow::trouverClientEvenement(int id) const
+{
+    if (id <= 0)
+        return nullptr;
+    for (const ClientEvenement &c : m_clientsEvenement)
+        if (c.id == id)
+            return &c;
+    return nullptr;
+}
+
 // ======================================================================
 //  Rafraîchissement de l'affichage
 // ======================================================================
 void MainWindow::rafraichirEvenements(int selectId)
 {
+    majComboClientsEvenement();
     majCombosFiltreEvenement();
     remplirTableEvenements(selectId >= 0 ? selectId : m_idEvenementCourant);
     majCartesEvenement();
@@ -4748,6 +5193,8 @@ void MainWindow::rafraichirEvenements(int selectId)
     majLieuxEvenement();
     majMarquesCalendrierEvenement();
     majListeJourEvenement();
+    remplirClientsEvenement();
+    majAfficheEvenementUi();
 }
 
 QVector<Evenement> MainWindow::evenementsFiltresTries() const
@@ -4756,20 +5203,21 @@ QVector<Evenement> MainWindow::evenementsFiltresTries() const
     QVector<Evenement> res;
     for (const Evenement &e : m_evenements) {
         if (!q.isEmpty()) {
-            const QString hay = e.nom() + " " + e.type() + " " + e.lieu() + " " + e.statut();
+            const QString hay = e.nom() + " " + e.type() + " " + e.lieu() + " " + e.nomClient() + " " + e.statut();
             if (!hay.contains(q, Qt::CaseInsensitive))
                 continue;
         }
-        if (ui->comboStatutEvt->currentIndex() > 0 && e.statut() != ui->comboStatutEvt->currentText()) continue;
-        if (ui->comboTypeEvt->currentIndex() > 0   && e.type()   != ui->comboTypeEvt->currentText())   continue;
-        if (ui->comboLieuEvt->currentIndex() > 0   && e.lieu()   != ui->comboLieuEvt->currentText())   continue;
+        if (ui->comboStatutEvt->currentIndex() > 0 && e.statut()    != ui->comboStatutEvt->currentText()) continue;
+        if (ui->comboTypeEvt->currentIndex() > 0   && e.type()      != ui->comboTypeEvt->currentText())   continue;
+        if (ui->comboLieuEvt->currentIndex() > 0   && e.lieu()      != ui->comboLieuEvt->currentText())   continue;
+        if (ui->comboClientEvt->currentIndex() > 0 && e.nomClient() != ui->comboClientEvt->currentText()) continue;
         res.push_back(e);
     }
 
     // ----- tri -----
     const int mode = ui->comboTriEvt->currentIndex();
     const QDate today = QDate::currentDate();
-    QHash<QString, int> perLieu;                       // = panneau « Événements par lieu »
+    QHash<QString, int> perLieu;                       // = page « Événements par lieu »
     for (const Evenement &e : m_evenements)
         ++perLieu[e.lieu()];
     QCollator col{ QLocale(QLocale::French) };         // départage les lieux ex æquo (é = e)
@@ -4781,28 +5229,39 @@ QVector<Evenement> MainWindow::evenementsFiltresTries() const
     };
     auto less = [&](const Evenement &a, const Evenement &b) -> bool {
         switch (mode) {
-        case 2:                                         // Lieu : le plus d'événements d'abord
+        case 0:                                         // Ordre d'ajout : chaque nouvel événement à la fin
+            return a.id() < b.id();
+        case 3:                                         // Lieu : le plus d'événements d'abord
             if (perLieu[a.lieu()] != perLieu[b.lieu()]) return perLieu[a.lieu()] > perLieu[b.lieu()];
             if (a.lieu() != b.lieu()) return col.compare(a.lieu(), b.lieu()) < 0;
             return a.date() < b.date();
-        default:                                        // Date (0 : proche → lointaine, 1 : inverse)
+        default:                                        // Date (1 : proche → lointaine, 2 : inverse)
             if (dist(a) != dist(b)) return dist(a) < dist(b);
-            if (a.date() != b.date())   return a.date() < b.date();
+            if (a.date() != b.date()) return a.date() < b.date();
             return a.heure() < b.heure();
         }
     };
-    const bool reverse = (mode == 1);                   // Date : la plus lointaine → la plus proche
+    const bool reverse = (mode == 2);                   // Date : la plus lointaine → la plus proche
     std::stable_sort(res.begin(), res.end(), [&](const Evenement &a, const Evenement &b) {
         return reverse ? less(b, a) : less(a, b);
     });
     return res;
 }
 
+int MainWindow::largeurBadgeEvenement(const QString &statut)
+{
+    QFont f;                                           // même police que le badge (QSS : 12px, gras)
+    f.setPixelSize(12);
+    f.setBold(true);
+    return QFontMetrics(f).horizontalAdvance(statut) + 24 /* padding 2×12 */ + 16 /* marge de sécurité */;
+}
+
 QWidget *MainWindow::creerBadgeEvenement(const QString &statut)
 {
     auto *lbl = new QLabel(statut);
     lbl->setAlignment(Qt::AlignCenter);
-    lbl->setProperty("badge", cleBadgeEvenement(statut));       // stylé par le QSS du .ui
+    lbl->setProperty("badge", cleBadgeEvenement(statut));       // stylé par le QSS de la page
+    lbl->setMinimumWidth(largeurBadgeEvenement(statut));        // le mot s'affiche toujours en entier
     auto *wrap = new QWidget;
     wrap->setObjectName("badgeWrapEvt");
     wrap->setStyleSheet("QWidget#badgeWrapEvt { background: transparent; }");
@@ -4814,6 +5273,7 @@ QWidget *MainWindow::creerBadgeEvenement(const QString &statut)
 
 void MainWindow::remplirTableEvenements(int selectId)
 {
+    // Colonnes : 0 Nom | 1 Type | 2 Date | 3 Heure | 4 Lieu | 5 Client (+ photo) | 6 Statut | 7 Description
     QTableWidget *t = ui->tableEventsEvt;
     m_evenementsVisibles = evenementsFiltresTries();
 
@@ -4824,37 +5284,86 @@ void MainWindow::remplirTableEvenements(int selectId)
     int target = -1;
     for (int r = 0; r < m_evenementsVisibles.size(); ++r) {
         const Evenement &e = m_evenementsVisibles[r];
-        const QStringList cells = { QString::number(e.id()), e.nom(), e.type(),
-                                    e.date().toString(kFormatDateEvenement), e.lieu() };
-        for (int c = 0; c < cells.size(); ++c)
-            t->setItem(r, c, new QTableWidgetItem(cells[c]));
-        t->setCellWidget(r, 5, creerBadgeEvenement(e.statut()));
+        const QStringList cells = { e.nom(), e.type(), e.date().toString(kFormatDateEvenement), e.heure(),
+                                    e.lieu(), e.nomClient(), QString(), e.description() };
+        for (int c = 0; c < cells.size(); ++c) {
+            if (c == 6) continue;                          // Statut : badge (widget)
+            auto *it = new QTableWidgetItem(cells[c]);
+            it->setToolTip(cells[c]);                      // texte complet au survol
+            it->setTextAlignment((c == 2 || c == 3 ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter);
+            if (c == 0) {                                  // le nom ressort
+                QFont f = it->font();
+                f.setBold(true);
+                it->setFont(f);
+            }
+            if (c == 5 && !e.nomClient().isEmpty()) {
+                // photo du client (sinon image de l'événement), affichée avec son nom
+                QString photo = photoClientEvenement(e.idClient());
+                if (photo.isEmpty() && !e.imageAffiche().isEmpty() && QFileInfo::exists(e.imageAffiche()))
+                    photo = e.imageAffiche();
+                if (!photo.isEmpty())
+                    it->setIcon(QIcon(QPixmap(photo).scaled(34, 34, Qt::KeepAspectRatioByExpanding,
+                                                            Qt::SmoothTransformation)));
+            }
+            t->setItem(r, c, it);
+        }
+        t->setCellWidget(r, 6, creerBadgeEvenement(e.statut()));
         if (e.id() == selectId)
             target = r;
     }
-    if (target >= 0)
+
+    // largeurs : tout est visible (défilement horizontal si la fenêtre est étroite)
+    QHeaderView *h = t->horizontalHeader();
+    for (int c = 0; c < 6; ++c)
+        h->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    int badgeW = 0;                                        // Statut : largeur du plus long mot
+    for (const QString &s : Evenement::statutsAutorises())
+        badgeW = std::max(badgeW, largeurBadgeEvenement(s));
+    h->setSectionResizeMode(6, QHeaderView::Interactive);
+    h->resizeSection(6, std::max(badgeW + 8 /* marges du widget */ + 28 /* padding cellule */, 120));
+    h->setSectionResizeMode(7, QHeaderView::Interactive);  // Description : large, avec retour à la ligne
+    h->resizeSection(7, std::max(h->sectionSize(7), 380));
+    ajusterLignesEvenements();
+
+    if (target >= 0) {
         t->selectRow(target);
+        t->scrollToItem(t->item(target, 0));
+    }
     t->blockSignals(old);
+}
+
+void MainWindow::ajusterLignesEvenements()
+{
+    // hauteur des lignes : s'adapte à la description complète (min 44 px)
+    QTableWidget *t = ui->tableEventsEvt;
+    t->resizeRowsToContents();
+    for (int r = 0; r < t->rowCount(); ++r)
+        t->setRowHeight(r, std::max(44, t->rowHeight(r)));
 }
 
 void MainWindow::majCombosFiltreEvenement()
 {
-    // liste des lieux : valeurs distinctes presentes dans la base (premier item = "Tous les lieux")
-    QComboBox *combo = ui->comboLieuEvt;
-    const QString first = combo->count() ? combo->itemText(0) : QString();
-    const QString cur = combo->currentText();
-    QStringList values;
-    for (const Evenement &e : m_evenements)
-        if (!e.lieu().isEmpty() && !values.contains(e.lieu()))
-            values << e.lieu();
-    values.sort(Qt::CaseInsensitive);
+    // listes des lieux et des clients : valeurs distinctes des événements (premier item = « Tous… »)
+    struct Spec { QComboBox *combo; QString (Evenement::*champ)() const; };
+    const Spec specs[] = { { ui->comboLieuEvt, &Evenement::lieu }, { ui->comboClientEvt, &Evenement::nomClient } };
+    for (const Spec &s : specs) {
+        const QString first = s.combo->count() ? s.combo->itemText(0) : QString();
+        const QString cur = s.combo->currentText();
+        QStringList values;
+        for (const Evenement &e : m_evenements) {
+            const QString v = (e.*s.champ)();
+            if (!v.isEmpty() && !values.contains(v))
+                values << v;
+        }
+        values.sort(Qt::CaseInsensitive);
 
-    const bool old = combo->blockSignals(true);
-    combo->clear();
-    combo->addItem(first);
-    combo->addItems(values);
-    combo->setCurrentIndex(qMax(0, combo->findText(cur)));
-    combo->blockSignals(old);
+        const bool old = s.combo->blockSignals(true);
+        s.combo->clear();
+        s.combo->addItem(first);
+        s.combo->addItems(values);
+        s.combo->setCurrentIndex(qMax(0, s.combo->findText(cur)));
+        s.combo->blockSignals(old);
+    }
 }
 
 void MainWindow::majCartesEvenement()
@@ -4881,8 +5390,8 @@ void MainWindow::majBarresEvenement()
     for (const Evenement &e : m_evenements)
         maxT = std::max(maxT, ++byType[e.type()]);
     for (int i = 0; i < kTypesEvenement.size(); ++i) {
-        auto *bar = findChild<QProgressBar *>(QString("barT%1Evt").arg(i));
-        auto *val = findChild<QLabel *>(QString("lblValT%1Evt").arg(i));
+        auto *bar = ui->PEvenement->findChild<QProgressBar *>(QString("barT%1Evt").arg(i));
+        auto *val = ui->PEvenement->findChild<QLabel *>(QString("lblValT%1Evt").arg(i));
         const int n = byType.value(kTypesEvenement[i], 0);
         if (bar) { bar->setMaximum(maxT + 1); bar->setValue(n); }
         if (val) val->setText(QString::number(n));
@@ -4922,14 +5431,100 @@ void MainWindow::majMarquesCalendrierEvenement()
 {
     ui->calendarEvt->setDateTextFormat(QDate(), QTextCharFormat());   // efface tout
     QTextCharFormat fmt;
-    fmt.setBackground(QColor("#dce9f7"));
-    fmt.setForeground(QColor("#17375e"));
+    fmt.setBackground(QColor(m_themeSombreEvenement ? "#2b4468" : "#dce9f7"));
+    fmt.setForeground(QColor(m_themeSombreEvenement ? "#cfe3fa" : "#17375e"));
     fmt.setFontWeight(QFont::Bold);
     for (const Evenement &e : m_evenements) {
         const QDate d = e.date();
         if (d.isValid())
             ui->calendarEvt->setDateTextFormat(d, fmt);
     }
+}
+
+// ======================================================================
+//  Fond « Atelier » et thème clair / sombre (page Événements uniquement)
+// ======================================================================
+QString MainWindow::styleFondEvenement() const
+{
+    // Rendu « photo d'atelier » : la photo couvre toute la page ; la barre latérale devient une
+    // vitre bleu marine translucide, les panneaux vides sont transparents, les cartes / champs / lignes
+    // du tableau restent des surfaces crème légèrement translucides.
+    QString qss = QStringLiteral(
+        "\nQWidget#PEvenement, QWidget#contenuEvenement, QScrollArea#scrollEvenement, QFrame#contentFrameEvt,"
+        " QStackedWidget#stackPagesEvt { background: transparent; }"
+        "\nQScrollArea#scrollEvenement > QWidget { background: transparent; }"
+        "\nQScrollArea#scrollRightEvt, QScrollArea#scrollRightEvt > QWidget, QScrollArea#scrollRightEvt > QWidget > QWidget,"
+        " QWidget#scrollContentsEvt { background: transparent; }");
+    const QString titres = QStringLiteral(
+        "QLabel#lblTitleEvt, QLabel#lblClientsPageTitleEvt, QLabel#lblCalPageTitleEvt, QLabel#lblTypePageTitleEvt,"
+        " QLabel#lblLieuPageTitleEvt, QLabel#lblSubtitleEvt, QLabel#lblCalPageSubtitleEvt, QLabel#lblTypePageSubtitleEvt,"
+        " QLabel#lblLieuPageSubtitleEvt, QLabel#lblClientsPageSubtitleEvt, QLabel#lblTriEvt, QLabel#lblNbClientsEvt");
+    const QString sousTitres = QStringLiteral(
+        "QLabel#lblSubtitleEvt, QLabel#lblCalPageSubtitleEvt, QLabel#lblTypePageSubtitleEvt, QLabel#lblLieuPageSubtitleEvt,"
+        " QLabel#lblClientsPageSubtitleEvt, QLabel#lblTriEvt, QLabel#lblNbClientsEvt");
+    if (m_themeSombreEvenement) {
+        qss += "\nQFrame#sidebarEvt { background: rgba(17, 24, 35, 175); }\n" + titres
+             + " { background: rgba(17, 24, 35, 190); color: #e3e9f0; border-radius: 8px; padding: 2px 10px; }";
+        return qss + QLatin1Char('\n');
+    }
+    qss += "\nQFrame#sidebarEvt { background: rgba(23, 55, 94, 185); }"
+           // titres et sous-titres posés sur la photo : pastille crème translucide pour rester lisibles
+           "\n" + titres + " { background: rgba(255, 252, 247, 215); border-radius: 8px; padding: 2px 10px; }"
+           // textes posés directement sur la photo : plus foncés et plus gras pour rester lisibles
+           "\n" + sousTitres + " { color: #1c2b3a; font-weight: 700; }"
+           // cartes : crème légèrement translucide
+           "\nQFrame[cssClass=\"card\"] { background: rgba(255, 252, 247, 235); }"
+           // fiche (panneau de droite) : vitre claire, bordure fine, étiquettes en gras
+           "\nQFrame#frameFicheEvt { background: rgba(255, 252, 247, 225); border: 1px solid rgba(255, 255, 255, 200); }"
+           "\nQLabel#lblFicheTitleEvt, QLabel#lblFNomEvt, QLabel#lblFTypeEvt, QLabel#lblFStatutEvt, QLabel#lblFDateEvt,"
+           " QLabel#lblFHeureEvt, QLabel#lblFLieuEvt, QLabel#lblFCapaciteEvt, QLabel#lblFClientEvt, QLabel#lblFDescEvt,"
+           " QLabel#lblFImageEvt, QLabel#lblFAfficheEvt { color: #1c2b3a; font-weight: 700; }"
+           // champs : crème
+           "\nQLineEdit, QComboBox, QDateEdit, QTimeEdit, QSpinBox#spinCapaciteEvt, QPlainTextEdit { background: rgba(253, 249, 243, 240); }"
+           // tableaux : corps transparent (la photo se voit sous les lignes), lignes crème
+           "\nQTableWidget { background: transparent; alternate-background-color: rgba(250, 244, 236, 235); }"
+           "\nQTableWidget::item { background: rgba(255, 252, 247, 235); }"
+           "\nQTableWidget::item:alternate { background: rgba(250, 244, 236, 235); }"
+           "\nQTableWidget::item:selected { background: #dce9f7; color: #1c2b3a; }";
+    return qss + QLatin1Char('\n');
+}
+
+void MainWindow::appliquerThemeEvenement(bool sombre)
+{
+    m_themeSombreEvenement = sombre;
+
+    // palette de la page seulement (flèches des listes, boutons des champs…) : les autres modules
+    // gardent la leur
+    QPalette pal = style()->standardPalette();
+    if (sombre) {
+        pal.setColor(QPalette::Window,          QColor("#111823"));
+        pal.setColor(QPalette::WindowText,      QColor("#e3e9f0"));
+        pal.setColor(QPalette::Base,            QColor("#1a2433"));
+        pal.setColor(QPalette::AlternateBase,   QColor("#1e2a3a"));
+        pal.setColor(QPalette::Text,            QColor("#e3e9f0"));
+        pal.setColor(QPalette::Button,          QColor("#1a2433"));
+        pal.setColor(QPalette::ButtonText,      QColor("#e3e9f0"));
+        pal.setColor(QPalette::ToolTipBase,     QColor("#1a2433"));
+        pal.setColor(QPalette::ToolTipText,     QColor("#e3e9f0"));
+        pal.setColor(QPalette::PlaceholderText, QColor("#7d8a99"));
+        pal.setColor(QPalette::Highlight,       QColor("#2f5f9a"));
+        pal.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+        pal.setColor(QPalette::Disabled, QPalette::Text,       QColor("#5b6776"));
+        pal.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#5b6776"));
+    }
+    ui->PEvenement->setPalette(pal);
+
+    ui->PEvenement->setStyleSheet(QString());                  // force le recalcul du style
+    ui->PEvenement->setStyleSheet((sombre ? styleSombreEvenement(m_qssClairEvenement) : m_qssClairEvenement)
+                                  + styleFondEvenement());
+    ui->contenuEvenement->update();
+
+    {
+        const QSignalBlocker bloque(ui->btnThemeEvt);          // pas de boucle toggled -> appliquerTheme
+        ui->btnThemeEvt->setDark(sombre, m_themeEvenementPret); // sans animation au démarrage
+    }
+    m_themeEvenementPret = true;
+    majMarquesCalendrierEvenement();
 }
 
 // ======================================================================
@@ -4954,9 +5549,11 @@ void MainWindow::viderFicheEvenement()
     ui->timeEditEvt->setTime(QTime(18, 0));
     ui->lineLieuEvt->clear();
     ui->spinCapaciteEvt->setValue(50);
+    ui->comboClientFormEvt->setCurrentIndex(0);
     ui->textDescriptionEvt->clear();
     definirApercuEvenement(QString());
     ui->lblFicheTitleEvt->setText("📅  Fiche événement");
+    majAfficheEvenementUi();
 }
 
 void MainWindow::remplirFicheEvenement(const Evenement &e)
@@ -4970,12 +5567,14 @@ void MainWindow::remplirFicheEvenement(const Evenement &e)
     ui->timeEditEvt->setTime(t.isValid() ? t : QTime(18, 0));
     ui->lineLieuEvt->setText(e.lieu());
     ui->spinCapaciteEvt->setValue(e.capacite() > 0 ? e.capacite() : 50);
+    selectionnerClientFicheEvenement(e.idClient());
     ui->textDescriptionEvt->setPlainText(e.description());
     m_imageEvenementCourante = e.imageAffiche();
     definirApercuEvenement(m_imageEvenementCourante);
     ui->lblFicheTitleEvt->setText(QString("📅  Fiche événement  #%1").arg(e.id()));
     if (d.isValid())
         ui->calendarEvt->setSelectedDate(d);
+    majAfficheEvenementUi();
 }
 
 Evenement MainWindow::donneesFicheEvenement()
@@ -4988,6 +5587,9 @@ Evenement MainWindow::donneesFicheEvenement()
     e.setHeure(ui->timeEditEvt->time().toString("HH:mm"));
     e.setLieu(ui->lineLieuEvt->text().trimmed());
     e.setCapacite(ui->spinCapaciteEvt->value());
+    const ClientEvenement *cl = trouverClientEvenement(ui->comboClientFormEvt->currentData().toInt());
+    e.setIdClient(cl ? cl->id : 0);                    // le nom vient toujours de la table CLIENT
+    e.setNomClient(cl ? cl->nomComplet() : QString());
     e.setDescription(ui->textDescriptionEvt->toPlainText().trimmed());
     e.setImageAffiche(copierImageEvenement(m_imageEvenementCourante));
     return e;
@@ -5008,7 +5610,7 @@ void MainWindow::definirApercuEvenement(const QString &path)
 
 QString MainWindow::copierImageEvenement(const QString &path) const
 {
-    // copie l'affiche dans le dossier de données pour que le chemin reste valide
+    // copie l'image dans le dossier de données pour que le chemin reste valide
     if (path.isEmpty() || !QFileInfo::exists(path))
         return QString();
     const QString dir = dossierDonneesEvenement() + "/images";
@@ -5046,7 +5648,7 @@ void MainWindow::onCalendrierEvenementClicked(const QDate &date)
 }
 
 // ======================================================================
-//  Navigation et page « Calendrier »
+//  Navigation : tableau de bord, Calendrier, par type, par lieu, clients invités
 // ======================================================================
 void MainWindow::afficherListeEvenements()
 {
@@ -5057,6 +5659,24 @@ void MainWindow::afficherCalendrierEvenements()
 {
     ui->stackPagesEvt->setCurrentWidget(ui->pageCalendrierEvt);
     majListeJourEvenement();
+}
+
+void MainWindow::afficherEvenementsParType()
+{
+    majBarresEvenement();
+    ui->stackPagesEvt->setCurrentWidget(ui->pageParTypeEvt);
+}
+
+void MainWindow::afficherEvenementsParLieu()
+{
+    majLieuxEvenement();
+    ui->stackPagesEvt->setCurrentWidget(ui->pageParLieuEvt);
+}
+
+void MainWindow::afficherClientsEvenement()
+{
+    remplirClientsEvenement();
+    ui->stackPagesEvt->setCurrentWidget(ui->pageClientsEvt);
 }
 
 void MainWindow::majListeJourEvenement()
@@ -5108,9 +5728,9 @@ void MainWindow::ouvrirEvenementDansFiche(int id)
     for (const Evenement &v : std::as_const(m_evenementsVisibles))
         if (v.id() == id) { visible = true; break; }
     if (!visible)
-        onReinitialiserEvenementClicked();                      // un filtre ou une recherche masque l'événement
+        onReinitialiserEvenementClicked();                   // un filtre ou une recherche masque l'événement
 
-    ui->btnNavEvenementsEvt->setChecked(true);     // retour au tableau de bord
+    ui->btnNavEvenementsEvt->setChecked(true);               // retour au tableau de bord
     ui->stackPagesEvt->setCurrentWidget(ui->pageEvenementsEvt);
     for (int r = 0; r < m_evenementsVisibles.size(); ++r) {
         if (m_evenementsVisibles[r].id() == id) {
@@ -5141,7 +5761,7 @@ void MainWindow::onAnnulerEvenementClicked()
 
 void MainWindow::onReinitialiserEvenementClicked()
 {
-    for (QComboBox *c : { ui->comboStatutEvt, ui->comboTypeEvt, ui->comboLieuEvt, ui->comboTriEvt }) {
+    for (QComboBox *c : { ui->comboStatutEvt, ui->comboTypeEvt, ui->comboLieuEvt, ui->comboClientEvt, ui->comboTriEvt }) {
         const bool old = c->blockSignals(true);
         c->setCurrentIndex(0);
         c->blockSignals(old);
@@ -5153,7 +5773,7 @@ void MainWindow::onReinitialiserEvenementClicked()
 void MainWindow::modifierEvenement()
 {
     if (idEvenementSelectionne() < 0 && m_idEvenementCourant < 0) {
-        QMessageBox::information(this, "Modifier", "Sélectionnez d'abord un événement dans le tableau.");
+        QMessageBox::information(ui->PEvenement, "Modifier", "Sélectionnez d'abord un événement dans le tableau.");
         return;
     }
     ui->lblFicheTitleEvt->setText(QString("✏️  Modification  #%1").arg(m_idEvenementCourant));
@@ -5164,12 +5784,12 @@ void MainWindow::supprimerEvenement()
     const int id = idEvenementSelectionne();
     const Evenement *e = trouverEvenementParId(id);
     if (!e) {
-        QMessageBox::information(this, "Supprimer", "Sélectionnez d'abord un événement dans le tableau.");
+        QMessageBox::information(ui->PEvenement, "Supprimer", "Sélectionnez d'abord un événement dans le tableau.");
         return;
     }
     QMessageBox box(QMessageBox::Question, "Supprimer",
                     QString("Voulez-vous vraiment supprimer « %1 » ?").arg(e->nom()),
-                    QMessageBox::Yes | QMessageBox::No, this);
+                    QMessageBox::Yes | QMessageBox::No, ui->PEvenement);
     box.button(QMessageBox::Yes)->setText("Oui");
     box.button(QMessageBox::No)->setText("Non");
     if (box.exec() != QMessageBox::Yes)
@@ -5177,9 +5797,15 @@ void MainWindow::supprimerEvenement()
 
     if (!Evenement::supprimer(id)) {
         qWarning() << "Evenements : suppression impossible :" << Evenement::derniereErreur();
-        QMessageBox::critical(this, "Supprimer", "La suppression a échoué.\n" + Evenement::derniereErreur());
+        QMessageBox::critical(ui->PEvenement, "Supprimer", "La suppression a échoué.\n" + Evenement::derniereErreur());
         return;
     }
+    // l'affiche générée disparaît avec l'événement
+    if (m_afficheService && m_afficheService->isRunning() && m_afficheService->runningEventId() == id)
+        m_afficheService->cancel();
+    QFile::remove(cheminAfficheEvenement(id));
+    QSettings().remove(QString("evenements/affiches/%1").arg(id));
+
     chargerEvenements();
     viderFicheEvenement();
     rafraichirEvenements(-1);
@@ -5187,43 +5813,66 @@ void MainWindow::supprimerEvenement()
 
 void MainWindow::enregistrerEvenement()
 {
+    sauvegarderFicheEvenement(false);
+}
+
+// Enregistre la fiche (création ou modification). silencieux = true : pas de message « Enregistré »
+// et pas de génération automatique (utilisé par « Générer l'affiche »). Renvoie false si la fiche est invalide.
+bool MainWindow::sauvegarderFicheEvenement(bool silencieux)
+{
     Evenement e = donneesFicheEvenement();
 
     // controle de saisie (memes regles que les contraintes de la table, cf. Evenement::valider)
     if (e.nom().isEmpty()) {
-        QMessageBox::warning(this, "Champ obligatoire", "Le nom de l'événement est obligatoire.");
+        QMessageBox::warning(ui->PEvenement, "Champ obligatoire", "Le nom de l'événement est obligatoire.");
         ui->lineNomEvt->setFocus();
-        return;
+        return false;
+    }
+    if (!nomEvenementValide(e.nom())) {
+        QMessageBox::warning(ui->PEvenement, "Nom invalide", "Le nom de l'événement ne doit contenir que des lettres.");
+        ui->lineNomEvt->setFocus();
+        return false;
     }
     if (e.lieu().isEmpty()) {
-        QMessageBox::warning(this, "Champ obligatoire", "Le lieu est obligatoire.");
+        QMessageBox::warning(ui->PEvenement, "Champ obligatoire", "Le lieu est obligatoire.");
         ui->lineLieuEvt->setFocus();
-        return;
+        return false;
     }
     QString erreur;
     if (!e.valider(&erreur)) {
-        QMessageBox::warning(this, "Saisie invalide", erreur);
-        return;
+        QMessageBox::warning(ui->PEvenement, "Saisie invalide", erreur);
+        return false;
     }
 
+    const bool nouveau = (m_idEvenementCourant < 0);
     bool ok;
-    if (m_idEvenementCourant < 0) {
+    if (nouveau) {
         ok = e.ajouter();                       // INSERT : renseigne e.id()
     } else {
         e.setId(m_idEvenementCourant);
-        ok = e.modifier();                      // UPDATE
+        ok = e.modifier();                      // UPDATE (l'affiche déjà générée est conservée)
     }
     if (!ok) {
         qWarning() << "Evenements : enregistrement impossible :" << Evenement::derniereErreur();
-        QMessageBox::critical(this, "Enregistrer", "L'enregistrement a échoué.\n" + Evenement::derniereErreur());
-        return;
+        QMessageBox::critical(ui->PEvenement, "Enregistrer", "L'enregistrement a échoué.\n" + Evenement::derniereErreur());
+        return false;
     }
 
     m_idEvenementCourant = e.id();
     chargerEvenements();
     rafraichirEvenements(e.id());
     ui->lblFicheTitleEvt->setText(QString("📅  Fiche événement  #%1").arg(e.id()));
-    QMessageBox::information(this, "Enregistré", "L'événement a été enregistré avec succès.");
+    if (silencieux)
+        return true;
+    QMessageBox::information(ui->PEvenement, "Enregistré", "L'événement a été enregistré avec succès.");
+
+    // Création d'un événement : l'affiche est générée automatiquement (si l'IA est configurée)
+    const PosterSettings reglagesIA = PosterSettings::load();
+    if (nouveau && reglagesIA.configured() && reglagesIA.autoGenerate && !m_afficheService->isRunning()) {
+        if (const Evenement *enregistre = trouverEvenementParId(e.id()))
+            lancerAfficheEvenement(*enregistre, false);
+    }
+    return true;
 }
 
 void MainWindow::choisirImageEvenement()
@@ -5236,8 +5885,1086 @@ void MainWindow::choisirImageEvenement()
 }
 
 void MainWindow::rechercherEvenements(const QString &)   { remplirTableEvenements(m_idEvenementCourant); }
-void MainWindow::trierEvenements(int)          { remplirTableEvenements(m_idEvenementCourant); }
-void MainWindow::filtrerEvenements(int)        { remplirTableEvenements(m_idEvenementCourant); }
+void MainWindow::trierEvenements(int)                    { remplirTableEvenements(m_idEvenementCourant); }
+void MainWindow::filtrerEvenements(int)                  { remplirTableEvenements(m_idEvenementCourant); }
+
+// ======================================================================
+//  Clients invités : table CLIENT partagée avec le module Clients
+// ======================================================================
+QString MainWindow::photoClientEvenement(int idClient) const
+{
+    if (idClient <= 0)
+        return QString();
+    const QString p = QSettings().value(QString("evenements/photosClients/%1").arg(idClient)).toString();
+    return (!p.isEmpty() && QFileInfo::exists(p)) ? p : QString();
+}
+
+void MainWindow::definirPhotoClientEvenement(int idClient, const QString &photo)
+{
+    if (idClient <= 0)
+        return;
+    QSettings reglages;
+    const QString cle = QString("evenements/photosClients/%1").arg(idClient);
+    const QString ancienne = reglages.value(cle).toString();
+    const QString dir = dossierDonneesEvenement() + "/clients";
+    if (photo.isEmpty()) {
+        if (ancienne.startsWith(dir))
+            QFile::remove(ancienne);
+        reglages.remove(cle);
+        return;
+    }
+    if (photo == ancienne)
+        return;
+    // copie dans le dossier de données (le chemin reste valide si l'original est déplacé)
+    QDir().mkpath(dir);
+    const QString dest = QString("%1/%2_%3").arg(dir).arg(QDateTime::currentMSecsSinceEpoch()).arg(QFileInfo(photo).fileName());
+    const QString garde = QFile::copy(photo, dest) ? dest : photo;
+    if (ancienne.startsWith(dir) && ancienne != garde)
+        QFile::remove(ancienne);
+    reglages.setValue(cle, garde);
+}
+
+QVector<ClientInviteEvenement> MainWindow::construireClientsEvenement() const
+{
+    // Un client = une ligne de la table CLIENT, même s'il n'a encore aucun événement
+    QHash<int, ClientInviteEvenement> byId;
+    QHash<int, bool> photoPropre;
+    QHash<int, QSet<QString>> types, lieux;
+    QHash<int, int> dernierId;
+    for (const ClientEvenement &cl : m_clientsEvenement) {
+        ClientInviteEvenement ci;
+        ci.id = cl.id;
+        ci.nom = cl.nomComplet();
+        ci.image = photoClientEvenement(cl.id);
+        photoPropre[cl.id] = !ci.image.isEmpty();
+        byId.insert(cl.id, ci);
+    }
+    for (const Evenement &e : m_evenements) {
+        const int key = e.idClient();
+        if (key <= 0 || !byId.contains(key))
+            continue;
+        ClientInviteEvenement &ci = byId[key];
+        ++ci.nbEvenements;
+        if (!e.type().isEmpty()) types[key].insert(e.type());
+        if (!e.lieu().isEmpty()) lieux[key].insert(e.lieu());
+        const QString d = e.date().toString(kFormatDateEvenement);
+        if (ci.premier.isEmpty() || d < ci.premier) ci.premier = d;
+        if (ci.dernier.isEmpty() || d > ci.dernier) ci.dernier = d;
+        if (!photoPropre.value(key, false) && !e.imageAffiche().isEmpty() && QFileInfo::exists(e.imageAffiche())
+            && e.id() >= dernierId.value(key, -1)) {
+            ci.image = e.imageAffiche();               // à défaut : photo de l'événement le plus récent
+            dernierId[key] = e.id();
+        }
+    }
+    QCollator col{ QLocale(QLocale::French) };
+    QVector<ClientInviteEvenement> res;
+    for (auto it = byId.begin(); it != byId.end(); ++it) {
+        ClientInviteEvenement ci = it.value();
+        QStringList t = QStringList(types[it.key()].begin(), types[it.key()].end());
+        QStringList l = QStringList(lieux[it.key()].begin(), lieux[it.key()].end());
+        t.sort(Qt::CaseInsensitive);
+        l.sort(Qt::CaseInsensitive);
+        ci.types = t.join(", ");
+        ci.lieux = l.join(", ");
+        res.push_back(ci);
+    }
+    std::sort(res.begin(), res.end(), [&col](const ClientInviteEvenement &a, const ClientInviteEvenement &b) {
+        return col.compare(a.nom, b.nom) < 0;
+    });
+    return res;
+}
+
+void MainWindow::remplirClientsEvenement()
+{
+    const QString q = ui->lineSearchClientsEvt->text().trimmed();
+    m_clientsInvitesAffiches.clear();
+    for (const ClientInviteEvenement &ci : construireClientsEvenement()) {
+        if (q.isEmpty()
+            || ci.nom.contains(q, Qt::CaseInsensitive)
+            || ci.types.contains(q, Qt::CaseInsensitive)
+            || ci.lieux.contains(q, Qt::CaseInsensitive))
+            m_clientsInvitesAffiches.push_back(ci);
+    }
+
+    // Colonnes : 0 Client (photo + nom) | 1 Événements | 2 Types | 3 Lieux | 4 Premier | 5 Dernier
+    QTableWidget *t = ui->tableClientsEvt;
+    t->setRowCount(0);
+    t->setRowCount(m_clientsInvitesAffiches.size());
+    for (int r = 0; r < m_clientsInvitesAffiches.size(); ++r) {
+        const ClientInviteEvenement &ci = m_clientsInvitesAffiches[r];
+        const QStringList cells = { ci.nom, QString::number(ci.nbEvenements), ci.types, ci.lieux,
+                                    ci.premier, ci.dernier };
+        for (int k = 0; k < cells.size(); ++k) {
+            auto *it = new QTableWidgetItem(cells[k]);
+            it->setToolTip(cells[k]);
+            it->setTextAlignment((k == 1 || k >= 4 ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter);
+            if (k == 0) {
+                QFont f = it->font();
+                f.setBold(true);
+                it->setFont(f);
+                if (!ci.image.isEmpty())
+                    it->setIcon(QIcon(QPixmap(ci.image).scaled(34, 34, Qt::KeepAspectRatioByExpanding,
+                                                               Qt::SmoothTransformation)));
+            }
+            t->setItem(r, k, it);
+        }
+    }
+    QHeaderView *h = t->horizontalHeader();
+    for (int k = 0; k < 5; ++k)
+        h->setSectionResizeMode(k, QHeaderView::ResizeToContents);
+    h->setSectionResizeMode(5, QHeaderView::Interactive);
+    h->resizeSection(5, std::max(h->sectionSize(5), 160));
+    t->resizeRowsToContents();
+    for (int r = 0; r < t->rowCount(); ++r)
+        t->setRowHeight(r, std::max(44, t->rowHeight(r)));
+
+    const int n = m_clientsInvitesAffiches.size();
+    ui->lblNbClientsEvt->setText(QString("%1 client%2").arg(n).arg(n > 1 ? "s" : ""));
+}
+
+void MainWindow::majComboClientsEvenement()
+{
+    QComboBox *cb = ui->comboClientFormEvt;
+    const int cur = cb->currentData().toInt();
+    QVector<ClientEvenement> tries = m_clientsEvenement;
+    QCollator col{ QLocale(QLocale::French) };
+    std::sort(tries.begin(), tries.end(), [&col](const ClientEvenement &a, const ClientEvenement &b) {
+        return col.compare(a.nomComplet(), b.nomComplet()) < 0;
+    });
+    const bool old = cb->blockSignals(true);
+    cb->clear();
+    cb->addItem(tries.isEmpty() ? QStringLiteral("— Aucun client enregistré —") : QStringLiteral("— Aucun client —"), 0);
+    for (const ClientEvenement &c : std::as_const(tries))
+        cb->addItem(c.nomComplet(), c.id);
+    const int idx = cb->findData(cur);
+    cb->setCurrentIndex(idx >= 0 ? idx : 0);
+    cb->blockSignals(old);
+}
+
+void MainWindow::selectionnerClientFicheEvenement(int idClient)
+{
+    const int idx = ui->comboClientFormEvt->findData(idClient);
+    ui->comboClientFormEvt->setCurrentIndex(idx >= 0 ? idx : 0);
+}
+
+void MainWindow::selectionnerLigneClientEvenement(int idClient)
+{
+    for (int r = 0; r < m_clientsInvitesAffiches.size(); ++r) {
+        if (m_clientsInvitesAffiches[r].id == idClient) {
+            ui->tableClientsEvt->selectRow(r);
+            ui->tableClientsEvt->scrollToItem(ui->tableClientsEvt->item(r, 0));
+            return;
+        }
+    }
+}
+
+QVector<Evenement> MainWindow::evenementsDuClient(int idClient) const
+{
+    QVector<Evenement> res;
+    for (const Evenement &e : m_evenements)
+        if (idClient > 0 && e.idClient() == idClient)
+            res.push_back(e);
+    std::sort(res.begin(), res.end(), [](const Evenement &a, const Evenement &b) {
+        return a.date() != b.date() ? a.date() < b.date() : a.id() < b.id();
+    });
+    return res;
+}
+
+// Fenêtre « Nouveau client » / « Modifier le client » : mêmes contrôles que le module Clients
+bool MainWindow::dialogueClientEvenement(ClientEvenement &c, QString &photo, bool nouveau)
+{
+    ClientDialog dlg(nouveau ? "Nouveau client" : "Modifier le client", ui->PEvenement);
+    dlg.setClient(c.nom, c.prenom, c.email, c.telephone, photo);
+    const int idPropre = c.id;
+    const QString niveau = c.niveau.isEmpty() ? QStringLiteral("Bronze") : c.niveau;
+    const QString statut = c.statut.isEmpty() ? QStringLiteral("Actif") : c.statut;
+    dlg.setCheckFunction([this, idPropre, niveau, statut](const ClientDialog &d) -> QString {
+        Client essai(idPropre, d.nom(), d.prenom(), d.email(), d.telephone(), niveau, statut);
+        QString message;
+        if (!essai.valider(&message))
+            return message;
+        for (const ClientEvenement &autre : std::as_const(m_clientsEvenement))
+            if (autre.id != idPropre && autre.email.compare(d.email(), Qt::CaseInsensitive) == 0)
+                return QStringLiteral("Un client avec cet email existe déjà : %1.").arg(autre.nomComplet());
+        return QString();
+    });
+    if (dlg.exec() != QDialog::Accepted)
+        return false;
+    c.nom = dlg.nom();
+    c.prenom = dlg.prenom();
+    c.email = dlg.email();
+    c.telephone = dlg.telephone();
+    c.niveau = niveau;
+    c.statut = statut;
+    photo = dlg.imagePath();
+    return true;
+}
+
+// INSERT / UPDATE dans la table CLIENT (classe Client du module Clients) ; renseigne c.id
+bool MainWindow::enregistrerClientEvenement(ClientEvenement &c, bool nouveau)
+{
+    Client cl(nouveau ? 0 : c.id, c.nom, c.prenom, c.email, c.telephone, c.niveau, c.statut);
+    const bool ok = nouveau ? cl.ajouter() : cl.modifier();
+    if (!ok) {
+        qWarning() << "Evenements : enregistrement du client impossible :" << cl.derniereErreur();
+        QMessageBox::critical(ui->PEvenement, "Client", "L'enregistrement du client a échoué.\n" + cl.derniereErreur());
+        return false;
+    }
+    chargerClientsEvenement();
+    if (nouveau) {                                   // l'ID vient de CLIENT_SEQ : on le retrouve par l'email (unique)
+        for (const ClientEvenement &x : std::as_const(m_clientsEvenement))
+            if (x.email.compare(c.email, Qt::CaseInsensitive) == 0) { c.id = x.id; break; }
+    }
+    return true;
+}
+
+void MainWindow::ajouterClientEvenement()
+{
+    ClientEvenement c;
+    QString photo;
+    if (!dialogueClientEvenement(c, photo, true) || !enregistrerClientEvenement(c, true))
+        return;
+    definirPhotoClientEvenement(c.id, photo);
+    ui->lineSearchClientsEvt->clear();
+    rafraichirEvenements();                          // le client est aussitôt disponible dans la fiche événement
+    selectionnerLigneClientEvenement(c.id);
+}
+
+void MainWindow::modifierClientEvenement()
+{
+    const int row = ui->tableClientsEvt->currentRow();
+    if (row < 0 || row >= m_clientsInvitesAffiches.size() || ui->tableClientsEvt->selectedItems().isEmpty()) {
+        QMessageBox::information(ui->PEvenement, "Modifier le client", "Sélectionnez d'abord un client dans le tableau.");
+        return;
+    }
+    const int id = m_clientsInvitesAffiches[row].id;
+    const ClientEvenement *cur = trouverClientEvenement(id);
+    if (!cur)
+        return;
+    ClientEvenement modifie = *cur;
+    QString photo = photoClientEvenement(id);
+    if (!dialogueClientEvenement(modifie, photo, false) || !enregistrerClientEvenement(modifie, false))
+        return;
+    definirPhotoClientEvenement(id, photo);
+    chargerEvenements();                             // le nouveau nom apparaît dans tous les événements du client
+    rafraichirEvenements();
+    selectionnerLigneClientEvenement(id);
+}
+
+void MainWindow::supprimerClientEvenement()
+{
+    const int row = ui->tableClientsEvt->currentRow();
+    if (row < 0 || row >= m_clientsInvitesAffiches.size() || ui->tableClientsEvt->selectedItems().isEmpty()) {
+        QMessageBox::information(ui->PEvenement, "Supprimer le client", "Sélectionnez d'abord un client dans le tableau.");
+        return;
+    }
+    const ClientInviteEvenement info = m_clientsInvitesAffiches[row];
+    if (info.nbEvenements > 0) {
+        QMessageBox::warning(ui->PEvenement, "Supprimer le client",
+                             QString("« %1 » est invité à %2 événement%3. Pour éviter des incohérences, modifiez ou supprimez "
+                                     "d'abord ces événements, puis supprimez le client.")
+                                 .arg(info.nom).arg(info.nbEvenements).arg(info.nbEvenements > 1 ? "s" : ""));
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, "Supprimer le client",
+                    QString("Voulez-vous vraiment supprimer le client « %1 » ?").arg(info.nom),
+                    QMessageBox::Yes | QMessageBox::No, ui->PEvenement);
+    box.button(QMessageBox::Yes)->setText("Oui");
+    box.button(QMessageBox::No)->setText("Non");
+    if (box.exec() != QMessageBox::Yes)
+        return;
+    Client cl(info.id);
+    if (!cl.supprimer()) {
+        QMessageBox::critical(ui->PEvenement, "Supprimer le client",
+                              "La suppression a échoué (le client est peut-être utilisé par un autre module).\n"
+                                  + cl.derniereErreur());
+        return;
+    }
+    definirPhotoClientEvenement(info.id, QString());
+    chargerClientsEvenement();
+    rafraichirEvenements();
+}
+
+void MainWindow::nouveauClientDepuisFicheEvenement()
+{
+    ClientEvenement c;
+    QString photo;
+    if (!dialogueClientEvenement(c, photo, true) || !enregistrerClientEvenement(c, true))
+        return;
+    definirPhotoClientEvenement(c.id, photo);
+    rafraichirEvenements();                          // met à jour la liste des clients (fiche, filtres, page Clients)
+    selectionnerClientFicheEvenement(c.id);          // et sélectionne le nouveau client dans la fiche
+}
+
+// ======================================================================
+//  Page « Clients invités » : « Tous les clients » et exports PDF
+// ======================================================================
+void MainWindow::onTousLesClientsEvenement()
+{
+    // 1) affiche tous les clients (efface la recherche en cours)
+    ui->lineSearchClientsEvt->clear();
+    remplirClientsEvenement();
+    ui->stackPagesEvt->setCurrentWidget(ui->pageClientsEvt);
+    // 2) génère Tous_Les_Clients.pdf : toutes les lignes et toutes les colonnes du tableau
+    telechargerPdfClientsEvenement(m_clientsInvitesAffiches, "Tous_Les_Clients", QString());
+}
+
+void MainWindow::telechargerPdfClientsEvenement(const QVector<ClientInviteEvenement> &lignes, const QString &nomBase,
+                                                const QString &filtre)
+{
+    if (lignes.isEmpty()) {
+        QMessageBox::information(ui->PEvenement, "Exporter PDF", "Il n'y a aucun client à exporter.");
+        return;
+    }
+    const QString path = cheminTelechargementEvenement(nomBase);
+    if (!ecrirePdfClientsEvenement(path, lignes, filtre)) {
+        QMessageBox::warning(ui->PEvenement, "Exporter PDF",
+                             "Le fichier PDF n'a pas pu être créé :\n" + QDir::toNativeSeparators(path));
+        return;
+    }
+    QMessageBox box(QMessageBox::Information, "Exporter PDF",
+                    QString("Le fichier PDF a été téléchargé dans votre dossier Téléchargements :\n%1\n\n%2 client%3 exporté%3.")
+                        .arg(QDir::toNativeSeparators(path)).arg(lignes.size()).arg(lignes.size() > 1 ? "s" : ""),
+                    QMessageBox::NoButton, ui->PEvenement);
+    QPushButton *ouvrirPdf     = box.addButton("Ouvrir le PDF", QMessageBox::AcceptRole);
+    QPushButton *ouvrirDossier = box.addButton("Ouvrir le dossier", QMessageBox::ActionRole);
+    box.addButton("Fermer", QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() == ouvrirPdf)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    else if (box.clickedButton() == ouvrirDossier)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+}
+
+bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<ClientInviteEvenement> &rows,
+                                           const QString &filter) const
+{
+    QPdfWriter pdf(path);
+    pdf.setPageSize(QPageSize(QPageSize::A4));
+    pdf.setPageOrientation(QPageLayout::Landscape);
+    pdf.setResolution(150);
+    pdf.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Millimeter);
+    pdf.setTitle("Liste de tous les clients");
+    pdf.setCreator("SmartStitch");
+
+    QPainter p;
+    if (!p.begin(&pdf))
+        return false;
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    const qreal dpmm = 150.0 / 25.4;                          // pixels par millimètre
+    auto mm = [dpmm](qreal v) { return v * dpmm; };
+    const qreal pageW = pdf.width(), pageH = pdf.height();
+    const qreal margin = mm(12);
+    const qreal tableW = pageW - 2 * margin;
+
+    QFont base; base.setPointSizeF(9.5);
+    QFont bold = base; bold.setBold(true);
+    const QFontMetricsF fm(base, &pdf);                       // métriques liées au PDF (150 dpi)
+
+    const QStringList heads = { "Client", "Événements", "Types", "Lieux", "Premier événement", "Dernier événement" };
+    const qreal wr[] = { 0.22, 0.11, 0.17, 0.22, 0.14, 0.14 };
+    qreal cw[6];
+    for (int i = 0; i < 6; ++i) cw[i] = tableW * wr[i];
+    const qreal padX = mm(2.5), padY = mm(2.2), photo = mm(9);
+    const qreal headH = mm(12);
+
+    auto cellText = [](const ClientInviteEvenement &c, int k) {
+        switch (k) {
+        case 1: return QString::number(c.nbEvenements);
+        case 2: return c.types;
+        case 3: return c.lieux;
+        case 4: return c.premier;
+        default: return c.dernier;
+        }
+    };
+    QVector<qreal> rowH(rows.size());
+    for (int r = 0; r < rows.size(); ++r) {
+        qreal hmax = photo;
+        for (int k = 2; k < 6; ++k)
+            hmax = std::max(hmax, fm.boundingRect(QRectF(0, 0, cw[k] - 2 * padX, 10000),
+                                                  Qt::TextWordWrap, cellText(rows[r], k)).height());
+        hmax = std::max(hmax, fm.boundingRect(QRectF(0, 0, cw[0] - 2 * padX - photo - mm(3), 10000),
+                                              Qt::TextWordWrap, rows[r].nom).height());
+        rowH[r] = hmax + 2 * padY;
+    }
+
+    // pagination : l'en-tête de page occupe 30 mm, le pied 12 mm
+    const qreal top = mm(30), bottom = pageH - mm(14);
+    QVector<QPair<int, int>> pages;                           // [début, fin[ de chaque page
+    for (int r = 0; r < rows.size();) {
+        qreal y = top + headH;
+        int start = r;
+        while (r < rows.size() && (r == start || y + rowH[r] <= bottom)) { y += rowH[r]; ++r; }
+        pages.push_back({ start, r });
+    }
+
+    const QColor navy("#17375e"), ink("#1c2b3a"), grey("#6b7785"), line("#e3e0da"), alt("#faf8f5");
+    const QString stamp = QDateTime::currentDateTime().toString("dd/MM/yyyy 'à' HH:mm");
+
+    for (int pg = 0; pg < pages.size(); ++pg) {
+        if (pg > 0)
+            pdf.newPage();
+
+        p.setPen(Qt::NoPen);                                  // --- bandeau de titre ---
+        p.setBrush(navy);
+        p.drawRect(QRectF(0, 0, pageW, mm(22)));
+        p.setBrush(QColor("#9b2335"));
+        p.drawRect(QRectF(0, mm(22), pageW, mm(1.2)));
+        QFont tf = base; tf.setPointSizeF(20); tf.setBold(true);
+        p.setFont(tf);
+        p.setPen(Qt::white);
+        p.drawText(QRectF(margin, 0, tableW * 0.7, mm(22)), Qt::AlignVCenter | Qt::AlignLeft,
+                   "Liste de tous les clients");
+        QFont sf = base; sf.setPointSizeF(10);
+        p.setFont(sf);
+        p.setPen(QColor("#b7c6d9"));
+        p.drawText(QRectF(margin, 0, tableW, mm(22)), Qt::AlignVCenter | Qt::AlignRight,
+                   "SmartStitch — Gestion des événements");
+
+        QString sub = QString("Généré le %1  ·  %2 client%3").arg(stamp).arg(rows.size()).arg(rows.size() > 1 ? "s" : "");
+        if (!filter.isEmpty())
+            sub += QString("  ·  Recherche : « %1 »").arg(filter);
+        p.setFont(base);
+        p.setPen(grey);
+        p.drawText(QRectF(margin, mm(25), tableW, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, sub);
+
+        qreal y = top;                                        // --- en-tête du tableau (chaque page) ---
+        p.setPen(Qt::NoPen);
+        p.setBrush(navy);
+        p.drawRoundedRect(QRectF(margin, y, tableW, headH), mm(1.5), mm(1.5));
+        p.setFont(bold);
+        p.setPen(Qt::white);
+        qreal x = margin;
+        for (int k = 0; k < 6; ++k) {
+            const Qt::Alignment al = (k == 1 || k >= 4) ? Qt::AlignHCenter : Qt::AlignLeft;
+            p.drawText(QRectF(x + padX, y, cw[k] - 2 * padX, headH), Qt::AlignVCenter | al | Qt::TextWordWrap, heads[k]);
+            x += cw[k];
+        }
+        y += headH;
+
+        for (int r = pages[pg].first; r < pages[pg].second; ++r) {   // --- lignes ---
+            const ClientInviteEvenement &c = rows[r];
+            const qreal rh = rowH[r];
+            p.setPen(Qt::NoPen);
+            p.setBrush((r % 2) ? alt : QColor(Qt::white));
+            p.drawRect(QRectF(margin, y, tableW, rh));
+            p.setPen(QPen(line, 1));
+            p.drawLine(QPointF(margin, y + rh), QPointF(margin + tableW, y + rh));
+
+            const QRectF ph(margin + padX, y + (rh - photo) / 2, photo, photo);   // photo (ou initiales) + nom
+            QPainterPath circle;
+            circle.addEllipse(ph);
+            QPixmap px;
+            if (!c.image.isEmpty())
+                px.load(c.image);
+            p.save();
+            if (!px.isNull()) {
+                p.setClipPath(circle);
+                px = px.scaled(ph.size().toSize(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+                p.drawPixmap(ph.topLeft() - QPointF((px.width() - ph.width()) / 2, (px.height() - ph.height()) / 2), px);
+            } else {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor("#dce9f7"));
+                p.drawPath(circle);
+                QString ini;
+                for (const QString &w : c.nom.split(' ', Qt::SkipEmptyParts))
+                    if (ini.size() < 2) ini += w.at(0).toUpper();
+                p.setFont(bold);
+                p.setPen(navy);
+                p.drawText(ph, Qt::AlignCenter, ini);
+            }
+            p.restore();
+            p.setFont(bold);
+            p.setPen(ink);
+            p.drawText(QRectF(margin + padX + photo + mm(3), y, cw[0] - 2 * padX - photo - mm(3), rh),
+                       Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, c.nom);
+
+            p.setFont(base);
+            x = margin + cw[0];
+            for (int k = 1; k < 6; ++k) {
+                const Qt::Alignment al = (k == 1 || k >= 4) ? Qt::AlignHCenter : Qt::AlignLeft;
+                p.setPen(ink);
+                p.drawText(QRectF(x + padX, y, cw[k] - 2 * padX, rh), Qt::AlignVCenter | al | Qt::TextWordWrap,
+                           cellText(c, k));
+                x += cw[k];
+            }
+            y += rh;
+        }
+
+        p.setPen(QPen(line, 1));                              // --- pied de page ---
+        p.drawLine(QPointF(margin, pageH - mm(11)), QPointF(margin + tableW, pageH - mm(11)));
+        p.setFont(sf);
+        p.setPen(grey);
+        p.drawText(QRectF(margin, pageH - mm(10), tableW / 2, mm(7)), Qt::AlignVCenter | Qt::AlignLeft, "SmartStitch");
+        p.drawText(QRectF(margin, pageH - mm(10), tableW, mm(7)), Qt::AlignVCenter | Qt::AlignRight,
+                   QString("Page %1 / %2").arg(pg + 1).arg(pages.size()));
+    }
+    p.end();
+    return QFileInfo::exists(path);
+}
+
+// ======================================================================
+//  Bon de réservation (export PDF) : un bon par événement du client invité
+// ======================================================================
+void MainWindow::exporterBonReservationClient()
+{
+    // page « Clients invités » : bon(s) de réservation du client sélectionné (un bon par événement)
+    const int row = ui->tableClientsEvt->currentRow();
+    if (row < 0 || row >= m_clientsInvitesAffiches.size() || ui->tableClientsEvt->selectedItems().isEmpty()) {
+        QMessageBox::information(ui->PEvenement, "Bon de réservation",
+                                 "Sélectionnez d'abord un client dans le tableau, puis cliquez sur « Exporter PDF » "
+                                 "pour générer son bon de réservation.");
+        return;
+    }
+    const ClientInviteEvenement &ci = m_clientsInvitesAffiches[row];
+    telechargerBonReservation(evenementsDuClient(ci.id), "Bon_Reservation_" + nomFichierSurEvenement(ci.nom));
+}
+
+void MainWindow::exporterBonReservationEvenement()
+{
+    // page « Événements » : bon de réservation du client invité à l'événement sélectionné
+    const int id = idEvenementSelectionne();
+    const Evenement *e = id >= 0 ? trouverEvenementParId(id) : nullptr;
+    if (!e) {
+        QMessageBox::information(ui->PEvenement, "Bon de réservation",
+                                 "Sélectionnez d'abord un événement dans le tableau, puis cliquez sur « Exporter PDF » "
+                                 "pour générer le bon de réservation de son client invité.");
+        return;
+    }
+    if (e->idClient() <= 0 || e->nomClient().isEmpty()) {
+        QMessageBox::information(ui->PEvenement, "Bon de réservation",
+                                 "Cet événement n'a pas de client invité. Choisissez un client dans le champ « Client » "
+                                 "de la fiche puis enregistrez avant d'exporter le bon.");
+        return;
+    }
+    QVector<Evenement> un;
+    un.push_back(*e);
+    telechargerBonReservation(un, "Bon_Reservation_" + nomFichierSurEvenement(e->nomClient()) + "_"
+                                      + nomFichierSurEvenement(e->nom()));
+}
+
+void MainWindow::telechargerBonReservation(const QVector<Evenement> &evs, const QString &nomBase)
+{
+    if (evs.isEmpty()) {
+        QMessageBox::information(ui->PEvenement, "Bon de réservation", "Aucun événement n'est associé à ce client.");
+        return;
+    }
+    const QString path = cheminTelechargementEvenement(nomBase);
+    if (!ecrireBonReservationPdf(path, evs)) {
+        QMessageBox::warning(ui->PEvenement, "Bon de réservation",
+                             "Le fichier PDF n'a pas pu être créé :\n" + QDir::toNativeSeparators(path));
+        return;
+    }
+    QMessageBox box(QMessageBox::Information, "Bon de réservation",
+                    QString("Le bon de réservation de %1 a été téléchargé dans votre dossier Téléchargements :\n%2\n\n"
+                            "%3 bon%4 généré%4.")
+                        .arg(evs.first().nomClient(), QDir::toNativeSeparators(path))
+                        .arg(evs.size()).arg(evs.size() > 1 ? "s" : ""),
+                    QMessageBox::NoButton, ui->PEvenement);
+    QPushButton *ouvrirPdf     = box.addButton("Ouvrir le PDF", QMessageBox::AcceptRole);
+    QPushButton *ouvrirDossier = box.addButton("Ouvrir le dossier", QMessageBox::ActionRole);
+    box.addButton("Fermer", QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() == ouvrirPdf)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    else if (box.clickedButton() == ouvrirDossier)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+}
+
+bool MainWindow::ecrireBonReservationPdf(const QString &path, const QVector<Evenement> &evs) const
+{
+    QPdfWriter pdf(path);
+    pdf.setPageSize(QPageSize(QPageSize::A4));
+    pdf.setPageOrientation(QPageLayout::Portrait);
+    pdf.setResolution(150);
+    pdf.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Millimeter);
+    pdf.setTitle("Bon de réservation");
+    pdf.setCreator("SmartStitch");
+
+    QPainter p;
+    if (!p.begin(&pdf))
+        return false;
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    const qreal dpmm = 150.0 / 25.4;                          // pixels par millimètre
+    auto mm = [dpmm](qreal v) { return v * dpmm; };
+    const qreal W = pdf.width(), H = pdf.height();
+    const qreal margin = mm(15), cw = W - 2 * margin;
+
+    auto font = [](qreal pt, bool bold = false) {
+        QFont f;
+        f.setPointSizeF(pt);
+        f.setBold(bold);
+        return f;
+    };
+
+    const QColor navy("#17375e"), red("#9b2335"), ink("#1c2b3a"), grey("#6b7785"),
+                 line("#e3e0da"), cream("#faf8f5");
+    const QLocale fr(QLocale::French, QLocale::France);
+    const QPixmap logo(QStringLiteral(":/evenements/logo_evenements.png"));
+    const QString issued = QDateTime::currentDateTime().toString("dd/MM/yyyy");
+
+    static const QHash<QString, QColor> statutColor = {
+        { "Programmé", QColor("#2f6fb0") }, { "Planifié", QColor("#7a4fb5") },
+        { "Terminé", QColor("#6b7785") },   { "Annulé", QColor("#b42318") }
+    };
+
+    const QStringList conditions = {
+        "Ce bon est strictement personnel et nominatif ; il doit être présenté à l'accueil le jour de l'événement.",
+        "Une pièce d'identité peut être demandée à l'entrée.",
+        "En cas d'empêchement, merci de prévenir l'Atelier Vintage Couture dans les meilleurs délais."
+    };
+    const QFont condF = font(9);
+    const QFontMetricsF condFm(condF, &pdf);              // métriques liées au PDF (150 dpi), pas à l'écran
+    const qreal condTextW = cw - mm(4);
+    QVector<qreal> condH;                                 // hauteur de chaque condition (retour à la ligne compris)
+    qreal condBlockH = mm(7);                             // titre « CONDITIONS » + lignes
+    for (const QString &c : conditions) {
+        const qreal ch = condFm.boundingRect(QRectF(0, 0, condTextW, 100000), Qt::TextWordWrap, c).height();
+        condH.push_back(ch);
+        condBlockH += ch + mm(1.8);
+    }
+    const qreal sigH = mm(30), sigY = H - mm(50), gap = mm(8), sigW = (cw - gap) / 2;
+
+    // texte à la ligne, tronqué par « … » s'il dépasse la hauteur disponible (rien ne déborde sur le bloc suivant)
+    auto fitWrapped = [](const QFontMetricsF &fm, QString txt, qreal w, qreal maxH, qreal *usedH) {
+        auto hOf = [&](const QString &s) {
+            return fm.boundingRect(QRectF(0, 0, w, 100000), Qt::TextWordWrap, s).height();
+        };
+        if (hOf(txt) > maxH + 0.5) {
+            while (txt.size() > 1 && hOf(txt + QChar(0x2026)) > maxH + 0.5)
+                txt.chop(1);
+            txt = txt.trimmed() + QChar(0x2026);
+        }
+        *usedH = hOf(txt);
+        return txt;
+    };
+
+    for (int i = 0; i < evs.size(); ++i) {
+        const Evenement &e = evs[i];
+        if (i > 0)
+            pdf.newPage();
+
+        const QDate d = e.date();
+        QString dateLong = d.isValid() ? fr.toString(d, "dddd d MMMM yyyy") : QString();
+        if (!dateLong.isEmpty())
+            dateLong[0] = dateLong.at(0).toUpper();
+        const int year = d.isValid() ? d.year() : QDate::currentDate().year();
+        const QString ref = QString("BR-%1-%2").arg(year).arg(e.id(), 4, 10, QChar('0'));
+        const QString client = e.nomClient().simplified();
+
+        // ---------- bandeau d'en-tête ----------
+        p.setPen(Qt::NoPen);
+        p.setBrush(navy);
+        p.drawRect(QRectF(0, 0, W, mm(40)));
+        p.setBrush(red);
+        p.drawRect(QRectF(0, mm(40), W, mm(1.2)));
+        if (!logo.isNull()) {
+            const qreal lh = mm(24), lw = lh * logo.width() / logo.height();
+            p.drawPixmap(QRectF(margin, mm(8), lw, lh), logo, QRectF(logo.rect()));
+        }
+        p.setFont(font(21, true));
+        p.setPen(Qt::white);
+        p.drawText(QRectF(margin, mm(9), cw, mm(14)), Qt::AlignVCenter | Qt::AlignRight, "BON DE RÉSERVATION");
+        p.setFont(font(11));
+        p.setPen(QColor("#b7c6d9"));
+        p.drawText(QRectF(margin, mm(24), cw, mm(8)), Qt::AlignVCenter | Qt::AlignRight, "N° " + ref);
+
+        // ---------- sous-en-tête ----------
+        p.setFont(font(9.5));
+        p.setPen(grey);
+        p.drawText(QRectF(margin, mm(46), cw * 0.65, mm(7)), Qt::AlignVCenter | Qt::AlignLeft,
+                   "Atelier Vintage Couture — Gestion des événements");
+        p.drawText(QRectF(margin, mm(46), cw, mm(7)), Qt::AlignVCenter | Qt::AlignRight, "Émis le " + issued);
+
+        // ---------- carte « Client invité » ----------
+        qreal y = mm(58);
+        const qreal cardH1 = mm(36);
+        p.setPen(QPen(line, mm(0.3)));
+        p.setBrush(cream);
+        p.drawRoundedRect(QRectF(margin, y, cw, cardH1), mm(2.5), mm(2.5));
+        p.setFont(font(8.5, true));
+        p.setPen(red);
+        p.drawText(QRectF(margin + mm(6), y + mm(3.5), cw, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, "CLIENT INVITÉ");
+
+        const QRectF ph(margin + mm(6), y + mm(11), mm(20), mm(20));
+        QPainterPath circle;
+        circle.addEllipse(ph);
+        QString photo = photoClientEvenement(e.idClient());   // photo du client, sinon image de l'événement
+        if (photo.isEmpty() && !e.imageAffiche().isEmpty() && QFileInfo::exists(e.imageAffiche()))
+            photo = e.imageAffiche();
+        QPixmap px;
+        if (!photo.isEmpty())
+            px.load(photo);
+        p.save();
+        if (!px.isNull()) {
+            p.setClipPath(circle);
+            px = px.scaled(ph.size().toSize(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            p.drawPixmap(ph.topLeft() - QPointF((px.width() - ph.width()) / 2, (px.height() - ph.height()) / 2), px);
+        } else {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#dce9f7"));
+            p.drawPath(circle);
+            QString ini;
+            for (const QString &w : client.split(' ', Qt::SkipEmptyParts))
+                if (ini.size() < 2) ini += w.at(0).toUpper();
+            p.setFont(font(15, true));
+            p.setPen(navy);
+            p.drawText(ph, Qt::AlignCenter, ini);
+        }
+        p.restore();
+        const QFont clientF = font(17, true);
+        p.setFont(clientF);
+        p.setPen(ink);
+        p.drawText(QRectF(margin + mm(32), y + mm(11), cw - mm(38), mm(11)),
+                   Qt::AlignVCenter | Qt::AlignLeft,
+                   QFontMetricsF(clientF, &pdf).elidedText(client, Qt::ElideRight, cw - mm(38)));
+        p.setFont(font(10));
+        p.setPen(grey);
+        p.drawText(QRectF(margin + mm(32), y + mm(22.5), cw - mm(38), mm(7)),
+                   Qt::AlignVCenter | Qt::AlignLeft, "est invité(e) à l'événement ci-dessous");
+
+        // ---------- carte « Événement » (hauteur calculée) ----------
+        y += cardH1 + mm(8);
+        const QFont nameF = font(16, true), valF = font(11.5, true), descF = font(10);
+        const QFontMetricsF nameFm(nameF, &pdf), valFm(valF, &pdf), descFm(descF, &pdf);
+        const qreal innerW = cw - mm(12);
+        qreal nameH = 0;
+        const QString nameTxt = fitWrapped(nameFm, e.nom().trimmed(), innerW, 2 * nameFm.lineSpacing(), &nameH);  // 2 lignes max
+        const qreal rowH = mm(9.5);
+        const QStringList labels = { "Type", "Statut", "Date", "Heure", "Lieu", "Capacité" };
+        const QString descRaw = e.description().trimmed();
+        const bool hasDesc = !descRaw.isEmpty();
+        const qreal fixedH = mm(11) + nameH + mm(4) + labels.size() * rowH + mm(4) + (hasDesc ? mm(9) : 0);
+        // espace restant entre la carte et les conditions / signatures : la description s'y adapte
+        const qreal descAvail = (sigY - mm(6)) - (y + fixedH + mm(8) + condBlockH);
+        QString descTxt;
+        qreal descH = 0;
+        if (hasDesc)
+            descTxt = fitWrapped(descFm, descRaw, innerW,
+                                 std::min(mm(30), std::max(descAvail, descFm.lineSpacing())), &descH);
+        const qreal cardH2 = fixedH + descH;
+        p.setPen(QPen(line, mm(0.3)));
+        p.setBrush(Qt::white);
+        p.drawRoundedRect(QRectF(margin, y, cw, cardH2), mm(2.5), mm(2.5));
+        p.setPen(Qt::NoPen);                                         // liseré rouge à gauche
+        p.setBrush(red);
+        p.drawRoundedRect(QRectF(margin, y, mm(2.2), cardH2), mm(1.1), mm(1.1));
+
+        const qreal x0 = margin + mm(6);
+        p.setFont(font(8.5, true));
+        p.setPen(red);
+        p.drawText(QRectF(x0, y + mm(3.5), cw, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, "ÉVÉNEMENT");
+        p.setFont(nameF);
+        p.setPen(ink);
+        qreal yy = y + mm(10);
+        p.drawText(QRectF(x0, yy, innerW, nameH), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, nameTxt);
+        yy += nameH + mm(4);
+
+        const qreal labelW = mm(34);
+        for (int k = 0; k < labels.size(); ++k) {
+            p.setPen(QPen(line, mm(0.25)));
+            p.drawLine(QPointF(x0, yy), QPointF(x0 + innerW, yy));
+            p.setFont(font(10));
+            p.setPen(grey);
+            p.drawText(QRectF(x0, yy, labelW, rowH), Qt::AlignVCenter | Qt::AlignLeft, labels[k]);
+            const QRectF vr(x0 + labelW, yy, innerW - labelW, rowH);
+            if (k == 1) {                                              // statut : pastille colorée
+                const QString s = e.statut().isEmpty() ? QStringLiteral("—") : e.statut();
+                p.setFont(font(10, true));
+                const qreal bw = QFontMetricsF(p.font(), &pdf).horizontalAdvance(s) + mm(8), bh = mm(6.5);
+                p.setPen(Qt::NoPen);
+                p.setBrush(statutColor.value(e.statut(), QColor("#6b7785")));
+                const QRectF br(vr.left(), yy + (rowH - bh) / 2, bw, bh);
+                p.drawRoundedRect(br, bh / 2, bh / 2);
+                p.setPen(Qt::white);
+                p.drawText(br, Qt::AlignCenter, s);
+            } else {
+                const QString v = k == 0 ? e.type() : k == 2 ? dateLong : k == 3 ? e.heure()
+                                : k == 4 ? e.lieu()
+                                : (e.capacite() > 0 ? QString("%1 places").arg(e.capacite()) : QString());
+                p.setFont(valF);
+                p.setPen(ink);
+                p.drawText(vr, Qt::AlignVCenter | Qt::AlignLeft,
+                           valFm.elidedText(v.isEmpty() ? QStringLiteral("—") : v, Qt::ElideRight, vr.width()));
+            }
+            yy += rowH;
+        }
+        if (hasDesc) {
+            p.setPen(QPen(line, mm(0.25)));
+            p.drawLine(QPointF(x0, yy), QPointF(x0 + innerW, yy));
+            p.setFont(font(10));
+            p.setPen(grey);
+            p.drawText(QRectF(x0, yy + mm(2), labelW, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, "Description");
+            p.setFont(descF);
+            p.setPen(ink);
+            p.save();
+            const QRectF dr(x0, yy + mm(8), innerW, descH);
+            p.setClipRect(dr);
+            p.drawText(dr, Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, descTxt);
+            p.restore();
+        }
+        y += cardH2 + mm(8);
+
+        // ---------- conditions ----------
+        p.setFont(font(8.5, true));
+        p.setPen(red);
+        p.drawText(QRectF(margin, y, cw, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, "CONDITIONS");
+        y += mm(7);
+        p.setFont(condF);
+        p.setPen(grey);
+        for (int k = 0; k < conditions.size(); ++k) {
+            const qreal ch = condH[k];
+            p.drawText(QRectF(margin, y, mm(4), ch), Qt::AlignTop | Qt::AlignLeft, "•");
+            p.drawText(QRectF(margin + mm(4), y, condTextW, ch), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap,
+                       conditions[k]);
+            y += ch + mm(1.8);
+        }
+
+        // ---------- signatures (ancrées en bas de page) ----------
+        const QString sigLabels[2] = { "Signature du client", "Cachet et signature de l'organisateur" };
+        for (int k = 0; k < 2; ++k) {
+            const QRectF sr(margin + k * (sigW + gap), sigY, sigW, sigH);
+            p.setPen(QPen(line, mm(0.3)));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(sr, mm(2), mm(2));
+            p.setFont(font(9));
+            p.setPen(grey);
+            p.drawText(sr.adjusted(mm(4), mm(2.5), -mm(4), 0), Qt::AlignTop | Qt::AlignLeft, sigLabels[k]);
+        }
+
+        // ---------- pied de page ----------
+        p.setPen(QPen(line, mm(0.3)));
+        p.drawLine(QPointF(margin, H - mm(11)), QPointF(margin + cw, H - mm(11)));
+        p.setFont(font(10));
+        p.setPen(grey);
+        p.drawText(QRectF(margin, H - mm(10), cw / 2, mm(7)), Qt::AlignVCenter | Qt::AlignLeft,
+                   "SmartStitch — Bon de réservation " + ref);
+        if (evs.size() > 1)
+            p.drawText(QRectF(margin, H - mm(10), cw, mm(7)), Qt::AlignVCenter | Qt::AlignRight,
+                       QString("Page %1 / %2").arg(i + 1).arg(evs.size()));
+    }
+    p.end();
+    return QFileInfo::exists(path);
+}
+
+// ======================================================================
+//  Affiche générée par IA (fichier affiches/affiche_<id>.png ; empreinte et mode dans les réglages)
+// ======================================================================
+QString MainWindow::dossierAffichesEvenement() const
+{
+    const QString d = dossierDonneesEvenement() + "/affiches";
+    QDir().mkpath(d);
+    return d;
+}
+
+QString MainWindow::cheminAfficheEvenement(int id) const
+{
+    return dossierAffichesEvenement() + QString("/affiche_%1.png").arg(id);
+}
+
+QString MainWindow::signatureAfficheEvenement(const Evenement &e) const
+{
+    QString img;
+    const QFileInfo fi(e.imageAffiche());
+    if (!e.imageAffiche().isEmpty() && fi.exists())
+        img = QString("%1|%2|%3").arg(e.imageAffiche()).arg(fi.size()).arg(fi.lastModified().toSecsSinceEpoch());
+    const QString all = QStringList{ e.nom(), e.type(), e.date().toString(kFormatDateEvenement), e.heure(),
+                                     e.lieu(), e.description(), img }.join(QChar(0x1f));
+    return QString::fromLatin1(QCryptographicHash::hash(all.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
+void MainWindow::lancerAfficheEvenement(const Evenement &e, bool forcerLocal)
+{
+    if (m_afficheService->isRunning())
+        return;
+    PosterInput in;
+    in.eventId = e.id();
+    in.nom = e.nom();
+    in.type = e.type();
+    in.date = e.date().toString(kFormatDateEvenement);
+    in.heure = e.heure();
+    in.lieu = e.lieu();
+    in.description = e.description();
+    in.imagePath = e.imageAffiche();
+    m_signatureAfficheEnCours = signatureAfficheEvenement(e);
+    if (forcerLocal)
+        m_afficheService->startLocal(in);
+    else
+        m_afficheService->start(in, PosterSettings::load());
+    majAfficheEvenementUi();
+}
+
+void MainWindow::genererAfficheEvenement()
+{
+    if (m_afficheService->isRunning()) {               // le bouton sert d'« Annuler » pendant la génération
+        m_afficheService->cancel();
+        return;
+    }
+    // L'affiche est créée à partir des données de la fiche : on l'enregistre d'abord (création ou
+    // modification), puis on génère. Aucune étape manuelle à refaire.
+    if (!sauvegarderFicheEvenement(true))
+        return;                                        // champ obligatoire manquant : message déjà affiché
+    const Evenement *e = trouverEvenementParId(m_idEvenementCourant);
+    if (!e)
+        return;
+
+    const PosterSettings s = PosterSettings::load();
+    bool local = false;
+    if (!s.configured()) {
+        QMessageBox box(QMessageBox::Question, "Affiche par IA",
+                        "Aucune clé API d'IA n'est configurée.\n\n"
+                        "Sans clé, l'application peut seulement composer une affiche locale (sans IA) à partir de "
+                        "l'image et des informations de l'événement.",
+                        QMessageBox::NoButton, ui->PEvenement);
+        QPushButton *cfg = box.addButton("Configurer l'IA", QMessageBox::AcceptRole);
+        QPushButton *loc = box.addButton("Version locale (sans IA)", QMessageBox::ActionRole);
+        box.addButton("Annuler", QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() == cfg) {
+            parametresIAEvenement();
+            if (!PosterSettings::load().configured())
+                return;
+        } else if (box.clickedButton() == loc) {
+            local = true;
+        } else {
+            return;
+        }
+    }
+
+    if (!local) {
+        // première utilisation : les données de l'événement partent vers un service externe
+        QSettings st("AtelierVintage", "GEvents");
+        if (!st.value("ai/consent", false).toBool()) {
+            QMessageBox box(QMessageBox::Question, "Affiche par IA",
+                            QString("Pour créer l'affiche, le titre, le type, la description et le lieu de l'événement, "
+                                    "ainsi que son image (si elle existe), seront envoyés au service d'IA configuré :\n%1\n\n"
+                                    "Ce message ne s'affiche qu'une seule fois. Continuer ?")
+                                .arg(PosterSettings::load().baseUrl),
+                            QMessageBox::Yes | QMessageBox::No, ui->PEvenement);
+            box.button(QMessageBox::Yes)->setText("Oui, continuer");
+            box.button(QMessageBox::No)->setText("Non");
+            if (box.exec() != QMessageBox::Yes)
+                return;
+            st.setValue("ai/consent", true);
+        }
+    }
+    lancerAfficheEvenement(*e, local);
+}
+
+void MainWindow::onAfficheEvenementTerminee(int idEvenement, const QImage &affiche, const QString &mode,
+                                            const QString &message)
+{
+    if (mode == QLatin1String("annule") || affiche.isNull() || !trouverEvenementParId(idEvenement)) {
+        majAfficheEvenementUi();                         // annulée, ou événement supprimé entre-temps
+        return;
+    }
+    const QString path = cheminAfficheEvenement(idEvenement);
+    if (!affiche.save(path, "PNG")) {
+        QMessageBox::warning(ui->PEvenement, "Affiche",
+                             "L'affiche n'a pas pu être enregistrée :\n" + QDir::toNativeSeparators(path));
+        majAfficheEvenementUi();
+        return;
+    }
+    QSettings reglages;
+    reglages.setValue(QString("evenements/affiches/%1/signature").arg(idEvenement), m_signatureAfficheEnCours);
+    reglages.setValue(QString("evenements/affiches/%1/mode").arg(idEvenement), mode);
+    majAfficheEvenementUi();
+
+    if (mode == QLatin1String("local") && !message.isEmpty()) {
+        QMessageBox::warning(ui->PEvenement, "Affiche par IA",
+                             QString("L'IA n'a pas pu générer le visuel :\n%1\n\n"
+                                     "Une version locale (sans IA) a été créée à la place. "
+                                     "Vérifiez les paramètres de l'IA (bouton ⚙) puis cliquez sur « Régénérer ».")
+                                 .arg(message));
+    }
+    if (const Evenement *e = trouverEvenementParId(idEvenement))
+        montrerAfficheEvenement(*e);
+}
+
+void MainWindow::montrerAfficheEvenement(const Evenement &e)
+{
+    const QString path = cheminAfficheEvenement(e.id());
+    const QImage img(path);
+    if (img.isNull())
+        return;
+    const bool ia = QSettings().value(QString("evenements/affiches/%1/mode").arg(e.id())).toString() == QLatin1String("ia");
+    const QString modeText = ia
+        ? "✨  Affiche générée par l'IA à partir des informations de l'événement."
+        : "Version locale (sans IA). Configurez la clé API (bouton ⚙) pour utiliser l'IA.";
+    PosterViewerDialog dlg(img, e.nom(), modeText, ui->PEvenement);
+    const int id = e.id();
+    connect(&dlg, &PosterViewerDialog::regenerateRequested, this, [this, id]() {
+        if (const Evenement *x = trouverEvenementParId(id))
+            lancerAfficheEvenement(*x, false);
+    });
+    dlg.exec();
+}
+
+void MainWindow::voirAfficheEvenement()
+{
+    const Evenement *e = trouverEvenementParId(m_idEvenementCourant);
+    if (!e || !QFileInfo::exists(cheminAfficheEvenement(e->id()))) {
+        QMessageBox::information(ui->PEvenement, "Affiche",
+                                 "Aucune affiche n'a encore été générée pour cet événement. "
+                                 "Cliquez sur « Générer l'affiche ».");
+        return;
+    }
+    montrerAfficheEvenement(*e);
+}
+
+void MainWindow::parametresIAEvenement()
+{
+    AiSettingsDialog dlg(ui->PEvenement);
+    dlg.exec();
+    majAfficheEvenementUi();
+}
+
+void MainWindow::majAfficheEvenementUi()
+{
+    if (!m_afficheService)                               // appelé avant la fin de l'initialisation
+        return;
+    const Evenement *e = trouverEvenementParId(m_idEvenementCourant);
+    const bool enCours = m_afficheService->isRunning();
+    const QString path = e ? cheminAfficheEvenement(e->id()) : QString();
+    const bool existe = e && QFileInfo::exists(path);
+
+    if (existe) {
+        ui->lblAffichePreviewEvt->setPixmap(
+            QPixmap(path).scaled(56, 84, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+    } else {
+        ui->lblAffichePreviewEvt->setPixmap(QPixmap());
+        ui->lblAffichePreviewEvt->setText("🖼");
+    }
+    ui->btnGenererAfficheEvt->setText(enCours ? "✖  Annuler la génération"
+                                              : (existe ? "✨  Régénérer l'affiche" : "✨  Générer l'affiche"));
+    ui->btnVoirAfficheEvt->setEnabled(existe);
+
+    QString status;
+    if (enCours) {
+        const Evenement *r = trouverEvenementParId(m_afficheService->runningEventId());
+        status = QString("⏳ Génération en cours%1… (jusqu'à 1 à 2 minutes)")
+                     .arg(r ? QString(" pour « %1 »").arg(r->nom()) : QString());
+    } else if (!e) {
+        status = "« Générer l'affiche » enregistre automatiquement l'événement.";
+    } else if (!existe) {
+        status = "Aucune affiche générée pour cet événement.";
+    } else {
+        QSettings reglages;
+        const QString cle = QString("evenements/affiches/%1/").arg(e->id());
+        const QString how = (reglages.value(cle + "mode").toString() == QLatin1String("ia"))
+                                ? "générée par IA" : "version locale, sans IA";
+        status = (reglages.value(cle + "signature").toString() == signatureAfficheEvenement(*e))
+            ? QString("Affiche à jour (%1).").arg(how)
+            : QString("Informations modifiées depuis la génération : régénérez l'affiche (%1).").arg(how);
+    }
+    ui->lblAfficheStatusEvt->setText(status);
+}
 
 // ------------------------------------------------------------------------------------
 // Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
@@ -5253,3 +6980,40 @@ void MainWindow::onDeconnexionEvenementClicked()
         emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
 }
 // === FIN MODULE EVENEMENT ===
+
+// ==========================================================================
+// === MODULE POINTAGE : badge RFID -> Oracle -> notification ===
+// ==========================================================================
+void MainWindow::notifierPointage(const Employe &employe, Employe::ResultatPointage resultat,
+                                  const QString &message)
+{
+    using Resultat = Employe::ResultatPointage;
+    if (resultat != Resultat::Entree && resultat != Resultat::Sortie) {
+        afficherNotification(resultat == Resultat::ErreurBase ? QString::fromUtf8("Erreur base de données")
+                                                               : message,
+                             "#c0392b");
+        return;
+    }
+    const bool entree = (resultat == Resultat::Entree);
+    QString texte = QString::fromUtf8("%1 %2 a pointé son %3 à %4")
+            .arg(employe.prenom(), employe.nom(),
+                 entree ? QString::fromUtf8("entrée") : QString("sortie"),
+                 QDateTime::currentDateTime().toString("HH:mm"));
+    const int i = m_comboServiceEmploye ? m_comboServiceEmploye->findData(QString::number(employe.idService())) : -1;
+    if (i >= 0)
+        texte += "   |   Service : " + m_comboServiceEmploye->itemText(i);
+    afficherNotification(texte, entree ? "#2e9e5b" : "#d9822b");
+}
+
+// Bandeau en haut a droite, visible depuis n'importe quelle page
+void MainWindow::afficherNotification(const QString &texte, const QString &couleur)
+{
+    QLabel *n = new QLabel(texte, this);
+    n->setStyleSheet(QString("background:%1; color:white; padding:14px 22px;"
+                             "border-radius:10px; font-size:15px; font-weight:bold;").arg(couleur));
+    n->adjustSize();
+    n->move(width() - n->width() - 24, 24);
+    n->raise();
+    n->show();
+    QTimer::singleShot(5000, n, &QLabel::deleteLater);
+}

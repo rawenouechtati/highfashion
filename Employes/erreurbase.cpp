@@ -20,6 +20,10 @@ QString erreurLisible(const QSqlError &erreur, QString *champ)
             pour("email");
             return "Cet email est déjà utilisé";
         }
+        if (contient("UQ_EMPLOYE_ID_BADGE")) {
+            pour("badge");
+            return "Ce badge est déjà attribué à un autre employé";
+        }
         if (contient("UQ_EMPLOYE_POSTE_TRAVAIL")) {
             pour("posteTravail");
             return "Ce poste est déjà occupé par un autre employé";
@@ -33,6 +37,8 @@ QString erreurLisible(const QSqlError &erreur, QString *champ)
         if (contient("CK_EMPLOYE_PRENOM"))       { pour("prenom");       return "Le prénom contient des caractères non autorisés"; }
         if (contient("CK_EMPLOYE_NOM"))          { pour("nom");          return "Le nom contient des caractères non autorisés"; }
         if (contient("CK_EMPLOYE_STATUT"))       { pour("statut");       return "Veuillez choisir un statut"; }
+        if (contient("CK_EMPLOYE_ID_BADGE"))     { pour("badge");        return "Le badge doit contenir de 8 à 20 chiffres ou lettres A à F"; }
+        if (contient("CK_EMPLOYE_PRESENCE"))     { return "La présence doit être « Present » ou « Absent »"; }
         if (contient("CK_EMPLOYE_POSTE_TRAVAIL")){ pour("posteTravail"); return "Ce poste de travail n'est pas valide"; }
         if (contient("CK_EMPLOYE_POSTE"))        { pour("poste");        return "Veuillez choisir un poste"; }
         return "Une valeur saisie n'est pas acceptée.";

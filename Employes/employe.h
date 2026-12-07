@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QList>
 #include <QMap>
+#include <QDateTime>
 
 class QSqlQueryModel;
 
@@ -54,6 +55,17 @@ public:
     int idService() const;
     void setIdService(int idService);
 
+    // --- Pointage par badge (scenario Arduino "porte a badge") : colonnes EMPLOYE.ID_BADGE
+    // (numero de la puce, vide = pas de badge), PRESENCE ("Present" / "Absent") et
+    // DERNIER_POINTAGE. Remplies par chargerTous() ; si la base n'a pas encore ces colonnes
+    // (script SQL pas lance), elles restent vides et le reste du module fonctionne. ---
+    QString idBadge() const;
+    void setIdBadge(const QString &idBadge);
+    QString presence() const;
+    void setPresence(const QString &presence);
+    QDateTime dernierPointage() const;
+    void setDernierPointage(const QDateTime &dernierPointage);
+
     // --- Regles de validation (memes que les contraintes de la table EMPLOYE). Chacune renvoie
     // true si la valeur est acceptable, sinon false et un message precis dans *erreur. La Vue
     // les appelle a chaque frappe ; elle ne contient aucune regle elle-meme. ---
@@ -68,6 +80,11 @@ public:
     static bool posteTravailValide(const QString &poste, QString *erreur = nullptr); // "" = aucun
     // idService : identifiant sous forme de texte (donnee de la liste deroulante) ; obligatoire.
     static bool serviceValide(const QString &idService, QString *erreur = nullptr);
+    // Numero de badge : 8 a 20 chiffres hexadecimaux en majuscules (= CHECK CK_EMPLOYE_ID_BADGE).
+    static bool badgeValide(const QString &badge, QString *erreur = nullptr);
+    // Met en forme un numero lu sur un lecteur : majuscules, sans espaces, ':' ni '-'
+    // ("04:a3:1b:2c" -> "04A31B2C").
+    static QString normaliserBadge(const QString &badge);
     // Valeurs autorisees par les contraintes CHECK de la base.
     static QStringList postes();
     static QStringList statuts();
@@ -117,6 +134,28 @@ public:
     // si un autre employe l'occupe. Met a jour m_posteTravail en cas de succes.
     bool changerPosteTravail(const QString &poste, QString *erreur = nullptr);
 
+    // Attribue ce badge a l'employe (UPDATE EMPLOYE.ID_BADGE). Un numero vide retire le badge.
+    // Echoue avec "Ce badge est déjà attribué à ..." si un autre employe le possede. Met a
+    // jour m_idBadge en cas de succes.
+    bool attribuerBadge(const QString &badge, QString *erreur = nullptr);
+
+    // Resultat d'un passage de badge devant la porte.
+    enum class ResultatPointage {
+        Entree,          // badge reconnu, l'employe etait absent  -> devient present
+        Sortie,          // badge reconnu, l'employe etait present -> devient absent
+        BadgeInvalide,   // le numero lu n'a pas le bon format
+        BadgeInconnu,    // aucun employe n'a ce badge
+        EmployeInactif,  // badge reconnu mais employe non actif : acces refuse
+        ErreurBase       // la base n'a pas repondu (message dans *message)
+    };
+
+    // Un badge passe devant le lecteur : cherche l'employe, inverse sa presence
+    // (Absent <-> Present) et enregistre l'heure (DERNIER_POINTAGE). *employe recoit l'employe
+    // concerne quand il est connu ; *message un texte lisible pour l'ecran. La porte ne
+    // s'ouvre que pour Entree et Sortie.
+    static ResultatPointage pointerBadge(const QString &badge, Employe *employe = nullptr,
+                                         QString *message = nullptr);
+
 private:
     // Controle tous les champs ; false + message + nom du champ au premier probleme.
     bool valider(QString *erreur, QString *champ, bool motDePasseObligatoire) const;
@@ -134,6 +173,9 @@ private:
     QString m_motDePasse;
     QString m_posteTravail;
     int m_idService;
+    QString m_idBadge;
+    QString m_presence;
+    QDateTime m_dernierPointage;
 };
 
 #endif // EMPLOYE_H

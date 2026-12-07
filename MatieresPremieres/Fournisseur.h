@@ -4,7 +4,7 @@
 // sont ici, dans cette classe C++ ; l'interface (Pages.cpp / SuppliersPage) ne fait qu'appeler
 // ajouter(), afficher(), modifier() et supprimer().
 //
-// Table Oracle correspondante : SUPPLIERS (NOM = clé primaire, CONTACT, TELEPHONE, EMAIL)
+// Table Oracle correspondante : SUPPLIERS (ID = clé primaire numérique, NOM unique, CONTACT, TELEPHONE, EMAIL)
 // La connexion unique à la base (patron Singleton) est celle de la classe Database : on la réutilise.
 #ifndef FOURNISSEUR_H
 #define FOURNISSEUR_H
@@ -20,8 +20,8 @@ class Database;
 
 class Fournisseur
 {
-    QString nom, contact, telephone, email;   // nom = clé primaire
-    QString ancienNom;                // nom actuel en base lors d'une modification (vide = nouveau fournisseur)
+    int id = 0;                       // clé primaire (0 = pas encore enregistré)
+    QString nom, contact, telephone, email;
     Database *db_ = nullptr;          // connexion unique réutilisée (non possédée)
     mutable QString erreur_;          // dernier message d'erreur compréhensible
 
@@ -32,30 +32,32 @@ public:
                 const QString &email, Database *db = nullptr);
 
     // Getters
+    int getId() const { return id; }
     QString getNom() const { return nom; }
     QString getContact() const { return contact; }
     QString getTelephone() const { return telephone; }
     QString getEmail() const { return email; }
 
     // Setters
+    void setId(int i) { id = i; }
     void setNom(const QString &n) { nom = n; }
-    void setAncienNom(const QString &n) { ancienNom = n; }   // nom du fournisseur à modifier (vide = nouveau)
     void setContact(const QString &c) { contact = c; }
     void setTelephone(const QString &t) { telephone = t; }
     void setEmail(const QString &e) { email = e; }
 
     // Contrôle de saisie (dans le code C++) : retourne les erreurs par champ, vide = valide.
-    // En modification (ancienNom renseigné), son propre nom est ignoré pour le test de doublon.
+    // Si l'objet a un id (modification), son propre nom est ignoré pour le test de doublon.
     Stock::Errors verifier() const;
 
     // Fonctionnalités de base relatives à l'entité Fournisseur (CRUD)
     bool ajouter();                                  // Create
     QSqlQueryModel *afficher(QObject *parent = nullptr);   // Read  : modèle pour un QTableView
-    bool modifier();                                 // Update : modifie le fournisseur nommé ancienNom
-    bool supprimer(const QString &nom);              // Delete : refusé si des matières l'utilisent
+    bool modifier();                                 // Update : modifie le fournisseur d'identifiant getId()
+    bool supprimer(int id);                          // Delete : refusé si des matières l'utilisent
 
     // Outils
-    int nbMatieres(const QString &nom) const;        // nombre de matières premières liées
+    int nbMatieres(int id) const;                    // nombre de matières premières liées
+    int idDuNom(const QString &nom) const;           // 0 si inconnu
     QStringList noms() const;                        // tous les noms existants
     QString erreur() const { return erreur_; }       // message de la dernière opération échouée
 

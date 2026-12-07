@@ -4,6 +4,19 @@
 #endif
 #include <QDebug>
 #include <QChar>
+#include <QSet>
+
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+namespace {
+// Ports ouverts par les objets Arduino de l'application (lecteur, porte, clavier...) : la
+// detection automatique les saute, pour qu'une carte ne prenne jamais le port d'une autre.
+QSet<QString> &portsOuverts()
+{
+    static QSet<QString> ports;
+    return ports;
+}
+}
+#endif
 
 Arduino::Arduino(QObject *parent) : QObject(parent)
 {
@@ -21,6 +34,8 @@ QString Arduino::detecterPort()
 {
     const auto ports = QSerialPortInfo::availablePorts();
     for (const QSerialPortInfo &p : ports) {
+        if (portsOuverts().contains(p.portName()))
+            continue;
         if (p.hasVendorIdentifier()) {
             const quint16 v = p.vendorIdentifier();
             // 0x2341/0x2A03 = Arduino, 0x1A86 = CH340, 0x0403 = FTDI, 0x10C4 = CP210x
@@ -57,6 +72,7 @@ bool Arduino::connecter(const QString &nomPort)
         return false;
     }
     m_tampon.clear();
+    portsOuverts().insert(m_port.portName());
     emit etatChange(true);
     return true;                                     // la carte redémarre : attendre le signal pret()
 #else
@@ -70,6 +86,7 @@ void Arduino::deconnecter()
 {
 #ifdef SMARTSTITCH_WITH_SERIALPORT
     if (m_port.isOpen()) {
+        portsOuverts().remove(m_port.portName());
         m_port.close();
         emit etatChange(false);
     }

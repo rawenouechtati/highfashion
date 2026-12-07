@@ -14,11 +14,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPagedPaintDevice>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRegularExpression>
-#include <QRegularExpressionValidator>
-#include <QStyledItemDelegate>
 #include <QString>
 #include <QStyle>
 #include <QTableView>
@@ -169,7 +167,7 @@ inline void showEmptyRow(QTableWidget *t, const QString &text)
     auto *it = new QTableWidgetItem(text);
     it->setTextAlignment(Qt::AlignCenter);
     it->setFlags(Qt::NoItemFlags);
-    it->setForeground(QColor("#5d6b75"));
+    it->setForeground(QColor("#5F707D"));
     t->setItem(0, 0, it);
     t->setSpan(0, 0, 1, t->columnCount());
     t->setRowHeight(0, 70);
@@ -190,43 +188,6 @@ inline bool confirm(QWidget *parent, const QString &title, const QString &text, 
     box.setDefaultButton(qobject_cast<QPushButton *>(ok));
     box.exec();
     return box.clickedButton() == ok;
-}
-
-// ---- Règles de saisie : le champ REFUSE les caractères qui n'ont rien à faire là (rien ne s'écrit à l'écran).
-// La validation finale (obligatoire, doublon, etc.) reste faite dans Stock.cpp au moment d'enregistrer.
-
-// Nom : lettres uniquement (espace, tiret ou apostrophe possibles entre les mots) — pas de chiffres ni de symboles.
-inline void nameRule(QLineEdit *e)
-{
-    e->setValidator(new QRegularExpressionValidator(
-        QRegularExpression("^(\\p{L}[\\p{L} '\\x{2019}\\-]*)?$"), e));
-}
-
-// Nombre positif : chiffres + (si decimals > 0) un seul séparateur « , » ou « . » suivi de 'decimals' chiffres max.
-// decimals = 0 -> entiers seulement. Peut être rappelée (ex. quand l'unité change) : remplace la règle précédente.
-inline void numberRule(QLineEdit *e, int decimals)
-{
-    const QValidator *old = e->validator();
-    const QString re = decimals > 0 ? QString("^[0-9]{0,9}([.,][0-9]{0,%1})?$").arg(decimals) : QString("^[0-9]{0,9}$");
-    e->setValidator(new QRegularExpressionValidator(QRegularExpression(re), e));
-    if (old) const_cast<QValidator *>(old)->deleteLater();
-    if (decimals == 0) {   // on enlève les décimales déjà tapées
-        const int i = e->text().indexOf(QRegularExpression("[.,]"));
-        if (i >= 0) e->setText(e->text().left(i));
-    }
-}
-
-// Téléphone : chiffres, espaces, + (au début seulement), ( ) . -
-inline void phoneRule(QLineEdit *e)
-{
-    e->setValidator(new QRegularExpressionValidator(QRegularExpression("^\\+?[0-9 ().\\-]{0,19}$"), e));
-}
-
-// E-mail : caractères autorisés dans une adresse, un seul « @ », aucun espace.
-inline void emailRule(QLineEdit *e)
-{
-    e->setValidator(new QRegularExpressionValidator(
-        QRegularExpression("^[A-Za-z0-9._%+\\-]*(@[A-Za-z0-9.\\-]*)?$"), e));
 }
 
 // Un champ de formulaire : étiquette + saisie + message d'erreur (caché tant qu'il est vide).
@@ -331,17 +292,17 @@ private slots:
     void onEdit();
     void onDelete();
     void onExportPdf();     // bon d'achat des matières en rupture / sous le seuil
-    void onReceive();       // réception de commande : entrées de stock en une fois
+    void onEstimate();      // service : estimation de consommation
     void onSave();
     void onCancel();
     void liveForm();
-    void updateQtyRule();   // quantité entière si l'unité est « pièce », « bobine »...
 
 private:
     void buildUi();
     void fillCombos();
     void fillTable();
     void updateBanner();
+    void refreshExtra();                // encadré sous la fiche (résumé / alertes / mouvements)
     void loadForm(const Material *m);   // nullptr = nouvelle matière
     void fillForm(const Material &m);
     void highlightSelected();
@@ -354,17 +315,20 @@ private:
     QLabel *count_{};
     QPushButton *banner_{}, *btnNotif_{};
     QTableWidget *table_{};
+    QFrame *extra_{};
+    QVBoxLayout *extraL_{};
+    QString variant_ = "B";
     // fiche
     QLabel *formMode_{};
-    QLineEdit *leNom_{}, *leQty_{}, *leSeuil_{}, *lePrix_{}, *leStatut_{}, *leValeur_{};
+    QLineEdit *leId_{}, *leNom_{}, *leQty_{}, *leSeuil_{}, *lePrix_{}, *leStatut_{}, *leValeur_{};
     QComboBox *cbCat_{}, *cbSup_{}, *cbUnit_{};
     QLabel *supHint_{};
     Ui2::FormErrors errors_;
 
-    QString selectedId_;                // nom (clé primaire) de la matière sélectionnée
+    QString selectedId_;
     bool isNew_ = true;
     bool loading_ = false;
-    QString sortKey_ = "nom";
+    QString sortKey_ = "id";
     bool sortAsc_ = true;
 };
 
@@ -416,7 +380,7 @@ private:
     QLineEdit *nom_{}, *contact_{}, *tel_{}, *email_{};
     QLabel *mode_{};
     Ui2::FormErrors errors_;
-    QString selectedNom_;             // nom (clé primaire) du fournisseur sélectionné (vide = nouveau)
+    int selectedId_ = 0;              // id du fournisseur sélectionné (0 = nouveau)
     bool loading_ = false;
 };
 
@@ -433,12 +397,16 @@ private slots:
     void refresh();
     void fillTable();
     void updateInfo();
-    void updateQtyRule();   // quantité entière selon l'unité de la matière choisie
     void onSave();
     void onReset();
-    void onTopConsumption();   // fenêtre « Top consommation »
+    void onDelete();             // supprime le mouvement sélectionné (le stock est recalculé)
+    void onRowSelected();        // charge le mouvement sélectionné dans le formulaire pour le modifier
 
 private:
+    int editingId_ = 0;          // id du mouvement en cours de modification (0 = nouveau mouvement)
+    Movement editOld_;           // état du mouvement avant modification
+    QLabel *formTitle_{};
+    QPushButton *bSave_{}, *bDel_{};
     QComboBox *fType_{}, *fMat_{};
     QLabel *count_{};
     QTableWidget *table_{};
@@ -480,5 +448,10 @@ struct PurchaseLine {
 
 // Écrit le bon d'achat (A4 portrait) : une section par fournisseur, total par fournisseur et total général.
 bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines, const QString &orderNumber);
+
+// Dessine le bon d'achat sur n'importe quel support paginé (PDF ou aperçu avant impression).
+// Le support doit être réglé en A4 portrait avec des marges de 15 mm (voir configurePurchasePage).
+void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lines, const QString &orderNumber);
+void configurePurchasePage(QPagedPaintDevice *dev);
 
 }  // namespace PdfExporter

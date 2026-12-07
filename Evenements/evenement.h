@@ -11,6 +11,9 @@
 // Table EVENEMENT (base Oracle v5, script export1_corrige_v5_FINAL.sql) :
 //   ID, NOM, TYPE_EVENEMENT, STATUT, DATE_EVENEMENT, HEURE (HH:MM), LIEU, DESCRIPTION,
 //   CAPACITE, IMAGE_PATH            (cle primaire ID, alimentee par la sequence EVENEMENT_SEQ)
+//   ID_CLIENT (NUMBER, cle etrangere vers CLIENT.ID) : client invite a l'evenement (facultatif).
+//     Colonne ajoutee par la version "clients partages" : si elle manque, elle est creee
+//     automatiquement au premier lancement (voir Evenements/ajout_client_evenement.sql).
 // Table PARTICIPER (association Employe - Evenement) : ID_EMPLOYE, ID_EVENEMENT
 //
 // Valeurs de type et de statut : l'interface affiche des libelles avec accents
@@ -21,6 +24,14 @@
 // Toutes les requetes sont preparees (prepare + bindValue). La connexion Oracle est celle
 // ouverte une seule fois par main.cpp (classe Connection, Singleton) : QSqlQuery l'utilise
 // par defaut.
+// Client de la table CLIENT (module Clients), tel qu'il est propose dans la fiche evenement
+struct ClientEvenement
+{
+    int     id = 0;
+    QString nom, prenom, email, telephone, niveau, statut;
+    QString nomComplet() const { return (prenom + QLatin1Char(' ') + nom).simplified(); }
+};
+
 class Evenement
 {
 public:
@@ -40,6 +51,8 @@ public:
     int     capacite() const      { return m_capacite; }
     QString statut() const        { return m_statut; }
     QString imageAffiche() const  { return m_image; }
+    int     idClient() const      { return m_idClient; }    // 0 = aucun client invite
+    QString nomClient() const     { return m_nomClient; }   // "Prenom Nom" (lu dans CLIENT)
 
     void setId(int v)                      { m_id = v; }
     void setNom(const QString &v)          { m_nom = v; }
@@ -51,6 +64,8 @@ public:
     void setCapacite(int v)                { m_capacite = v; }
     void setStatut(const QString &v)       { m_statut = v; }
     void setImageAffiche(const QString &v) { m_image = v; }
+    void setIdClient(int v)                { m_idClient = v; }
+    void setNomClient(const QString &v)    { m_nomClient = v; }
 
     // controle de saisie (memes regles que les contraintes de la table) ;
     // false + message lisible si invalide
@@ -76,6 +91,12 @@ public:
     static QStringList typesAutorises();
     static QStringList statutsAutorises();
 
+    // liaison Client <-> Evenement (colonne EVENEMENT.ID_CLIENT) : verifie une seule fois
+    // si la colonne existe et la cree sinon ; false si la base refuse (liaison desactivee)
+    static bool liaisonClientDisponible();
+    // clients de la table CLIENT, tries par nom puis prenom
+    static QVector<ClientEvenement> listerClients();
+
     // dernier message d'erreur (validation ou base de donnees) ; vide si la derniere operation a reussi
     static QString derniereErreur();
 
@@ -87,6 +108,8 @@ private:
     QString m_nom, m_type, m_heure, m_lieu, m_description, m_statut, m_image;
     QDate   m_date;
     int     m_capacite = 0;
+    int     m_idClient = 0;
+    QString m_nomClient;
 };
 
 #endif // EVENEMENT_H

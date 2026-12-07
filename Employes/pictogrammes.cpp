@@ -57,17 +57,6 @@ void dessinerPictogrammePoste(QPainter &p, const QString &type, const QColor &co
         p.drawEllipse(QPointF(0.4, -0.72), 0.1, 0.1);                         // bouton
         p.drawEllipse(QPointF(0.0, 0.2), 0.46, 0.46);                         // hublot
         p.drawArc(QRectF(-0.24, -0.04, 0.48, 0.48), 200 * 16, 220 * 16);     // linge / eau
-    } else if (type == "Authentification") {       // ecusson + coche
-        QPainterPath e;
-        e.moveTo(0, -0.95);
-        e.lineTo(0.8, -0.6);
-        e.lineTo(0.75, 0.2);
-        e.quadTo(0.58, 0.72, 0, 0.98);
-        e.quadTo(-0.58, 0.72, -0.75, 0.2);
-        e.lineTo(-0.8, -0.6);
-        e.closeSubpath();
-        p.drawPath(e);
-        p.drawPolyline(QPolygonF({QPointF(-0.32, 0.0), QPointF(-0.06, 0.28), QPointF(0.4, -0.25)}));
     } else if (type == "Pressing") {               // fer a repasser : nez pointu a gauche + poignee
         QPainterPath f;
         f.moveTo(-0.95, 0.6);

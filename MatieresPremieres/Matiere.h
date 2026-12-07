@@ -3,7 +3,7 @@
 // Comme pour Fournisseur : toutes les requêtes SQL de la matière première sont dans cette classe
 // C++ (requêtes préparées + bindValue). La page (MaterialsPage) ne fait qu'appeler ajouter(),
 // afficher(), modifier() et supprimer().
-// Table Oracle : MATERIALS (NOM = clé primaire, CATEGORIE et FOURNISSEUR = clés étrangères).
+// Table Oracle : MATERIALS (ID = clé primaire, CATEGORIE et FOURNISSEUR = clés étrangères).
 #ifndef MATIERE_H
 #define MATIERE_H
 
@@ -17,20 +17,20 @@ class Database;
 
 class Matiere
 {
-    QString nom, categorie, fournisseur, unite;   // nom = clé primaire
+    QString id, nom, categorie, fournisseur, unite;
     double quantite = 0, seuil = 0, prix = 0;
-    QString ancienNom;                // nom actuel en base lors d'une modification (vide = identique à nom)
     Database *db_ = nullptr;          // connexion unique réutilisée (non possédée)
     mutable QString erreur_;
 
 public:
     // Constructeurs
     explicit Matiere(Database *db = nullptr) : db_(db) {}
-    Matiere(const QString &nom, const QString &categorie, const QString &fournisseur,
+    Matiere(const QString &id, const QString &nom, const QString &categorie, const QString &fournisseur,
             double quantite, const QString &unite, double seuil, double prix, Database *db = nullptr);
     Matiere(const Material &m, Database *db);      // à partir de la structure utilisée par l'interface
 
     // Getters
+    QString getId() const { return id; }
     QString getNom() const { return nom; }
     QString getCategorie() const { return categorie; }
     QString getFournisseur() const { return fournisseur; }
@@ -40,8 +40,8 @@ public:
     double getPrix() const { return prix; }
 
     // Setters
+    void setId(const QString &v) { id = v; }
     void setNom(const QString &v) { nom = v; }
-    void setAncienNom(const QString &v) { ancienNom = v; }   // à appeler avant modifier() si le nom peut changer
     void setCategorie(const QString &v) { categorie = v; }
     void setFournisseur(const QString &v) { fournisseur = v; }
     void setUnite(const QString &v) { unite = v; }
@@ -52,11 +52,12 @@ public:
     // Fonctionnalités de base relatives à l'entité Matière première (CRUD)
     bool ajouter();                                        // Create
     QSqlQueryModel *afficher(QObject *parent = nullptr);   // Read : modèle pour un QTableView
-    bool modifier();                                       // Update : la matière dont le nom actuel est ancienNom
-    bool supprimer(const QString &nom);                    // Delete : l'historique des mouvements est conservé
+    bool modifier();                                       // Update : la matière d'identifiant getId()
+    bool supprimer(const QString &id);                     // Delete : l'historique des mouvements est conservé
 
     // Outils
-    bool existe(const QString &nom) const;
+    bool existe(const QString &id) const;
+    QString prochainId() const;                            // MP-001, MP-002... (identifiant généré)
     QString erreur() const { return erreur_; }
 
 private:

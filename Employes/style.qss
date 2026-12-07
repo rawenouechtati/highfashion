@@ -78,6 +78,7 @@ QPushButton#btnSupprimerEmploye:hover {
 
 QTableWidget {
     background-color: white;
+    color: #1F2933;
     gridline-color: #ECE4D0;
     border: 1px solid #DCCFB0;
     border-radius: 6px;

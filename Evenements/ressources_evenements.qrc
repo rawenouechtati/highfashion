@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/evenements">
         <file>logo_evenements.png</file>
+        <file>fond_atelier.jpg</file>
     </qresource>
 </RCC>

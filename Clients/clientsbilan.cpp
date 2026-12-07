@@ -262,7 +262,7 @@ void BilanPage::rafraichir()
         "ON c.id = (SELECT MIN(p.id_client) FROM passer p WHERE p.id_service = s.id) "
         "ORDER BY s.date_debut, s.id";
     const QString matieresSql =
-        "NVL((SELECT SUM(u.quantite * m.prix_unitaire) FROM utiliser u "
+        "NVL((SELECT SUM(u.quantite_utilisee * m.prix_unitaire) FROM utiliser u "
         "JOIN matiere_premiere m ON m.id = u.id_matiere WHERE u.id_service = s.id), 0)";
 
     QSqlQuery q;
@@ -297,7 +297,7 @@ void BilanPage::rafraichir()
     // 2) détail des matières premières utilisées par les services
     if (avecMatieres) {
         QSqlQuery qm;
-        if (qm.exec("SELECT m.nom, SUM(u.quantite), m.prix_unitaire, SUM(u.quantite * m.prix_unitaire) "
+        if (qm.exec("SELECT m.nom, SUM(u.quantite_utilisee), m.prix_unitaire, SUM(u.quantite_utilisee * m.prix_unitaire) "
                     "FROM utiliser u JOIN matiere_premiere m ON m.id = u.id_matiere "
                     "GROUP BY m.nom, m.prix_unitaire ORDER BY 4 DESC")) {
             while (qm.next()) {

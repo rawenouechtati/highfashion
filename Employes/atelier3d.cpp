@@ -322,7 +322,9 @@ void Atelier3D::construireScene()
     m_centres = QVector<QVector3D>(n);
     for (int i = 0; i < n; ++i) {
         const int col = i % 3, lig = i / 3;
-        const float x = (col - (qMin(3, n) - 1) / 2.0f) * kPasX;
+        // la derniere rangee (incomplete : 5 postes = 3 + 2) est centree
+        const int dansRangee = qMin(3, n - lig * 3);
+        const float x = (col - (dansRangee - 1) / 2.0f) * kPasX;
         const float z = (lig - (lignes - 1) / 2.0f) * kPasZ;
         m_centres[i] = V(x, 0, z);
         construireDecorPoste(i, PosteTravail::type(m_postes[i]), m_centres[i]);
@@ -353,16 +355,6 @@ void Atelier3D::construireDecorPoste(int index, const QString &type, const QVect
         d << boite(x + 1.85f, z + 0.5f, 0.95f, 0.85f, 0, 0.7f, QColor("#D98C3F"));    // panier a linge
         d << boite(x + 1.85f, z + 0.5f, 0.78f, 0.7f, 0.7f, 0.85f, QColor("#F3EBDC"));
         d << boite(x - 1.9f, z + 0.9f, 0.8f, 0.7f, 0, 0.45f, QColor("#8FB4C9"));      // bac
-    } else if (type == "Authentification") {
-        ajouterTable(d, x, z + 0.3f, 3.3f, 1.7f, 1.5f, bois);
-        d << boite(x - 0.95f, z + 0.45f, 1.1f, 1.45f, 1.5f, 1.54f, QColor("#FBF8F2")); // certificat
-        d << cylindre(x - 0.7f, z + 0.85f, 0.2f, 1.54f, 1.6f, rouge, 1.0f, 12);        // sceau
-        d << cylindre(x + 0.1f, z + 0.45f, 0.5f, 1.5f, 1.58f, QColor("#BFE0F0"), 1.0f, 18); // loupe
-        d << boite(x + 0.75f, z + 0.9f, 0.95f, 0.14f, 1.5f, 1.62f, metal, 0.7f);       // manche
-        d << cylindre(x + 1.25f, z - 0.2f, 0.28f, 1.5f, 1.62f, metal, 1.0f, 12);       // lampe : pied
-        d << cylindre(x + 1.25f, z - 0.2f, 0.06f, 1.62f, 3.0f, metal, 1.0f, 8);        // bras
-        d << cylindre(x + 1.25f, z - 0.2f, 0.5f, 2.95f, 3.4f, jaune, 0.45f, 14);       // abat-jour
-        d << boite(x - 0.2f, z + 0.15f, 0.9f, 0.6f, 1.5f, 1.58f, QColor("#2B2F3A"));   // tablette
     } else if (type == "Pressing") {
         d << boite(x, z + 0.3f, 3.5f, 1.2f, 1.35f, 1.48f, QColor("#EDE7DA"));          // planche a repasser
         d << boite(x - 1.15f, z + 0.3f, 0.12f, 1.0f, 0, 1.35f, metal, 0.35f);          // pieds

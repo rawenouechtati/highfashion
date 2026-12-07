@@ -5,7 +5,7 @@
 The main application can be built even if the selected Qt kit does not have the
 Qt Serial Port add-on. In that case, `SmartStitch.pro` prints a qmake message and
 builds with Arduino communication disabled; the rest of the application remains
-available. The Arduino access-control feature requires Qt Serial Port.
+available. The Arduino features (access control with the keypad, and the badge reader and door of the Employees module) require Qt Serial Port.
 
 To enable the Arduino feature, install **Qt Serial Port** for the same Qt
 version and compiler kit used by the project (for example Qt 6.7.3 MinGW 64-bit):

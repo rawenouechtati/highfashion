@@ -1,0 +1,47 @@
+PORTE A BADGE (ARDUINO) - Atelier Vintage Couture - module Employes + Services
+==============================================================================
+
+LE SCENARIO (deux cartes Arduino, deux moities)
+  1. LECTEUR RFID (entree, moitie de Rawen) : la carte lit le badge et envoie a l'application Qt la ligne
+        BADGE:04A31B2C
+  2. BASE DE DONNEES (moitie de Maysam) : la classe Employe cherche le badge dans Oracle
+        (colonne EMPLOYE.ID_BADGE) et inverse la presence : Absent -> Present (entree), Present -> Absent (sortie).
+        Seuls les employes au statut Actif passent. L'heure est gardee dans EMPLOYE.DERNIER_POINTAGE.
+  3. PORTE (sortie, moitie de Maysam) : la carte de la porte recoit OUVRIR (badge reconnu) ou REFUSER (sinon).
+        Le lecteur recoit en retour OK;ENTREE, OK;SORTIE ou INCONNU.
+  Sans lecteur, le champ « Badge simule » de la page Employes remplace l'etape 1.
+
+MATERIEL (porte)
+  - 1 Arduino UNO + cable USB
+  - 1 servo SG90 (la porte, en carton recycle collee sur le palonnier)
+  - 3 fils de connexion male-male
+  Pas de plaque d'essai, pas de LED a brancher (la LED « L » de la carte s'allume avec le servo).
+
+CABLAGE
+  Securite : debrancher l'USB pendant le cablage.
+     fil MARRON  du servo -> GND
+     fil ROUGE   du servo -> 5V
+     fil ORANGE  du servo -> D9   (signal)
+
+TELEVERSER ET TESTER
+  1. IDE Arduino : Fichier > Ouvrir > arduino_sketch/porte_badge_maysam/porte_badge_maysam.ino
+     (le dossier et le fichier portent le meme nom). Aucune bibliotheque a installer (Servo est fournie).
+  2. Outils > Type de carte > Arduino Uno ; Outils > Port > le port COM de la carte. Televerser.
+  3. Moniteur serie : 9600 bauds, « Nouvelle ligne ». La carte affiche READY.
+        OUVRIR  -> la porte s'ouvre 3 s puis se ferme, la carte repond OK
+        REFUSER -> la porte tremble 3 fois, OK
+        FERMER  -> la porte se ferme, OK
+  4. FERMER le moniteur serie et l'IDE avant de lancer l'application (un seul programme par port).
+
+DANS L'APPLICATION QT (connexion Gerant > Employes)
+  - Base : les colonnes ID_BADGE, PRESENCE et DERNIER_POINTAGE doivent exister dans EMPLOYE
+    (script SQL de l'equipe, jamais sur GitHub).
+  - « Connecter la porte » : choisir le port de la carte de la porte (ou Detection automatique).
+  - « Connecter le lecteur » : choisir le port de la carte du lecteur. Une carte ne prend jamais
+    le port deja utilise par l'autre.
+  - Attribuer un badge : selectionner un employe, taper le numero (hexadecimal, 8 a 20 caracteres,
+    ex. 04A31B2C), « Attribuer a l'employe selectionne ».
+  - « Passer le badge » : la colonne Presence change, la porte s'ouvre ; badge inconnu ou employe
+    inactif : la porte tremble et rien ne change dans la base.
+  - Sans le module Qt Serial Port, l'application compile et la base se met a jour, mais les deux
+    cartes sont desactivees (voir BUILDING.md).

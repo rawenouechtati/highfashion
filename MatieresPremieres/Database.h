@@ -18,8 +18,8 @@ public:
     ~Database() override;
 
     // Ouvre la base.
-    //   "odbc:NOM_DSN" (ou "odbc") -> Oracle via ODBC (QODBC) : les tables doivent exister
-    //                                 (exécuter gestion_materiel_oracle.sql une fois) ;
+    //   "shared" / "odbc" -> emprunte la connexion Oracle ouverte par HighFashion et initialise
+    //                          le schéma MP_ si absent (le compte Oracle doit avoir CREATE TABLE) ;
     //   ":memory:" ou fichier .sqlite -> SQLite (tests / base temporaire de secours).
     bool open(const QString &target, QString *error = nullptr);
     static QString defaultTarget();       // cible Oracle par défaut (DSN ODBC)
@@ -27,7 +27,8 @@ public:
 
     // Connexion unique (patron Singleton) réutilisée par les classes entités (ex. Fournisseur)
     QSqlDatabase connection() const { return db_; }
-    QString orderColumn() const { return oracle_ ? QStringLiteral("ordre") : QStringLiteral("rowid"); }
+    QString orderColumn() const { return oracle_ ? QStringLiteral("nom") : QStringLiteral("rowid"); }
+    bool isOracle() const { return oracle_; }
     void reportError(const QSqlQuery &q) const { noteError(q, q.lastQuery()); }
     void notifyChanged() { finishChange(); }          // à appeler après une modification des données
 
@@ -56,6 +57,12 @@ public:
     // Retourne les erreurs par champ (vide = succès).
     Stock::Errors recordMovement(const QString &materialId, const QString &type, const QString &quantityText,
                                  const QDate &date, const QString &description, Movement *out = nullptr);
+    // Modifier / supprimer un mouvement : le stock de la matière est recalculé (on annule l'ancien effet, puis
+    // on applique le nouveau) ; refusé si le stock deviendrait négatif. La matière d'un mouvement ne change pas.
+    bool getMovement(int id, Movement *out) const;
+    Stock::Errors updateMovement(int id, const QString &type, const QString &quantityText,
+                                 const QDate &date, const QString &description);
+    Stock::Errors deleteMovement(int id);
     double consumedSum(const QString &materialId, int windowDays) const;   // somme des sorties
 
     // --- alertes (une par matière en alerte, sans doublon)
@@ -88,5 +95,6 @@ private:
     QSqlDatabase db_;
     QString conn_;
     bool oracle_ = false;               // true : Oracle via ODBC ; false : SQLite
+    bool ownsConnection_ = false;       // false when borrowing HighFashion's shared Oracle connection
     mutable QString lastError_;
 };

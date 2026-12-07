@@ -19,12 +19,12 @@ int statusRank(const Material &m)
 
 QString statusColor(const QString &s)
 {
-    return s == Rupture ? "#b3261e" : (s == StockFaible ? "#b86e00" : "#2e7d32");
+    return s == Rupture ? "#8B1E2D" : (s == StockFaible ? "#9A7F45" : "#1F3A4D");
 }
 
 QString statusTint(const QString &s)
 {
-    return s == Rupture ? "#f8dcd9" : (s == StockFaible ? "#fbebd0" : "#e0f0e1");
+    return s == Rupture ? "#F0DCDD" : (s == StockFaible ? "#F1EAD9" : "#E1E7EB");
 }
 
 double valueOf(const Material &m) { return m.quantite * m.prix; }
@@ -107,23 +107,44 @@ static bool checkNum(const QString &raw, const QString &required, const QString 
     return true;
 }
 
-bool isValidName(const QString &text)
+bool isName(const QString &s)
 {
-    // lettres (accents compris) ; espace, tiret ou apostrophe uniquement ENTRE deux mots
-    static const QRegularExpression re("^\\p{L}+(?:[ '\\x{2019}\\-]\\p{L}+)*$");
-    return re.match(text).hasMatch();
+    static const QRegularExpression re("^\\p{L}[\\p{L} '\u2019-]*$");
+    return re.match(s.trimmed()).hasMatch();
 }
 
-Errors validateMaterial(const RawMaterial &raw, bool nameUsed, const QStringList &categories,
+bool isPhone(const QString &s)
+{
+    static const QRegularExpression re("^[0-9]{8,15}$");
+    return re.match(s.trimmed()).hasMatch();
+}
+
+bool isEmail(const QString &s)
+{
+    static const QRegularExpression re(
+        "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.(com|tn|fr|net|org|edu|info|gov|de|uk|it|es)$",
+        QRegularExpression::CaseInsensitiveOption);
+    return re.match(s.trimmed()).hasMatch();
+}
+
+QString namePattern() { return QStringLiteral("[\\p{L} '\u2019-]*"); }
+
+Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idUsed, const QStringList &categories,
                         const QStringList &suppliers, Material *out)
 {
     Errors e;
     Material m;
-    m.nom = raw.nom.simplified();   // espaces superflus supprimés
+    m.id = raw.id.trimmed();
+    if (isNew) {
+        static const QRegularExpression idRe("^[A-Za-z0-9_-]{1,20}$");
+        if (m.id.isEmpty()) e["id"] = "L'ID est obligatoire.";
+        else if (!idRe.match(m.id).hasMatch()) e["id"] = "ID invalide (lettres, chiffres, - et _ ; 20 caractères max).";
+        else if (idUsed) e["id"] = "Cet ID existe déjà : il doit être unique.";
+    }
+    m.nom = raw.nom.trimmed();
     if (m.nom.isEmpty()) e["nom"] = "Le nom est obligatoire.";
     else if (m.nom.size() > 80) e["nom"] = "80 caractères maximum.";
-    else if (!isValidName(m.nom)) e["nom"] = "Le nom ne peut contenir que des lettres (pas de chiffres ni de symboles).";
-    else if (nameUsed) e["nom"] = "Cette matière existe déjà : le nom doit être unique.";
+    else if (!isName(m.nom)) e["nom"] = "Le nom ne doit contenir que des lettres.";
 
     m.categorie = raw.categorie;
     if (m.categorie.isEmpty()) e["categorie"] = "Choisissez une catégorie.";
@@ -149,10 +170,10 @@ Errors validateMaterial(const RawMaterial &raw, bool nameUsed, const QStringList
 
 QString validateCategory(const QString &name, const QStringList &existing, const QString &ignore)
 {
-    const QString n = name.simplified();
+    const QString n = name.trimmed();
     if (n.isEmpty()) return "Le nom de la catégorie est obligatoire.";
     if (n.size() > 40) return "40 caractères maximum.";
-    if (!isValidName(n)) return "Le nom ne peut contenir que des lettres (pas de chiffres ni de symboles).";
+    if (!isName(n)) return "Le nom ne doit contenir que des lettres.";
     for (const QString &c : existing)
         if (c != ignore && normalize(c) == normalize(n)) return "Cette catégorie existe déjà.";
     return QString();
@@ -161,20 +182,18 @@ QString validateCategory(const QString &name, const QStringList &existing, const
 Errors validateSupplier(const Supplier &s, const QStringList &names, const QString &ignore)
 {
     Errors e;
-    const QString n = s.nom.simplified();
+    const QString n = s.nom.trimmed();
     if (n.isEmpty()) e["nom"] = "Le nom du fournisseur est obligatoire.";
     else if (n.size() > 60) e["nom"] = "60 caractères maximum.";
-    else if (!isValidName(n)) e["nom"] = "Le nom ne peut contenir que des lettres (pas de chiffres ni de symboles).";
+    else if (!isName(n)) e["nom"] = "Le nom ne doit contenir que des lettres.";
     else for (const QString &x : names)
         if (x != ignore && normalize(x) == normalize(n)) { e["nom"] = "Ce fournisseur existe déjà."; break; }
-    const QString contact = s.contact.simplified();
-    if (!contact.isEmpty() && !isValidName(contact)) e["contact"] = "Le contact ne peut contenir que des lettres.";
-    static const QRegularExpression telRe("^[0-9+()\\s.-]{6,20}$");
-    static const QRegularExpression mailRe("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    if (!s.telephone.trimmed().isEmpty() && !telRe.match(s.telephone.trimmed()).hasMatch())
-        e["telephone"] = "Numéro de téléphone invalide.";
-    if (!s.email.trimmed().isEmpty() && !mailRe.match(s.email.trimmed()).hasMatch())
-        e["email"] = "Adresse e-mail invalide.";
+    if (!s.contact.trimmed().isEmpty() && !isName(s.contact))
+        e["contact"] = "Le contact ne doit contenir que des lettres.";
+    if (!s.telephone.trimmed().isEmpty() && !isPhone(s.telephone))
+        e["telephone"] = "Le téléphone ne doit contenir que des chiffres (8 à 15).";
+    if (!s.email.trimmed().isEmpty() && !isEmail(s.email))
+        e["email"] = "E-mail invalide : exemple nom@domaine.com (ou .tn, .fr, .net, .org...).";
     return e;
 }
 

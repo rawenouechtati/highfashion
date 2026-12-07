@@ -8,12 +8,12 @@
 // Il n'y a plus de table POSTE_TRAVAIL : le poste d'un employe est simplement le texte de
 // la colonne EMPLOYE.POSTE_TRAVAIL (NULL = aucun poste), limite par une contrainte CHECK a
 // la liste ci-dessous et UNIQUE (un poste n'a qu'un occupant a la fois). Cette classe n'a
-// donc ni acces a la base ni etat : elle porte seulement la liste fixe des 6 postes, comme
+// donc ni acces a la base ni etat : elle porte seulement la liste fixe des 5 postes, comme
 // constante cote C++, et quelques conversions d'affichage.
 class PosteTravail
 {
 public:
-    // Les 6 valeurs autorisees par la contrainte CHECK, dans l'ordre d'affichage.
+    // Les 5 valeurs autorisees par la contrainte CHECK, dans l'ordre d'affichage.
     static QStringList tous();
 
     static bool estValide(const QString &poste);

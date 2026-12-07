@@ -443,9 +443,9 @@ QVector<AlerteService> Service::genererAlertes() const
 
     if (!termine && !id.isEmpty()) {
         QSqlQuery q;
-        q.prepare("SELECT m.nom, m.quantite, u.quantite "
+        q.prepare("SELECT m.nom, m.quantite, u.quantite_utilisee "
                   "FROM utiliser u JOIN matiere_premiere m ON m.id = u.id_matiere "
-                  "WHERE u.id_service = :id AND m.quantite < u.quantite");
+                  "WHERE u.id_service = :id AND m.quantite < u.quantite_utilisee");
         q.bindValue(":id", id.toInt());
         if (q.exec()) {
             while (q.next())
@@ -740,4 +740,4 @@ QString Service::emailClient(int idClient)
         return QString();
     }
     return q.value(0).toString().trimmed();
-}
+}

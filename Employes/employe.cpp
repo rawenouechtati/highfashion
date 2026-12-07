@@ -55,6 +55,15 @@ void Employe::setPosteTravail(const QString &posteTravail) { m_posteTravail = po
 int Employe::idService() const { return m_idService; }
 void Employe::setIdService(int idService) { m_idService = idService; }
 
+QString Employe::idBadge() const { return m_idBadge; }
+void Employe::setIdBadge(const QString &idBadge) { m_idBadge = idBadge; }
+
+QString Employe::presence() const { return m_presence; }
+void Employe::setPresence(const QString &presence) { m_presence = presence; }
+
+QDateTime Employe::dernierPointage() const { return m_dernierPointage; }
+void Employe::setDernierPointage(const QDateTime &dernierPointage) { m_dernierPointage = dernierPointage; }
+
 // --- Acces base de donnees ---------------------------------------------------------
 
 QList<Employe> Employe::chargerTous(QString *erreur)
@@ -83,6 +92,24 @@ QList<Employe> Employe::chargerTous(QString *erreur)
             posteBrut.toString(), // NULL -> chaine vide = aucun poste
             requete.value(9).isNull() ? -1 : requete.value(9).toInt()
             ));
+    }
+
+    // Pointage par badge : lu a part, pour que le module continue de fonctionner si la base n'a
+    // pas encore les colonnes ID_BADGE / PRESENCE / DERNIER_POINTAGE (script SQL pas encore lance).
+    QSqlQuery pointages;
+    if (pointages.exec("SELECT ID, ID_BADGE, PRESENCE, DERNIER_POINTAGE FROM EMPLOYE")) {
+        QMap<int, int> position;                       // ID -> rang dans la liste
+        for (int i = 0; i < employes.size(); ++i)
+            position.insert(employes.at(i).m_id, i);
+        while (pointages.next()) {
+            const auto trouve = position.constFind(pointages.value(0).toInt());
+            if (trouve == position.constEnd())
+                continue;
+            Employe &e = employes[trouve.value()];
+            e.m_idBadge = pointages.value(1).toString();          // NULL -> chaine vide = pas de badge
+            e.m_presence = pointages.value(2).toString();
+            e.m_dernierPointage = pointages.value(3).toDateTime();
+        }
     }
     return employes;
 }
@@ -326,6 +353,112 @@ bool Employe::changerPosteTravail(const QString &poste, QString *erreur)
     return true;
 }
 
+bool Employe::attribuerBadge(const QString &badge, QString *erreur)
+{
+    const QString numero = normaliserBadge(badge);
+    if (!numero.isEmpty() && !badgeValide(numero, erreur))
+        return false;
+
+    // Meme pre-controle d'unicite que posteDejaOccupe() : message precis avant d'ecrire.
+    if (!numero.isEmpty()) {
+        QSqlQuery autre;
+        autre.prepare("SELECT PRENOM, NOM FROM EMPLOYE WHERE ID_BADGE = :badge AND ID != :monId");
+        autre.bindValue(":badge", numero);
+        autre.bindValue(":monId", m_id);
+        if (!autre.exec()) {
+            if (erreur)
+                *erreur = erreurLisible(autre.lastError());
+            return false;
+        }
+        if (autre.next()) {
+            if (erreur)
+                *erreur = "Ce badge est déjà attribué à " + autre.value(0).toString() + " "
+                          + autre.value(1).toString();
+            return false;
+        }
+    }
+
+    QSqlQuery requete;
+    requete.prepare("UPDATE EMPLOYE SET ID_BADGE = :badge WHERE ID = :id");
+    requete.bindValue(":badge", numero.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
+                                                  : QVariant(numero));
+    requete.bindValue(":id", m_id);
+    if (!requete.exec()) {
+        if (erreur)
+            *erreur = erreurLisible(requete.lastError());
+        return false;
+    }
+    m_idBadge = numero;
+    return true;
+}
+
+Employe::ResultatPointage Employe::pointerBadge(const QString &badge, Employe *employe,
+                                                QString *message)
+{
+    auto dire = [message](const QString &texte) { if (message) *message = texte; };
+
+    const QString numero = normaliserBadge(badge);
+    QString erreurFormat;
+    if (!badgeValide(numero, &erreurFormat)) {
+        dire(erreurFormat);
+        return ResultatPointage::BadgeInvalide;
+    }
+
+    QSqlQuery recherche;
+    recherche.prepare("SELECT ID, NOM, PRENOM, POSTE, STATUT, PRESENCE, ID_SERVICE FROM EMPLOYE "
+                      "WHERE ID_BADGE = :badge");
+    recherche.bindValue(":badge", numero);
+    if (!recherche.exec()) {
+        dire(erreurLisible(recherche.lastError()));
+        return ResultatPointage::ErreurBase;
+    }
+    if (!recherche.next()) {
+        dire("Badge inconnu : accès refusé");
+        return ResultatPointage::BadgeInconnu;
+    }
+
+    Employe trouve;
+    trouve.setId(recherche.value(0).toInt());
+    trouve.setNom(recherche.value(1).toString());
+    trouve.setPrenom(recherche.value(2).toString());
+    trouve.setPoste(recherche.value(3).toString());
+    trouve.setStatut(recherche.value(4).toString());
+    trouve.setIdBadge(numero);
+    trouve.setPresence(recherche.value(5).toString());
+    trouve.setIdService(recherche.value(6).isNull() ? -1 : recherche.value(6).toInt());
+    const QString nomComplet = trouve.prenom() + " " + trouve.nom();
+    if (employe)
+        *employe = trouve;
+
+    // Seuls les employes actifs franchissent la porte.
+    if (trouve.statut().compare("Actif", Qt::CaseInsensitive) != 0) {
+        dire(nomComplet + " n'est pas actif : accès refusé");
+        return ResultatPointage::EmployeInactif;
+    }
+
+    // Absent -> Present (entree), Present -> Absent (sortie). Un seul UPDATE : l'etat et l'heure
+    // du pointage sont toujours enregistres ensemble.
+    const bool etaitPresent = trouve.presence() == "Present";
+    const QString nouvellePresence = etaitPresent ? "Absent" : "Present";
+
+    QSqlQuery maj;
+    maj.prepare("UPDATE EMPLOYE SET PRESENCE = :presence, DERNIER_POINTAGE = CURRENT_TIMESTAMP "
+                "WHERE ID = :id");
+    maj.bindValue(":presence", nouvellePresence);
+    maj.bindValue(":id", trouve.id());
+    if (!maj.exec()) {
+        dire(erreurLisible(maj.lastError()));
+        return ResultatPointage::ErreurBase;
+    }
+
+    trouve.setPresence(nouvellePresence);
+    trouve.setDernierPointage(QDateTime::currentDateTime());
+    if (employe)
+        *employe = trouve;
+    dire(nomComplet + (etaitPresent ? " : sortie enregistrée" : " : entrée enregistrée"));
+    return etaitPresent ? ResultatPointage::Sortie : ResultatPointage::Entree;
+}
+
 // --- Regles de validation ----------------------------------------------------------
 
 QStringList Employe::postes()
@@ -336,6 +469,24 @@ QStringList Employe::postes()
 QStringList Employe::statuts()
 {
     return {"Actif", "Inactif", "Conge"};                    // = CHECK sur EMPLOYE.STATUT
+}
+
+QString Employe::normaliserBadge(const QString &badge)
+{
+    QString propre = badge.trimmed().toUpper();
+    propre.remove(QRegularExpression("[\\s:\\-]"));
+    return propre;
+}
+
+bool Employe::badgeValide(const QString &badge, QString *erreur)
+{
+    static const QRegularExpression format("\\A[0-9A-F]{8,20}\\z");   // = CK_EMPLOYE_ID_BADGE
+    if (!format.match(badge).hasMatch()) {
+        if (erreur)
+            *erreur = "Le badge doit contenir de 8 à 20 chiffres ou lettres A à F (exemple 04A31B2C)";
+        return false;
+    }
+    return true;
 }
 
 namespace {
