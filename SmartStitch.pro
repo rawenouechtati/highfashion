@@ -46,6 +46,12 @@ INCLUDEPATH += $$PWD/Clients
 SOURCES += $$files($$PWD/Clients/*.cpp)
 HEADERS += $$files($$PWD/Clients/*.h)
 RESOURCES += Clients/ressources_clients.qrc
+# Anciens fichiers du projet Client autonome (ne servent plus : module integre dans MainWindow)
+SOURCES -= $$PWD/Clients/chatboat.cpp $$PWD/Clients/clientsmainwindow.cpp
+HEADERS -= $$PWD/Clients/chatboat.h   $$PWD/Clients/clientsmainwindow.h
+# Doublons : arduino.* et connection.* existent deja a la racine (memes noms => conflit de compilation)
+SOURCES -= $$PWD/Clients/arduino.cpp $$PWD/Clients/connection.cpp $$PWD/Clients/main2.cpp
+HEADERS -= $$PWD/Clients/arduino.h   $$PWD/Clients/connection.h
 
 # === MODULE EVENEMENT ===
    INCLUDEPATH += $$PWD/Evenements

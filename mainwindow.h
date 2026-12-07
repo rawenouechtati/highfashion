@@ -37,6 +37,7 @@ class QFrame;
 class QGridLayout;
 class QTimer;
 class QWidget;
+class Arduino;   // module Pointage (badge RFID)
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -105,6 +106,18 @@ private:
     Ui::MainWindow *ui;
     // === FIN SLOTS GÉNÉRAUX ===
 
+    // ==========================================================================
+    // === MODULE POINTAGE (badge RFID -> Oracle -> notification) ===
+    // ==========================================================================
+private slots:
+    void onLigneArduino(const QString &ligne);
+
+private:
+    void initialiserModulePointage();
+    void afficherNotification(const QString &texte, const QString &couleur);
+    Arduino *m_arduino = nullptr;
+    // === FIN MODULE POINTAGE ===
+
 
     // ==========================================================================
     // === MODULE SERVICE ===
@@ -122,7 +135,8 @@ private slots:
     void onModifier();
     void onSupprimer();
     void onPlanning();
-    void onPreparerMailClient();       // e-mail au client (confirmation / rappel / retard) via mailto:
+    void onPreparerMailClient();       // e-mail au client (confirmation / rappel / retard) envoye par SMTP
+    bool envoyerMailSmtp(const QString &dest, const QString &sujet, const QString &corps, QString &erreur);
 
 
 private:

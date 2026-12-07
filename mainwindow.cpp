@@ -1,6 +1,8 @@
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
 #include "service.h"
+#include "smtpclient.h"      // envoi e-mail direct par SMTP
+#include <QGuiApplication>
 #include "modulematieres.h"   // module Matieres premieres (dossier Matieres/)
 #include "modulearticles.h"    // module Articles (dossier Articles/)
 #include <QSqlQuery>
@@ -77,6 +79,9 @@
 #include <QLabel>
 #include <QGroupBox>
 #include <QTimer>
+#include <QLabel>
+#include "arduino.h"      // module Pointage
+#include "pointage.h"     // module Pointage
 #include <QSqlQueryModel>
 #include <QRegularExpression>
 #include "posteTravail.h"
@@ -147,6 +152,7 @@ MainWindow::MainWindow(const Employe &employeConnecte, QWidget *parent)
     initialiserModuleEvenement(); // zone MODULE EVENEMENT
     initialiserModuleMatiere();   // zone MODULE MATIERE PREMIERE
     initialiserModuleArticle();   // zone MODULE ARTICLE
+    initialiserModulePointage();  // zone MODULE POINTAGE (badge RFID)
 
     // Page d'accueil : la page Employes (elle s'adapte au poste de l'employe connecte).
     // La barre d'etat "Role : Responsable des services" ne concerne que la page Services.
@@ -773,7 +779,7 @@ void MainWindow::setupFiche()
     cmbModeleMail = new QComboBox(ui->frameAlertesEmail);
     cmbModeleMail->addItems({"E-mail : automatique", "E-mail : confirmation", "E-mail : rappel", "E-mail : retard"});
     cmbModeleMail->setMinimumHeight(26);
-    btnMailClient = new QPushButton("Préparer le mail", ui->frameAlertesEmail);
+    btnMailClient = new QPushButton("Envoyer le mail", ui->frameAlertesEmail);
     btnMailClient->setMinimumHeight(29);
     colPrix->addWidget(lblCaution);
     colPrix->addWidget(spinCaution);
@@ -1296,18 +1302,42 @@ void MainWindow::onPreparerMailClient()
     Service::composerMail(t, modele, ui->cmbClient->currentText(), sujet, corps);
 
     const QString email = Service::emailClient(idClient);
-    const QByteArray url = "mailto:" + QUrl::toPercentEncoding(email, "@.")
-                         + "?subject=" + QUrl::toPercentEncoding(sujet)
-                         + "&body=" + QUrl::toPercentEncoding(corps);
-    if (!QDesktopServices::openUrl(QUrl::fromEncoded(url))) {
-        QMessageBox::warning(this, "E-mail", "Aucun logiciel de messagerie n'a pu être ouvert sur ce PC.");
+    if (email.isEmpty()) {
+        QMessageBox::warning(this, "E-mail", "Ce client n'a pas d'adresse e-mail dans sa fiche : ajoutez-la d'abord.");
+        return;
+    }
+
+    QString erreur;
+    if (!envoyerMailSmtp(email, sujet, corps, erreur)) {
+        if (!erreur.isEmpty())
+            QMessageBox::warning(this, "E-mail", "L'e-mail n'a pas pu être envoyé.\n\n" + erreur);
         return;
     }
     Service::noterMailPrepare(t.reference, modele);
-    txtAlertes->append(QString("● E-mail « %1 » préparé pour %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
-    statusBar()->showMessage(email.isEmpty()
-        ? QString("E-mail « %1 » préparé : aucune adresse trouvée pour ce client, saisissez le destinataire").arg(nomModele)
-        : QString("E-mail « %1 » préparé pour %2").arg(nomModele, email), 6000);
+    txtAlertes->append(QString("● E-mail « %1 » envoyé à %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
+    statusBar()->showMessage(QString("E-mail « %1 » envoyé à %2").arg(nomModele, email), 6000);
+}
+
+// Envoi SMTP direct (sans Outlook). Demande les parametres la premiere fois ou apres un echec.
+bool MainWindow::envoyerMailSmtp(const QString &dest, const QString &sujet, const QString &corps, QString &erreur)
+{
+    SmtpConfig cfg = SmtpClient::charger();
+    if (!cfg.complete()) {
+        if (!SmtpClient::configurer(this)) { erreur.clear(); return false; }
+        cfg = SmtpClient::charger();
+    }
+    while (true) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const bool ok = SmtpClient::envoyer(cfg, dest, sujet, corps, erreur);
+        QGuiApplication::restoreOverrideCursor();
+        if (ok) return true;
+
+        const auto rep = QMessageBox::question(this, "E-mail",
+            "L'envoi a échoué :\n" + erreur + "\n\nModifier les paramètres SMTP et réessayer ?");
+        if (rep != QMessageBox::Yes) { erreur.clear(); return false; }
+        if (!SmtpClient::configurer(this)) { erreur.clear(); return false; }
+        cfg = SmtpClient::charger();
+    }
 }
 
 // ---------- Statistiques : 2 boutons -> fenêtre de courbes ----------
@@ -2292,14 +2322,47 @@ void MainWindow::genererRecu()
 
 void MainWindow::envoyerRappels()
 {
-    int n = 0;
+    // services en retard ayant un client lie
+    QVector<Service> aEnvoyer;
     for (const Service &s : std::as_const(m_services))
-        if (s.statut == "En retard") {
-            txtAlertes->append(QString("● Rappel envoyé à %1 — %2 en retard.").arg(s.employe, refService(s)));
-            ++n;
+        if (s.statut == "En retard" && s.idClient > 0)
+            aEnvoyer.append(s);
+    if (aEnvoyer.isEmpty()) {
+        QMessageBox::information(this, "Rappels", "Aucun service en retard avec un client à prévenir.");
+        return;
+    }
+
+    SmtpConfig cfg = SmtpClient::charger();
+    if (!cfg.complete()) {
+        if (!SmtpClient::configurer(this)) return;
+        cfg = SmtpClient::charger();
+    }
+
+    const ListeChoix clients = Service::listerClients();
+    int envoyes = 0;
+    QStringList echecs;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    for (const Service &s : std::as_const(aEnvoyer)) {
+        QString nom;
+        for (const auto &c : clients) if (c.first == s.idClient) { nom = c.second; break; }
+        const QString email = Service::emailClient(s.idClient);
+        if (email.isEmpty()) { echecs << refService(s) + " : pas d'adresse e-mail"; continue; }
+
+        QString sujet, corps, erreur;
+        Service::composerMail(s, ModeleMail::Retard, nom, sujet, corps);
+        if (SmtpClient::envoyer(cfg, email, sujet, corps, erreur)) {
+            Service::noterMailPrepare(s.reference, ModeleMail::Retard);
+            txtAlertes->append(QString("● Rappel envoyé à %1 (%2) — %3 en retard.").arg(nom, email, refService(s)));
+            ++envoyes;
+        } else {
+            echecs << refService(s) + " : " + erreur;
         }
-    // TODO : envoi réel par e-mail (SMTP) ici
-    QMessageBox::information(this, "Rappels", QString("%1 rappel(s) envoyé(s).").arg(n));
+    }
+    QGuiApplication::restoreOverrideCursor();
+
+    QString msg = QString("%1 rappel(s) envoyé(s) sur %2.").arg(envoyes).arg(aEnvoyer.size());
+    if (!echecs.isEmpty()) msg += "\n\nÉchecs :\n" + echecs.join("\n");
+    QMessageBox::information(this, "Rappels", msg);
 }
 
 // ---------- Ajouter / Modifier / Supprimer ----------
@@ -5223,3 +5286,61 @@ void MainWindow::onDeconnexionEvenementClicked()
         emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
 }
 // === FIN MODULE EVENEMENT ===
+
+// ==========================================================================
+// === MODULE POINTAGE : badge RFID -> Oracle -> notification ===
+// ==========================================================================
+void MainWindow::initialiserModulePointage()
+{
+    m_arduino = new Arduino(this);
+    connect(m_arduino, &Arduino::ligneRecue, this, &MainWindow::onLigneArduino);
+    m_arduino->connecter();      // detection automatique (ou connecter("COM5") si 2 cartes)
+
+    // Si la carte est debranchee, on reessaie toutes les 5 secondes
+    QTimer *retry = new QTimer(this);
+    connect(retry, &QTimer::timeout, this, [this]() {
+        if (!m_arduino->estConnecte()) m_arduino->connecter();
+    });
+    retry->start(5000);
+}
+
+void MainWindow::onLigneArduino(const QString &ligne)
+{
+    if (!ligne.startsWith("BADGE:")) return;       // ignore "READY", etc.
+    const QString uid = ligne.mid(6).trimmed();
+
+    const ResultatPointage r = Pointage::enregistrer(uid);
+
+    if (!r.erreur.isEmpty()) {
+        afficherNotification(QString::fromUtf8("Erreur base de données"), "#c0392b");
+        m_arduino->envoyer("INCONNU");
+    } else if (!r.connu) {
+        afficherNotification("Badge non reconnu : " + uid, "#c0392b");
+        m_arduino->envoyer("INCONNU");
+    } else if (r.refuse) {
+        afficherNotification(QString::fromUtf8("Pointage refusé : ") + r.nom + " (" + r.motifRefus + ")", "#c0392b");
+        m_arduino->envoyer("INCONNU");
+    } else {
+        const bool entree = (r.type == "ENTREE");
+        QString texte = QString::fromUtf8("%1 a pointé son %2 à %3")
+                .arg(r.nom, entree ? QString::fromUtf8("entrée") : QString("sortie"),
+                     r.heure.toString("HH:mm"));
+        if (!r.service.isEmpty())
+            texte += "   |   Service : " + r.service;
+        afficherNotification(texte, entree ? "#2e9e5b" : "#d9822b");
+        m_arduino->envoyer("OK;" + r.type);
+    }
+}
+
+// Bandeau en haut a droite, visible depuis n'importe quelle page
+void MainWindow::afficherNotification(const QString &texte, const QString &couleur)
+{
+    QLabel *n = new QLabel(texte, this);
+    n->setStyleSheet(QString("background:%1; color:white; padding:14px 22px;"
+                             "border-radius:10px; font-size:15px; font-weight:bold;").arg(couleur));
+    n->adjustSize();
+    n->move(width() - n->width() - 24, 24);
+    n->raise();
+    n->show();
+    QTimer::singleShot(5000, n, &QLabel::deleteLater);
+}
