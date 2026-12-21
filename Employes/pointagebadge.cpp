@@ -2,11 +2,14 @@
 #include "arduino.h"
 
 #include <QComboBox>
+#include <QDebug>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QShortcut>
 #include <QShowEvent>
+#include <QTimer>
 #include <QVBoxLayout>
 
 // La liste des ports et la connexion ne marchent que si le kit Qt a le module Serial Port
@@ -120,6 +123,16 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
         m_btnCartes->setText(afficher ? "Cartes Arduino : lecteur et porte  ▴"
                                       : "Cartes Arduino : lecteur et porte  ▾");
     });
+    // Les cartes se connectent seules : rien n'est affiche. Ctrl+Maj+A montre la zone de depannage.
+    m_btnCartes->hide();
+    auto *depannage = new QShortcut(QKeySequence("Ctrl+Shift+A"), this);
+    depannage->setContext(Qt::WindowShortcut);
+    connect(depannage, &QShortcut::activated, this, [this] {
+        const bool afficher = m_btnCartes->isHidden();
+        m_btnCartes->setVisible(afficher);
+        if (!afficher)
+            m_zoneCartes->hide();
+    });
 
     m_lblMessage->hide();                            // visible apres le premier passage de badge
 
@@ -144,30 +157,40 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
     connect(m_btnLecteur, &QPushButton::clicked, this, &PointageBadge::onBasculerLecteur);
     connect(m_btnPorte, &QPushButton::clicked, this, &PointageBadge::onBasculerPorte);
 
-    // --- lecteur RFID : lignes "BADGE:xxxx" ---
-    connect(m_lecteur, &Arduino::pret, this, [this] {
-        afficherEtatLecteur("Lecteur : prêt (" + m_lecteur->portUtilise() + ")", true);
-    });
-    connect(m_lecteur, &Arduino::ligneRecue, this, &PointageBadge::onLigneLecteur);
+    // --- lecteur RFID : lignes "BADGE:xxxx". Comme dans l'atelier : le signal readyRead() du port
+    // serie lance le slot update_label(), qui lit la carte avec read_from_arduino(). ---
+    QObject::connect(m_lecteur->getserial(), SIGNAL(readyRead()), this, SLOT(update_label()));
     connect(m_lecteur, &Arduino::etatChange, this, [this](bool connecte) {
         m_btnLecteur->setText(connecte ? "Déconnecter le lecteur" : "Connecter le lecteur");
         if (!connecte)
             afficherEtatLecteur("Lecteur : carte non connectée", false);
     });
 
-    // --- porte (servo) : repond "OK" a chaque commande ---
-    connect(m_arduino, &Arduino::pret, this, [this] {
-        afficherEtatPorte("Porte : prête (" + m_arduino->portUtilise() + ")", true);
-    });
-    connect(m_arduino, &Arduino::ligneRecue, this, [this](const QString &ligne) {
-        if (ligne == "OK")
-            afficherEtatPorte("Porte : commande exécutée (" + m_arduino->portUtilise() + ")", true);
-    });
+    // --- porte (servo) : "READY" au demarrage, puis "OK" apres chaque commande ---
+    QObject::connect(m_arduino->getserial(), SIGNAL(readyRead()), this, SLOT(update_label_porte()));
     connect(m_arduino, &Arduino::etatChange, this, [this](bool connecte) {
         m_btnPorte->setText(connecte ? "Déconnecter la porte" : "Connecter la porte");
-        if (!connecte)
+        if (!connecte) {
+            m_sonde = Sonde::Aucune;                 // carte debranchee pendant le test
+            m_delaiSonde->stop();
             afficherEtatPorte("Porte : carte non connectée", false);
+        }
     });
+
+    // --- connexion automatique : le delai de reponse de la carte testee, puis la recherche periodique ---
+    m_delaiSonde = new QTimer(this);
+    m_delaiSonde->setSingleShot(true);
+    connect(m_delaiSonde, &QTimer::timeout, this, [this] {
+        if (m_sonde == Sonde::Attente)
+            poserQuestion();                         // pas de READY (la carte n'a pas redemarre) : on demande quand meme
+        else if (m_sonde == Sonde::Question)
+            conclureSonde(false);                    // pas de OK : ce n'est pas la porte
+    });
+    m_minuterieCartes = new QTimer(this);
+    m_minuterieCartes->setInterval(2500);
+    connect(m_minuterieCartes, &QTimer::timeout, this, &PointageBadge::scruterCartes);
+    m_minuterieCartes->start();
+    QTimer::singleShot(200, this, &PointageBadge::scruterCartes);
     afficherEtatLecteur("Lecteur : carte non connectée", false);
     afficherEtatPorte("Porte : carte non connectée", false);
 #else
@@ -178,6 +201,16 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
     afficherEtatLecteur("Lecteur : module Qt Serial Port absent", false);
     afficherEtatPorte("Porte : module Qt Serial Port absent (seule la base est mise à jour)", false);
 #endif
+}
+
+// Les cartes se ferment avec le widget, apres les boutons deja detruits : leurs signaux ne doivent
+// plus atteindre ce widget (sinon plantage a la fermeture de l'application, porte connectee).
+PointageBadge::~PointageBadge()
+{
+    if (m_lecteur)
+        m_lecteur->disconnect(this);
+    if (m_arduino)
+        m_arduino->disconnect(this);
 }
 
 // La liste est relue a chaque affichage : une carte branchee apres le demarrage apparait.
@@ -241,9 +274,76 @@ void PointageBadge::afficherEtatLecteur(const QString &texte, bool ok)
 
 bool PointageBadge::commanderPorte(const QString &commande)
 {
-    if (m_arduino && m_arduino->estConnecte())
-        return m_arduino->envoyer(commande);
+    // Pendant le test d'une carte, on ne sait pas encore si c'est la porte : rien ne lui est envoye.
+    if (m_arduino && m_arduino->estConnecte() && m_sonde == Sonde::Aucune) {
+        m_arduino->write_to_arduino((commande + "\n").toLatin1());   // OUVRIR ou REFUSER : une ligne
+        return true;
+    }
     return false;
+}
+
+// Connexion automatique des deux cartes (appelee toutes les 2,5 s).
+//  - la porte est deja connectee : toute autre carte libre est le lecteur ;
+//  - sinon la carte libre est testee comme porte ; si elle ne repond pas, elle devient le lecteur.
+void PointageBadge::scruterCartes()
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    if (!m_automatique || m_sonde != Sonde::Aucune)
+        return;
+    if (m_arduino->estConnecte() && m_lecteur->estConnecte())
+        return;
+    const QStringList libres = Arduino::portsDisponibles();
+    m_portsRefuses.intersect(QSet<QString>(libres.begin(), libres.end()));   // une carte debranchee est oubliee
+    QString port;
+    for (const QString &p : libres)
+        if (!m_portsRefuses.contains(p)) {
+            port = p;
+            break;
+        }
+    if (port.isEmpty())
+        return;
+    if (m_arduino->estConnecte()) {
+        journaliserConnexion(m_lecteur->connecter(port) ? 0 : 1, m_lecteur);   // occupe : on reessaie au prochain passage
+        return;
+    }
+    sonderPorte(port);
+#endif
+}
+
+// Ouvre le port ; la carte redemarre (READY pour le sketch de la porte), puis on lui envoie FERMER.
+void PointageBadge::sonderPorte(const QString &port)
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    const bool ouvert = m_arduino->connecter(port);
+    journaliserConnexion(ouvert ? 0 : 1, m_arduino);
+    if (!ouvert)
+        return;                                      // port occupe : on reessaie au prochain passage
+    m_sonde = Sonde::Attente;
+    m_portSonde = port;
+    m_delaiSonde->start(3500);
+#else
+    Q_UNUSED(port);
+#endif
+}
+
+void PointageBadge::poserQuestion()
+{
+    m_sonde = Sonde::Question;
+    m_arduino->write_to_arduino("FERMER\n");         // la porte repond OK ; le servo reste ferme
+    m_delaiSonde->start(2500);
+}
+
+void PointageBadge::conclureSonde(bool estPorte)
+{
+    m_delaiSonde->stop();
+    m_sonde = Sonde::Aucune;
+    if (estPorte)
+        return;
+    // Pas une porte : on libere le port, et la carte devient le lecteur s'il n'est pas deja connecte.
+    const QString port = m_portSonde;
+    m_arduino->deconnecter();
+    if (m_lecteur->estConnecte() || !m_lecteur->connecter(port))
+        m_portsRefuses.insert(port);
 }
 
 // Connecte ou deconnecte une carte et retourne le message a afficher (vide apres une
@@ -266,14 +366,36 @@ QString PointageBadge::connecterCarte(Arduino *carte, const Arduino *autre, cons
     };
     if (!nomPort.isEmpty() && autre->estConnecte() && simple(autre->portUtilise()) == simple(nomPort))
         return nom + " : ce port est déjà utilisé par l'autre carte.";
-    if (!carte->connecter(nomPort))
+    // Detection automatique : connect_arduino() de l'atelier ; port choisi : connecter(port).
+    const int ret = nomPort.isEmpty() ? carte->connect_arduino() : (carte->connecter(nomPort) ? 0 : 1);
+    journaliserConnexion(ret, carte);
+    if (ret == -1)
+        return nom + " : aucune carte détectée. Branche l'Arduino puis réessaie.";
+    if (ret == 1)
         return nom + " : carte introuvable ou occupée. Branche l'Arduino, ferme le moniteur série "
                      "de l'IDE Arduino, puis choisis son port.";
     return nom + " : démarrage de la carte (" + carte->portUtilise() + ")…";
 }
 
+// Les trois cas de l'atelier : 0 = connectee, 1 = trouvee mais pas connectee, -1 = absente.
+void PointageBadge::journaliserConnexion(int ret, Arduino *carte)
+{
+    switch (ret) {
+    case 0:
+        qDebug() << "arduino is available and connected to :" << carte->getarduino_port_name();
+        break;
+    case 1:
+        qDebug() << "arduino is available but not connected to :" << carte->getarduino_port_name();
+        break;
+    case -1:
+        qDebug() << "arduino is not available";
+        break;
+    }
+}
+
 void PointageBadge::onBasculerLecteur()
 {
+    m_automatique = false;                           // depannage manuel : la recherche automatique s'arrete
     bool ok = false;
     const QString texte = connecterCarte(m_lecteur, m_arduino, m_comboLecteur, "Lecteur", &ok);
     if (!texte.isEmpty())
@@ -282,6 +404,7 @@ void PointageBadge::onBasculerLecteur()
 
 void PointageBadge::onBasculerPorte()
 {
+    m_automatique = false;                           // depannage manuel : la recherche automatique s'arrete
     bool ok = false;
     const QString texte = connecterCarte(m_arduino, m_lecteur, m_comboPort, "Porte", &ok);
     if (!texte.isEmpty())
@@ -302,7 +425,37 @@ void PointageBadge::onLigneLecteur(const QString &ligne)
         reponse = "OK;ENTREE";
     else if (resultat == Employe::ResultatPointage::Sortie)
         reponse = "OK;SORTIE";
-    m_lecteur->envoyer(reponse);
+    m_lecteur->write_to_arduino((reponse + "\n").toLatin1());
+}
+
+// Lecteur : le signal readyRead() du port serie arrive ici (comme update_label() dans l'atelier).
+// read_from_arduino() rend les lignes une par une : "READY", puis "BADGE:04A31B2C" a chaque badge.
+void PointageBadge::update_label()
+{
+    QByteArray data;
+    while (!(data = m_lecteur->read_from_arduino()).isEmpty()) {
+        if (data == "READY")
+            afficherEtatLecteur("Lecteur : prêt (" + m_lecteur->portUtilise() + ")", true);
+        else
+            onLigneLecteur(QString::fromLatin1(data));
+    }
+}
+
+// Porte : "READY" quand la carte a redemarre, "OK" apres chaque commande (OUVRIR, REFUSER, FERMER).
+void PointageBadge::update_label_porte()
+{
+    QByteArray data;
+    while (!(data = m_arduino->read_from_arduino()).isEmpty()) {
+        if (data == "READY") {
+            afficherEtatPorte("Porte : prête (" + m_arduino->portUtilise() + ")", true);
+            if (m_sonde == Sonde::Attente)
+                poserQuestion();                     // la carte a redemarre : on peut l'interroger
+        } else if (data == "OK") {
+            afficherEtatPorte("Porte : commande exécutée (" + m_arduino->portUtilise() + ")", true);
+            if (m_sonde == Sonde::Question)
+                conclureSonde(true);                 // elle a repondu a FERMER : c'est la porte
+        }
+    }
 }
 
 void PointageBadge::onPasserBadge()
@@ -334,9 +487,8 @@ Employe::ResultatPointage PointageBadge::traiterBadge(const QString &numero)
     // autres cas (inconnu, employe inactif, numero illisible, base indisponible).
     const bool envoye = commanderPorte(acces ? "OUVRIR" : "REFUSER");
 
-    QString suite = acces ? " · porte ouverte" : " · porte fermée";
-    if (!envoye)
-        suite += " (carte non connectée : seule la base est mise à jour)";
+    const QString suite = !envoye ? " · porte non connectée"
+                                  : (acces ? " · porte ouverte" : " · porte fermée");
     afficherMessage(message + suite, !acces);
 
     if (resultat != Employe::ResultatPointage::BadgeInvalide)
