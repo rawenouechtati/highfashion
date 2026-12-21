@@ -320,33 +320,17 @@ int Evenement::nombreParticipants(int idEvenement)
 // ----------------------------------------------------------------------
 bool Evenement::liaisonClientDisponible()
 {
+    // Le modele relationnel valide n'a PAS de relation EVENEMENT - CLIENT : la table EVENEMENT n'a donc pas
+    // de colonne ID_CLIENT et le programme n'en cree jamais (aucun ALTER TABLE). Cette fonction se contente
+    // de lire : elle ne retourne true que si la colonne existe deja dans une base plus ancienne.
     // -1 = pas encore verifie, 0 = indisponible, 1 = disponible (une seule verification par lancement)
     static int etat = -1;
     if (etat >= 0)
         return etat == 1;
 
     QSqlQuery test;
-    if (test.exec("SELECT ID_CLIENT FROM EVENEMENT WHERE 1 = 0")) {
-        etat = 1;
-        return true;
-    }
-    // Colonne absente : on l'ajoute (meme script que Evenements/ajout_client_evenement.sql)
-    QSqlQuery ddl;
-    if (!ddl.exec("ALTER TABLE EVENEMENT ADD (ID_CLIENT NUMBER)")) {
-        g_erreur = ddl.lastError().text();
-        qWarning("Evenements : colonne EVENEMENT.ID_CLIENT absente et impossible a creer : %s",
-                 qPrintable(g_erreur));
-        etat = 0;
-        return false;
-    }
-    // cle etrangere : un client invite ne peut pas etre supprime tant qu'il a des evenements
-    QSqlQuery fk;
-    if (!fk.exec("ALTER TABLE EVENEMENT ADD CONSTRAINT FK_EVENEMENT_CLIENT "
-                 "FOREIGN KEY (ID_CLIENT) REFERENCES CLIENT(ID)"))
-        qWarning("Evenements : cle etrangere FK_EVENEMENT_CLIENT non creee : %s",
-                 qPrintable(fk.lastError().text()));
-    etat = 1;
-    return true;
+    etat = test.exec("SELECT ID_CLIENT FROM EVENEMENT WHERE 1 = 0") ? 1 : 0;
+    return etat == 1;
 }
 
 QVector<ClientEvenement> Evenement::listerClients()

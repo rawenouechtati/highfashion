@@ -87,7 +87,7 @@ void Connexion::construireInterface()
         labelLogo->setTextFormat(Qt::RichText);
         labelLogo->setText(
             "<span style=\"color:#1F3A4D;\">Smart</span>"
-            "<span style=\"color:#8B1E2F;\">Stitch</span>"
+            "<span style=\"color:#8B1E2D;\">Stitch</span>"
             );
         QFont policeLogo("Playfair Display", 26, QFont::Bold);
         labelLogo->setFont(policeLogo);
@@ -110,7 +110,7 @@ void Connexion::construireInterface()
         "  padding: 0 12px;"
         "  background-color: #FFFFFF;"
         "}"
-        "QLineEdit:focus { border: 1px solid #8B1E2F; }"
+        "QLineEdit:focus { border: 1px solid #8B1E2D; }"
         );
 
     // Champ mot de passe + bouton Afficher/Masquer
@@ -153,7 +153,7 @@ void Connexion::construireInterface()
     boutonOublie->setFlat(true);
     boutonOublie->setCursor(Qt::PointingHandCursor);
     boutonOublie->setStyleSheet(
-        "QPushButton { border: none; color: #8B1E2F; font-size: 11px; }"
+        "QPushButton { border: none; color: #8B1E2D; font-size: 11px; }"
         "QPushButton:hover { text-decoration: underline; }"
         );
     connect(boutonOublie, &QPushButton::clicked, this, &Connexion::onMotDePasseOublieClicked);
@@ -175,7 +175,7 @@ void Connexion::construireInterface()
     boutonConnexion->setCursor(Qt::PointingHandCursor);
     boutonConnexion->setStyleSheet(
         "QPushButton {"
-        "  background-color: #8B1E2F;"
+        "  background-color: #8B1E2D;"
         "  color: white;"
         "  border-radius: 8px;"
         "  font-weight: bold;"

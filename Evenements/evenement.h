@@ -11,9 +11,8 @@
 // Table EVENEMENT (base Oracle v5, script export1_corrige_v5_FINAL.sql) :
 //   ID, NOM, TYPE_EVENEMENT, STATUT, DATE_EVENEMENT, HEURE (HH:MM), LIEU, DESCRIPTION,
 //   CAPACITE, IMAGE_PATH            (cle primaire ID, alimentee par la sequence EVENEMENT_SEQ)
-//   ID_CLIENT (NUMBER, cle etrangere vers CLIENT.ID) : client invite a l'evenement (facultatif).
-//     Colonne ajoutee par la version "clients partages" : si elle manque, elle est creee
-//     automatiquement au premier lancement (voir Evenements/ajout_client_evenement.sql).
+//   (ID_CLIENT : client invite a l'evenement, facultatif - n'existe PAS dans le modele relationnel valide ;
+//    la liaison n'est active que si la colonne est deja presente, le programme ne la cree jamais.)
 // Table PARTICIPER (association Employe - Evenement) : ID_EMPLOYE, ID_EVENEMENT
 //
 // Valeurs de type et de statut : l'interface affiche des libelles avec accents
@@ -91,8 +90,8 @@ public:
     static QStringList typesAutorises();
     static QStringList statutsAutorises();
 
-    // liaison Client <-> Evenement (colonne EVENEMENT.ID_CLIENT) : verifie une seule fois
-    // si la colonne existe et la cree sinon ; false si la base refuse (liaison desactivee)
+    // liaison Client <-> Evenement (colonne EVENEMENT.ID_CLIENT) : absente du modele relationnel valide.
+    // Lecture seule (verifiee une seule fois) : le programme ne cree JAMAIS la colonne ; false = liaison desactivee
     static bool liaisonClientDisponible();
     // clients de la table CLIENT, tries par nom puis prenom
     static QVector<ClientEvenement> listerClients();

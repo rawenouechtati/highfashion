@@ -57,23 +57,6 @@ QString niveauFinal(const QString &actuel, int points)
 
 namespace {
 
-// cree la table des achats si elle n'existe pas encore (l'erreur « existe deja » est sans importance)
-void preparerBase()
-{
-    static bool fait = false;
-    if (fait)
-        return;
-    fait = true;
-    QSqlQuery q;
-    q.exec("CREATE TABLE achat_client ("
-           "id NUMBER PRIMARY KEY, "
-           "id_client NUMBER NOT NULL, "
-           "id_article NUMBER NOT NULL, "
-           "date_achat DATE DEFAULT SYSDATE, "
-           "prix NUMBER(12,3), "
-           "points NUMBER(10))");
-}
-
 QString dt(double v)
 {
     return QString::number(v, 'f', 2) + " DT";
@@ -90,8 +73,9 @@ QTableWidget *creerTable(const QStringList &entetes)
     t->setAlternatingRowColors(true);
     t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     t->setStyleSheet(
-        "QTableWidget { background:#FFFFFF; alternate-background-color:#F8F4EA; color:#1F3A4D;"
-        "  gridline-color:#E6DFCC; border:1px solid #D9CFB8; }"
+        "QTableWidget { background:#FFFDF9; alternate-background-color:#FBF8F1; color:#1F2933;"
+        "  gridline-color:#ECE4D0; border:1px solid #DCCFB0; border-radius:6px;"
+        "  selection-background-color:#F4DFE2; selection-color:#1F3A4D; }"
         "QHeaderView::section { background:#1F3A4D; color:#FFFFFF; font-weight:bold;"
         "  padding:6px; border:0; }");
     return t;
@@ -114,17 +98,17 @@ AchatDialog::AchatDialog(int idClient, const QString &nomClient, int pointsActue
     : QDialog(parent), m_idClient(idClient), m_nom(nomClient),
       m_points(pointsActuels), m_niveau(niveauActuel)
 {
-    preparerBase();
     setWindowTitle("Achat d'un article");
-    setMinimumSize(760, 560);
-    setStyleSheet("QDialog { background:#F5F1E8; } QLabel { color:#1F3A4D; background:transparent; }");
+    setMinimumSize(760, 440);
+    setStyleSheet("QDialog { background:#F5F1E8; }"
+                  "QLabel { color:#1F3A4D; background:transparent; font-weight:normal; font-size:10pt; }");
 
     QVBoxLayout *racine = new QVBoxLayout(this);
     racine->setContentsMargins(16, 16, 16, 16);
     racine->setSpacing(10);
 
     QLabel *titre = new QLabel(QString("Achat d'un article — <b>%1</b>").arg(m_nom.toHtmlEscaped()));
-    titre->setStyleSheet("font-size:14pt;");
+    titre->setStyleSheet("font-family:'Playfair Display'; font-size:14pt; font-weight:bold; color:#1F3A4D;");
     QLabel *etat = new QLabel(QString("Points actuels : <b>%1</b> · niveau : <b>%2</b> · "
                                       "règle : 1 point pour %3 DT (Argent dès %4 points, Or dès %5 points)")
                                   .arg(m_points).arg(m_niveau.toHtmlEscaped())
@@ -139,27 +123,23 @@ AchatDialog::AchatDialog(int idClient, const QString &nomClient, int pointsActue
     racine->addWidget(m_articles, 3);
 
     m_resume = new QLabel("Sélectionnez un article.");
-    m_resume->setStyleSheet("color:#8B1E2D; font-weight:bold;");
+    m_resume->setStyleSheet("color:#8B1E2D; font-weight:bold; font-size:10pt;");
     racine->addWidget(m_resume);
-
-    racine->addWidget(new QLabel("<b>Historique des achats</b> de ce client :"));
-    m_histo = creerTable({"Date", "Article", "Prix (DT)", "Points"});
-    racine->addWidget(m_histo, 2);
 
     m_btnConfirmer = new QPushButton("Confirmer l'achat");
     m_btnConfirmer->setEnabled(false);
     m_btnConfirmer->setMinimumHeight(38);
     m_btnConfirmer->setStyleSheet(
-        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:0; border-radius:6px;"
-        "  padding:8px 20px; font-weight:bold; }"
-        "QPushButton:hover { background:#A02437; }"
-        "QPushButton:disabled { background:#D9CFB8; color:#FFFFFF; }");
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:7px;"
+        "  padding:7px 20px; font-weight:bold; }"
+        "QPushButton:hover { background:#711824; }"
+        "QPushButton:disabled { background:#E6DFCC; color:#8A8375; }");
     QPushButton *fermer = new QPushButton("Fermer");
     fermer->setMinimumHeight(38);
     fermer->setStyleSheet(
-        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #C9BFA8; border-radius:6px;"
-        "  padding:8px 20px; }"
-        "QPushButton:hover { background:#F5F1E8; }");
+        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #1F3A4D; border-radius:7px;"
+        "  padding:7px 20px; font-weight:bold; }"
+        "QPushButton:hover { background:#EEF1F4; }");
     QHBoxLayout *boutons = new QHBoxLayout;
     boutons->addStretch();
     boutons->addWidget(fermer);
@@ -171,7 +151,6 @@ AchatDialog::AchatDialog(int idClient, const QString &nomClient, int pointsActue
     connect(fermer, &QPushButton::clicked, this, &QDialog::accept);
 
     chargerArticles();
-    chargerHistorique();
 }
 
 void AchatDialog::chargerArticles()
@@ -197,26 +176,6 @@ void AchatDialog::chargerArticles()
     }
     if (m_articles->rowCount() == 0)
         m_resume->setText("Aucun article disponible dans le catalogue.");
-}
-
-void AchatDialog::chargerHistorique()
-{
-    m_histo->setRowCount(0);
-    QSqlQuery q;
-    q.prepare("SELECT ac.date_achat, NVL(a.nom, '(article supprimé)'), ac.prix, ac.points "
-              "FROM achat_client ac LEFT JOIN article a ON a.id = ac.id_article "
-              "WHERE ac.id_client = :c ORDER BY ac.date_achat DESC, ac.id DESC");
-    q.bindValue(":c", m_idClient);
-    if (!q.exec())
-        return;
-    while (q.next()) {
-        const int r = m_histo->rowCount();
-        m_histo->insertRow(r);
-        m_histo->setItem(r, 0, cellule(q.value(0).toDate().toString("dd/MM/yyyy")));
-        m_histo->setItem(r, 1, cellule(q.value(1).toString()));
-        m_histo->setItem(r, 2, cellule(dt(q.value(2).toDouble()), true));
-        m_histo->setItem(r, 3, cellule("+" + QString::number(q.value(3).toInt()), true));
-    }
 }
 
 void AchatDialog::selectionChangee()
@@ -266,25 +225,7 @@ void AchatDialog::confirmer()
         if (!ok)
             erreur = q.lastError().isValid() ? q.lastError().text() : "Cet article n'est plus disponible.";
     }
-    // 2) enregistrement de l'achat
-    if (ok) {
-        int idAchat = 1;
-        QSqlQuery qn;
-        if (qn.exec("SELECT NVL(MAX(id), 0) + 1 FROM achat_client") && qn.next())
-            idAchat = qn.value(0).toInt();
-        QSqlQuery q;
-        q.prepare("INSERT INTO achat_client (id, id_client, id_article, date_achat, prix, points) "
-                  "VALUES (:id, :c, :a, SYSDATE, :prix, :pts)");
-        q.bindValue(":id", idAchat);
-        q.bindValue(":c", m_idClient);
-        q.bindValue(":a", idArticle);
-        q.bindValue(":prix", prix);
-        q.bindValue(":pts", gain);
-        ok = q.exec();
-        if (!ok)
-            erreur = q.lastError().text();
-    }
-    // 3) points et niveau du client
+    // 2) points et niveau du client
     if (ok) {
         QSqlQuery q;
         q.prepare("UPDATE client SET points = NVL(points, 0) + :p, niveau = :n WHERE id = :id");

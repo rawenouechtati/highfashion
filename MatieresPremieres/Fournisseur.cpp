@@ -1,4 +1,5 @@
 // Fournisseur.cpp — requêtes SQL de l'entité Fournisseur (toutes préparées, valeurs liées par bindValue).
+// Table : MATIERE_PREMIERE (colonnes FOURNISSEUR, FOURNISSEUR_CONTACT, FOURNISSEUR_TELEPHONE, FOURNISSEUR_EMAIL).
 #include "Fournisseur.h"
 #include "Database.h"
 #include <QSqlError>
@@ -34,13 +35,6 @@ bool Fournisseur::executer(const QString &sql, const QVariantList &valeurs) cons
 Stock::Errors Fournisseur::verifier() const
 {
     Supplier s{nom.trimmed(), contact.trimmed(), telephone.trimmed(), email.trimmed()};
-    QString ancienNom;                       // nom actuel en base (ignoré pour le test de doublon)
-    if (id > 0 && db_) {
-        QSqlQuery query = requete();
-        query.prepare("SELECT nom FROM MP_SUPPLIERS WHERE id = ?");
-        query.addBindValue(id);
-        if (query.exec() && query.next()) ancienNom = query.value(0).toString();
-    }
     return Stock::validateSupplier(s, noms(), ancienNom);   // nom obligatoire/unique, téléphone, e-mail
 }
 
@@ -49,98 +43,64 @@ QStringList Fournisseur::noms() const
     QStringList liste;
     if (!db_) return liste;
     QSqlQuery query = requete();
-    if (query.exec("SELECT nom FROM MP_SUPPLIERS ORDER BY id"))
+    if (query.exec("SELECT DISTINCT FOURNISSEUR FROM MATIERE_PREMIERE WHERE FOURNISSEUR IS NOT NULL ORDER BY FOURNISSEUR"))
         while (query.next()) liste << query.value(0).toString();
     return liste;
 }
 
-int Fournisseur::idDuNom(const QString &n) const
+int Fournisseur::nbMatieres(const QString &n) const
 {
     if (!db_) return 0;
     QSqlQuery query = requete();
-    query.prepare("SELECT id FROM MP_SUPPLIERS WHERE nom = ?");
+    query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE WHERE FOURNISSEUR = ?");
     query.addBindValue(n);
     return (query.exec() && query.next()) ? query.value(0).toInt() : 0;
 }
 
-int Fournisseur::nbMatieres(int i) const
-{
-    if (!db_) return 0;
-    QSqlQuery query = requete();
-    query.prepare("SELECT COUNT(*) FROM MP_MATERIALS WHERE fournisseur_id = ?");
-    query.addBindValue(i);
-    return (query.exec() && query.next()) ? query.value(0).toInt() : 0;
-}
-
-// --- Create : Ajouter -----------------------------------------------------------------------
-// L'id est généré par la base (séquence + déclencheur sous Oracle) ; on le relit pour l'objet.
-bool Fournisseur::ajouter()
-{
-    erreur_.clear();
-    if (!db_) { erreur_ = "Aucune connexion à la base de données."; return false; }
-    if (!verifier().isEmpty()) { erreur_ = "Saisie invalide."; return false; }
-
-    const bool ok = executer(db_->isOracle()
-                                 ? "INSERT INTO MP_SUPPLIERS (id, nom, contact, telephone, email) VALUES (MP_SUPPLIERS_SEQ.NEXTVAL, ?, ?, ?, ?)"
-                                 : "INSERT INTO MP_SUPPLIERS (nom, contact, telephone, email) VALUES (?, ?, ?, ?)",
-                             {nom.trimmed(), contact.trimmed(), telephone.trimmed(), email.trimmed()});
-    if (ok) {
-        id = idDuNom(nom.trimmed());
-        db_->notifyChanged();                    // prévient les pages : la liste est rafraîchie
-    }
-    return ok;
-}
-
 // --- Read : Afficher ------------------------------------------------------------------------
 // Retourne un modèle (QSqlQueryModel) à brancher sur un QTableView : ui->tableView->setModel(F.afficher()).
-// Colonne 0 = id (clé primaire, masquée par la page) ; dernière colonne = nombre de matières liées.
+// Colonnes : nom, contact, téléphone, e-mail, nombre de matières liées (un fournisseur = les matières qui le citent).
 QSqlQueryModel *Fournisseur::afficher(QObject *parent)
 {
     auto *model = new QSqlQueryModel(parent);
     if (!db_) return model;
-    model->setQuery("SELECT s.id, s.nom, s.contact, s.telephone, s.email, "
-                    "(SELECT COUNT(*) FROM MP_MATERIALS m WHERE m.fournisseur_id = s.id) "
-                    "FROM MP_SUPPLIERS s ORDER BY s.id",
+    model->setQuery("SELECT FOURNISSEUR, MAX(FOURNISSEUR_CONTACT), MAX(FOURNISSEUR_TELEPHONE), MAX(FOURNISSEUR_EMAIL), COUNT(*) "
+                    "FROM MATIERE_PREMIERE WHERE FOURNISSEUR IS NOT NULL GROUP BY FOURNISSEUR ORDER BY FOURNISSEUR",
                     db_->connection());
     if (model->lastError().isValid()) erreur_ = model->lastError().text();
-    model->setHeaderData(0, Qt::Horizontal, QObject::tr("ID"));
-    model->setHeaderData(1, Qt::Horizontal, QObject::tr("Nom"));
-    model->setHeaderData(2, Qt::Horizontal, QObject::tr("Contact"));
-    model->setHeaderData(3, Qt::Horizontal, QObject::tr("Téléphone"));
-    model->setHeaderData(4, Qt::Horizontal, QObject::tr("E-mail"));
-    model->setHeaderData(5, Qt::Horizontal, QObject::tr("Matières"));
+    model->setHeaderData(0, Qt::Horizontal, QObject::tr("Nom"));
+    model->setHeaderData(1, Qt::Horizontal, QObject::tr("Contact"));
+    model->setHeaderData(2, Qt::Horizontal, QObject::tr("Téléphone"));
+    model->setHeaderData(3, Qt::Horizontal, QObject::tr("E-mail"));
+    model->setHeaderData(4, Qt::Horizontal, QObject::tr("Matières"));
     return model;
 }
 
 // --- Update : Modifier ----------------------------------------------------------------------
-// Le fournisseur est identifié par son id. Les matières pointent vers l'id (clé étrangère) : renommer
-// le fournisseur ne demande donc aucune autre modification.
+// Le fournisseur est identifié par son nom actuel (ancienNom). Comme il n'a pas de table, la modification
+// s'applique à toutes les matières qui le citent.
 bool Fournisseur::modifier()
 {
     erreur_.clear();
     if (!db_) { erreur_ = "Aucune connexion à la base de données."; return false; }
-    if (id <= 0) { erreur_ = "Aucun fournisseur sélectionné."; return false; }
+    if (ancienNom.isEmpty()) { erreur_ = "Aucun fournisseur sélectionné."; return false; }
     if (!verifier().isEmpty()) { erreur_ = "Saisie invalide."; return false; }
 
-    const bool ok = executer("UPDATE MP_SUPPLIERS SET nom = ?, contact = ?, telephone = ?, email = ? WHERE id = ?",
-                             {nom.trimmed(), contact.trimmed(), telephone.trimmed(), email.trimmed(), id});
-    if (ok) db_->notifyChanged();
-    return ok;
-}
-
-// --- Delete : Supprimer ---------------------------------------------------------------------
-bool Fournisseur::supprimer(int i)
-{
-    erreur_.clear();
-    if (!db_) { erreur_ = "Aucune connexion à la base de données."; return false; }
-    if (i <= 0) { erreur_ = "Aucun fournisseur sélectionné."; return false; }
-
-    const int utilise = nbMatieres(i);
-    if (utilise > 0) {
-        erreur_ = QString("Suppression impossible : %1 matière(s) utilisent ce fournisseur.").arg(utilise);
-        return false;
+    if (nom.trimmed() != ancienNom) {
+        // renommer ne doit pas créer deux fois la même matière chez le même fournisseur (UQ_MP_NOM_FOURNISSEUR)
+        QSqlQuery query = requete();
+        query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE a JOIN MATIERE_PREMIERE b ON b.NOM = a.NOM "
+                      "WHERE a.FOURNISSEUR = ? AND b.FOURNISSEUR = ?");
+        query.addBindValue(ancienNom);
+        query.addBindValue(nom.trimmed());
+        if (query.exec() && query.next() && query.value(0).toInt() > 0) {
+            erreur_ = "Renommage impossible : une même matière existe déjà chez le fournisseur « " + nom.trimmed() + " ».";
+            return false;
+        }
     }
-    const bool ok = executer("DELETE FROM MP_SUPPLIERS WHERE id = ?", {i});
+    const bool ok = executer("UPDATE MATIERE_PREMIERE SET FOURNISSEUR = ?, FOURNISSEUR_CONTACT = ?, "
+                             "FOURNISSEUR_TELEPHONE = ?, FOURNISSEUR_EMAIL = ? WHERE FOURNISSEUR = ?",
+                             {nom.trimmed(), contact.trimmed(), telephone.trimmed(), email.trimmed(), ancienNom});
     if (ok) db_->notifyChanged();
     return ok;
 }

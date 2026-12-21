@@ -17,8 +17,6 @@ class QCloseEvent;
 
 class DashboardPage;
 class MaterialsPage;
-class CategoriesPage;
-class SuppliersPage;
 class MovementsPage;
 class NotificationsPage;
 
@@ -56,8 +54,6 @@ private:
     QTabWidget *tabs_;   // 4 onglets sous l'unique entrée « Matières premières »
     DashboardPage *dashboard_;
     MaterialsPage *materials_;
-    CategoriesPage *categories_;
-    SuppliersPage *suppliers_;
     MovementsPage *movements_;
     NotificationsPage *notifications_;
     QWidget *embeddedView_ = nullptr;

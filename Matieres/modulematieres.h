@@ -41,7 +41,6 @@ private:
     QTabWidget *tabs_ = nullptr;
     QWidget *erreurPage_ = nullptr;
     QLabel *erreurTexte_ = nullptr;
-    QWidget *referencePage_ = nullptr;
     QDialog *notificationsDialog_ = nullptr;
     ::MaterialsPage *materials_ = nullptr;
     ::MovementsPage *movements_ = nullptr;

@@ -196,7 +196,7 @@ private:
 
     QLabel      *lblSousTitre = nullptr;
     QLabel      *lblConflit = nullptr;
-    QScrollArea *scrollDetails = nullptr;
+    QWidget *colDetails = nullptr;         // colonne de droite (fiche service) : fixe, sans défilement
     QBoxLayout  *m_content = nullptr;
     int          m_layoutState = -1;
     // === FIN MODULE SERVICE ===

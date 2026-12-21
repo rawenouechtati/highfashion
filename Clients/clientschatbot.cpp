@@ -131,7 +131,7 @@ bool AssistantIA::estAnniversaire(const ClientInfo &c, const QDate &jour)
 
 QString AssistantIA::texteAnniversaire(const ClientInfo &c)
 {
-    return QString::fromUtf8("🎂 Joyeux anniversaire %1 !\nPour fêter ça, l'atelier vous offre -%2 % sur votre "
+    return QString::fromUtf8("Joyeux anniversaire %1 !\nPour fêter ça, l'atelier vous offre -%2 % sur votre "
                              "prochain achat avec le code %3 (valable 7 jours).")
         .arg(c.nom).arg(reductionAnniversaire(c.niveau)).arg(codeAnniversaire(c));
 }
@@ -307,10 +307,10 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     resize(580, 780);
     setStyleSheet(
         "QDialog { background:#F5F1E8; }"
-        "QLabel { background:transparent; color:#1F3A4D; }"
-        "QLineEdit, QComboBox { background:#FFFFFF; border:1px solid #D9CFB8; border-radius:6px;"
+        "QLabel { background:transparent; color:#1F3A4D; font-weight:normal; font-size:10pt; }"
+        "QLineEdit, QComboBox { background:#FFFFFF; border:1px solid #CDBF9F; border-radius:7px;"
         "  padding:6px 10px; color:#1F3A4D; }"
-        "QLineEdit:focus { border:1px solid #8B1E2D; }");
+        "QLineEdit:focus { border:1px solid #B39B6A; }");
 
     if (indexSelection >= 0 && indexSelection < m_clients.size())
         m_courant = m_clients.at(indexSelection);
@@ -322,12 +322,12 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     // en-tête
     QFrame *entete = new QFrame;
     entete->setObjectName("entete");
-    entete->setStyleSheet("#entete { background:#1F3A4D; border-radius:10px; }");
+    entete->setStyleSheet("#entete { background:#1F3A4D; border-radius:14px; }");
     QVBoxLayout *le = new QVBoxLayout(entete);
     le->setContentsMargins(16, 12, 16, 12);
     le->setSpacing(2);
     QLabel *titre = new QLabel("Assistant virtuel");
-    titre->setStyleSheet("color:#F5F1E8; font-family:'Georgia','Times New Roman',serif; font-size:17pt; font-weight:bold;");
+    titre->setStyleSheet("color:#F5F1E8; font-family:'Playfair Display'; font-size:14pt; font-weight:bold;");
     QLabel *sous = new QLabel(QString::fromUtf8("● En ligne — réponses automatiques 24h/24"));
     sous->setStyleSheet("color:#B39B6A;");
     le->addWidget(titre);
@@ -337,11 +337,11 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     // conversation
     m_chat = new QTextBrowser;
     m_chat->setOpenLinks(false);
-    m_chat->setStyleSheet("QTextBrowser { background:#F5F1E8; border:1px solid #D9CFB8; border-radius:8px; padding:6px; }");
+    m_chat->setStyleSheet("QTextBrowser { background:#F5F1E8; border:1px solid #DCCFB0; border-radius:10px; padding:6px; }");
     main->addWidget(m_chat, 1);
 
     m_etat = new QLabel("L'assistant écrit…");
-    m_etat->setStyleSheet("color:#7A8791; font-style:italic;");
+    m_etat->setStyleSheet("color:#8A8375; font-style:italic;");
     m_etat->hide();
     main->addWidget(m_etat);
 
@@ -352,9 +352,9 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     for (const QString &s : suggestions) {
         QPushButton *b = new QPushButton(s);
         b->setCursor(Qt::PointingHandCursor);
-        b->setStyleSheet("QPushButton { background:#FFFFFF; color:#8B1E2D; border:1px solid #D9B8BD;"
-                         "  border-radius:12px; padding:5px 10px; }"
-                         "QPushButton:hover { background:#FBEFF1; }");
+        b->setStyleSheet("QPushButton { background:#F6EDE4; color:#1F3A4D; border:1px solid #EADFD0;"
+                         "  border-radius:12px; padding:5px 10px; font-weight:normal; }"
+                         "QPushButton:hover { background:#EFE6D6; }");
         connect(b, &QPushButton::clicked, this, [this, s]() { envoyer(s); });
         puces->addWidget(b);
     }
@@ -369,9 +369,9 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     m_envoyer = new QPushButton("Envoyer");
     m_envoyer->setMinimumHeight(38);
     m_envoyer->setStyleSheet(
-        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:1px solid #8B1E2D; border-radius:6px;"
-        "  padding:6px 18px; font-weight:bold; }"
-        "QPushButton:hover { background:#A02437; }");
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:1px solid #8B1E2D; border-radius:7px;"
+        "  padding:7px 18px; font-weight:bold; }"
+        "QPushButton:hover { background:#711824; border-color:#711824; }");
     ls->addWidget(m_saisie, 1);
     ls->addWidget(m_envoyer);
     main->addLayout(ls);
@@ -430,8 +430,8 @@ void ChatDialog::ajouterMessage(bool bot, const QString &texte)
     QString bulle;
     if (bot) {
         bulle = QString("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr>"
-                        "<td width=\"84%\"><table cellpadding=\"10\" cellspacing=\"0\" bgcolor=\"#FFFFFF\" "
-                        "style=\"border:1px solid #D9CFB8;\"><tr><td><span style=\"color:#1F3A4D;\">%1</span></td></tr></table></td>"
+                        "<td width=\"84%\"><table cellpadding=\"10\" cellspacing=\"0\" bgcolor=\"#FFFDF9\" "
+                        "style=\"border:1px solid #EADFD0;\"><tr><td><span style=\"color:#1F3A4D;\">%1</span></td></tr></table></td>"
                         "<td></td></tr></table><br>").arg(html);
     } else {
         bulle = QString("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr>"

@@ -253,7 +253,7 @@ font: 10pt &quot;Segoe UI&quot;;</string>
          <string notr="true">color: rgb(31, 58, 77);</string>
         </property>
         <property name="text">
-         <string>⭣ouvrir  </string>
+         <string>Ouvrir</string>
         </property>
        </widget>
        <widget class="QLabel" name="label_8">
@@ -406,17 +406,17 @@ color: rgb(64, 64, 64);
        </property>
        <item>
         <property name="text">
-         <string>⇅ trier par points </string>
+         <string>Trier par points</string>
         </property>
        </item>
        <item>
         <property name="text">
-         <string>niveaux </string>
+         <string>Niveaux</string>
         </property>
        </item>
        <item>
         <property name="text">
-         <string>points </string>
+         <string>Points</string>
         </property>
        </item>
        <item>
@@ -473,7 +473,7 @@ color: rgb(255, 255, 255);</string>
 background-color: rgb(255, 255, 255);</string>
        </property>
        <property name="text">
-        <string>🗑️supprimer </string>
+        <string>Supprimer</string>
        </property>
       </widget>
       <widget class="QPushButton" name="pushButton_3">
@@ -490,7 +490,7 @@ background-color: rgb(255, 255, 255);</string>
 color: rgb(31, 58, 77);</string>
        </property>
        <property name="text">
-        <string>✎ modifier </string>
+        <string>Modifier</string>
        </property>
       </widget>
      </widget>

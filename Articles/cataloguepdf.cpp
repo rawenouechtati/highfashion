@@ -147,7 +147,7 @@ bool CataloguePdf::enregistrerDescription(int idArticle, const QString &texte)
 
 static QString ligneFiche(const QString &libelle, const QString &valeur)
 {
-    return QString("<tr><td style='color:#5d6b75;padding-right:14px'>%1</td><td><b>%2</b></td></tr>")
+    return QString("<tr><td style='color:#5F707D;padding-right:14px'>%1</td><td><b>%2</b></td></tr>")
         .arg(libelle, valeur.toHtmlEscaped());
 }
 
@@ -156,11 +156,11 @@ static QString texteCarte(const Article &a, const QString &description)
     const Article::Prescription presc = Article::prescriptionEntretien(a);
     QString desc = description.toHtmlEscaped();
     desc.replace('\n', "<br/>");
-    return QString("<div style='font-size:14pt;color:#1e2f47'><b>%1</b></div>"
-                   "<div style='font-size:10pt;color:#8b2635'>%2 — %3s</div>"
+    return QString("<div style='font-size:14pt;color:#1F3A4D'><b>%1</b></div>"
+                   "<div style='font-size:10pt;color:#8B1E2D'>%2 — %3s</div>"
                    "<table cellspacing='0' cellpadding='1' style='font-size:8.5pt;margin-top:6px'>%4%5%6%7%8%9</table>"
-                   "<p style='font-size:8.5pt;margin-top:6px;margin-bottom:4px;color:#3d4b55'><i>%10</i></p>"
-                   "<div style='font-size:12pt;color:#8b2635'><b>%11</b></div>")
+                   "<p style='font-size:8.5pt;margin-top:6px;margin-bottom:4px;color:#5F707D'><i>%10</i></p>"
+                   "<div style='font-size:12pt;color:#8B1E2D'><b>%11</b></div>")
         .arg(a.getNom().toHtmlEscaped(),
              a.getMaison().toHtmlEscaped(),
              QString::number(a.getDecennie()),
@@ -178,14 +178,14 @@ static QString texteCarte(const Article &a, const QString &description)
 static void dessinerCarte(QPainter &p, const Article &a, const QRectF &r)
 {
     p.save();
-    p.setPen(QPen(QColor("#d9d5ce"), 1));
+    p.setPen(QPen(QColor("#DCCFB0"), 1));
     p.setBrush(Qt::white);
     p.drawRect(r);
 
     const qreal marge = 10;
     const QRectF cadre(r.left() + marge, r.top() + marge, 250, r.height() - 2 * marge);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#f1eee8"));
+    p.setBrush(QColor("#FBF8F1"));
     p.drawRect(cadre);
 
     QImage image = CataloguePdf::photo(a.getId());
@@ -202,7 +202,7 @@ static void dessinerCarte(QPainter &p, const Article &a, const QRectF &r)
         f.setPointSize(9);
         f.setItalic(true);
         p.setFont(f);
-        p.setPen(QColor("#8a8f94"));
+        p.setPen(QColor("#8A8375"));
         p.drawText(cadre, Qt::AlignCenter, "Photo non disponible");
     }
 
@@ -278,13 +278,13 @@ bool CataloguePdf::ecrire(const QVector<Article> &articles, const QString &chemi
                 xTitre = l.width() + 12;
             }
             p.setFont(titre);
-            p.setPen(QColor("#1e2f47"));
+            p.setPen(QColor("#1F3A4D"));
             p.drawText(QRect(xTitre, 0, W - xTitre, 30), Qt::AlignLeft | Qt::AlignVCenter, "Catalogue des articles");
             p.setFont(petit);
-            p.setPen(QColor("#8b2635"));
+            p.setPen(QColor("#8B1E2D"));
             p.drawText(QRect(xTitre, 28, W - xTitre, 18), Qt::AlignLeft | Qt::AlignVCenter,
                        QString("Atelier Vintage Couture — %1 article(s)").arg(articles.size()));
-            p.setPen(QPen(QColor("#8b2635"), 2));
+            p.setPen(QPen(QColor("#8B1E2D"), 2));
             p.drawLine(0, enteteH - 4, W, enteteH - 4);
 
             for (int k = 0; k < parPage; ++k) {
@@ -294,7 +294,7 @@ bool CataloguePdf::ecrire(const QVector<Article> &articles, const QString &chemi
             }
 
             p.setFont(petit);
-            p.setPen(QColor("#5d6b75"));
+            p.setPen(QColor("#5F707D"));
             p.drawText(QRect(0, H - pied + 6, W, pied - 6), Qt::AlignRight | Qt::AlignVCenter,
                        QString("Édité le %1 — page %2 / %3").arg(dateEdition).arg(page + 1).arg(pages));
         }

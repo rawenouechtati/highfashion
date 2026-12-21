@@ -18,7 +18,7 @@
 namespace {
 
 const char *kMarine = "#1F3A4D";
-const char *kBordeaux = "#8B1E2F";
+const char *kBordeaux = "#8B1E2D";
 const char *kVert = "#4F7857";
 const char *kGris = "#8A8375";
 
@@ -169,9 +169,18 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
     m_vues->addWidget(m_zoneCartes);
     principal->addWidget(m_vues, 1);
 
-    connect(m_bouton3D, &QPushButton::clicked, this, [this]() { m_vues->setCurrentWidget(m_atelier3d); });
+    // Le bandeau « Plan 3D de l'atelier » (fiche du poste survolé / choisi) est posé tout en haut, au-dessus
+    // des boutons, du taux d'occupation et du plan 3D (il n'est utile que dans la vue 3D).
+    m_bandeau = m_atelier3d->extraireBandeau();
+    principal->insertWidget(0, m_bandeau);
+
+    connect(m_bouton3D, &QPushButton::clicked, this, [this]() {
+        m_vues->setCurrentWidget(m_atelier3d);
+        m_bandeau->show();
+    });
     connect(m_boutonListe, &QPushButton::clicked, this, [this]() {
         m_vues->setCurrentWidget(m_zoneCartes);
+        m_bandeau->hide();
         reconstruireCartes();   // la largeur de la zone n'est connue qu'une fois la liste affichee
     });
 }
@@ -267,16 +276,20 @@ void PlanPostes::setCompact(bool actif)
     m_ligneFiltres->removeWidget(m_cadreTaux);
     m_ligneFiltres->removeWidget(m_cadreVue);
     m_ligneFiltres->removeWidget(m_cadreFiltres);
+    m_entete->removeWidget(m_cadreTaux);
     if (actif) {
-        m_cadreTaux->setMinimumWidth(240);
-        m_entete->addWidget(m_cadreTaux, 1);
-        m_entete->addWidget(m_cadreVue);
-        m_entete->addWidget(m_cadreFiltres);
+        // compact : une seule ligne, côte à côte pour ne pas perdre de place :
+        // bascule de vue (3D / liste), filtre par statut, puis le taux d'occupation qui prend le reste de la largeur
+        m_entete->insertWidget(1, m_cadreVue);        // avant l'étirement : alignés à gauche
+        m_entete->insertWidget(2, m_cadreFiltres);
+        m_cadreTaux->setMinimumWidth(0);
+        m_barre->setMinimumWidth(80);
+        m_entete->insertWidget(3, m_cadreTaux, 1);
     } else {
-        m_entete->removeWidget(m_cadreTaux);
         m_entete->removeWidget(m_cadreVue);
         m_entete->removeWidget(m_cadreFiltres);
         m_cadreTaux->setMinimumWidth(0);
+        m_barre->setMinimumWidth(160);
         m_ligneFiltres->addWidget(m_cadreTaux, 1);
         m_ligneFiltres->addWidget(m_cadreVue);
         m_ligneFiltres->addWidget(m_cadreFiltres);

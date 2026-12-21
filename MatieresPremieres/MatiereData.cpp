@@ -1,7 +1,8 @@
-// Matiere.cpp — requêtes SQL de l'entité Matière première (préparées, valeurs liées par bindValue).
+// MatiereData.cpp — requêtes SQL de l'entité Matière première (préparées, valeurs liées par bindValue).
+// Table : MATIERE_PREMIERE. Aucune table n'est créée ni modifiée par le programme.
 #include "Matiere.h"
 #include "Database.h"
-#include <QRegularExpression>
+#include "Stock.h"
 #include <QSqlError>
 
 Matiere::Matiere(const QString &id, const QString &nom, const QString &categorie, const QString &fournisseur,
@@ -34,49 +35,81 @@ bool Matiere::controler()
 {
     erreur_.clear();
     if (!db_) { erreur_ = "Aucune connexion à la base de données."; return false; }
-    if (id.trimmed().isEmpty() || nom.trimmed().isEmpty() || categorie.isEmpty() || fournisseur.isEmpty() || unite.isEmpty()) {
-        erreur_ = "Identifiant, nom, catégorie, fournisseur et unité sont obligatoires.";
+    if (nom.trimmed().isEmpty() || categorie.trimmed().isEmpty() || fournisseur.trimmed().isEmpty() || unite.isEmpty()) {
+        erreur_ = "Nom, catégorie, fournisseur et unité sont obligatoires.";
         return false;
     }
+    if (!Stock::defaultUnits().contains(unite)) { erreur_ = "Unité inconnue."; return false; }
     if (quantite < 0 || seuil < 0 || prix < 0) { erreur_ = "Quantité, seuil et prix ne peuvent pas être négatifs."; return false; }
     return true;
 }
 
 bool Matiere::existe(const QString &i) const
 {
-    if (!db_) return false;
+    qlonglong n = 0;
+    if (!db_ || !Stock::idNumber(i, &n)) return false;
     QSqlQuery query(db_->connection());
-    query.prepare("SELECT COUNT(*) FROM MP_MATERIALS WHERE id = ?");
-    query.addBindValue(i);
+    query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE WHERE ID = ?");
+    query.addBindValue(n);
     return query.exec() && query.next() && query.value(0).toInt() > 0;
 }
 
+// Identifiant proposé à l'écran : le plus grand ID de la table + 1. L'ID réel est attribué par la base
+// (séquence + déclencheur) au moment de l'INSERT, puis relu.
 QString Matiere::prochainId() const
 {
-    static const QRegularExpression re("^MP-(\\d+)$", QRegularExpression::CaseInsensitiveOption);
-    int max = 0;
+    qlonglong max = 0;
+    if (db_) {
+        QSqlQuery query(db_->connection());
+        if (query.exec("SELECT MAX(ID) FROM MATIERE_PREMIERE") && query.next()) max = query.value(0).toLongLong();
+    }
+    return Stock::idLabel(max + 1);
+}
+
+// Une matière ne peut pas exister deux fois chez le même fournisseur (contrainte UQ_MP_NOM_FOURNISSEUR).
+bool Matiere::doublon(qlonglong ignorerId) const
+{
     QSqlQuery query(db_->connection());
-    if (query.exec("SELECT id FROM MP_MATERIALS"))
-        while (query.next()) {
-            const auto match = re.match(query.value(0).toString());
-            if (match.hasMatch()) max = qMax(max, match.captured(1).toInt());
-        }
-    int n = max + 1;
-    QString nouveau;
-    do { nouveau = QString("MP-%1").arg(n++, 3, 10, QChar('0')); } while (existe(nouveau));
-    return nouveau;
+    query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE WHERE NOM = ? AND FOURNISSEUR = ? AND ID <> ?");
+    query.addBindValue(nom.trimmed());
+    query.addBindValue(fournisseur.trimmed());
+    query.addBindValue(ignorerId);
+    return query.exec() && query.next() && query.value(0).toInt() > 0;
+}
+
+// Nombre de services qui utilisent cette matière (UTILISER). 0 si la table n'existe pas (base de secours).
+int Matiere::nbServices(const QString &i) const
+{
+    qlonglong n = 0;
+    if (!db_ || !Stock::idNumber(i, &n)) return 0;
+    QSqlQuery query(db_->connection());
+    query.prepare("SELECT COUNT(DISTINCT ID_SERVICE) FROM UTILISER WHERE ID_MATIERE = ?");
+    query.addBindValue(n);
+    return (query.exec() && query.next()) ? query.value(0).toInt() : 0;
 }
 
 // --- Create : Ajouter
 bool Matiere::ajouter()
 {
     if (!controler()) return false;
-    if (existe(id)) { erreur_ = "Cet identifiant existe déjà."; return false; }
-    const bool ok = executer("INSERT INTO MP_MATERIALS (id, nom, categorie, fournisseur_id, quantite, unite, seuil, prix) "
-                             "VALUES (?, ?, ?, (SELECT id FROM MP_SUPPLIERS WHERE nom = ?), ?, ?, ?, ?)",   // clé étrangère : id du fournisseur
-                             {id, nom, categorie, fournisseur, quantite, unite, seuil, prix});
-    if (ok) db_->notifyChanged();          // les pages rafraîchissent leur affichage
-    return ok;
+    if (doublon(0)) { erreur_ = "Cette matière existe déjà chez ce fournisseur."; return false; }
+    // Les coordonnées du fournisseur sont des colonnes de la matière : on reprend celles déjà connues.
+    const Supplier s = db_->supplierInfo(fournisseur.trimmed());
+    const bool ok = executer("INSERT INTO MATIERE_PREMIERE (NOM, CATEGORIE, FOURNISSEUR, QUANTITE, UNITE, SEUIL_ALERTE, "
+                             "PRIX_UNITAIRE, STATUT, FOURNISSEUR_CONTACT, FOURNISSEUR_TELEPHONE, FOURNISSEUR_EMAIL) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",   // ID : séquence + déclencheur (Oracle)
+                             {nom.trimmed(), categorie.trimmed(), fournisseur.trimmed(), quantite, Stock::unitToDb(unite),
+                              seuil, prix, Stock::statusOf(quantite, seuil),
+                              s.contact, s.telephone, s.email});
+    if (!ok) return false;
+    // relit l'ID attribué par la base (nom + fournisseur identifient la ligne de façon unique)
+    QSqlQuery query(db_->connection());
+    query.prepare("SELECT ID FROM MATIERE_PREMIERE WHERE NOM = ? AND FOURNISSEUR = ?");
+    query.addBindValue(nom.trimmed());
+    query.addBindValue(fournisseur.trimmed());
+    if (query.exec() && query.next()) id = Stock::idLabel(query.value(0).toLongLong());
+    db_->notifyChanged();                  // les pages rafraîchissent leur affichage
+    return true;
 }
 
 // --- Read : Afficher
@@ -84,8 +117,8 @@ QSqlQueryModel *Matiere::afficher(QObject *parent)
 {
     auto *model = new QSqlQueryModel(parent);
     if (!db_) return model;
-    model->setQuery("SELECT m.id, m.nom, m.categorie, s.nom, m.quantite, m.unite, m.seuil, m.prix "
-                    "FROM MP_MATERIALS m JOIN MP_SUPPLIERS s ON s.id = m.fournisseur_id ORDER BY m.id",
+    model->setQuery("SELECT ID, NOM, CATEGORIE, FOURNISSEUR, QUANTITE, UNITE, SEUIL_ALERTE, PRIX_UNITAIRE "
+                    "FROM MATIERE_PREMIERE ORDER BY ID",
                     db_->connection());
     if (model->lastError().isValid()) erreur_ = model->lastError().text();
     const char *titres[] = {"ID", "Nom", "Catégorie", "Fournisseur", "Quantité", "Unité", "Seuil d'alerte", "Prix unitaire (DT)"};
@@ -93,15 +126,28 @@ QSqlQueryModel *Matiere::afficher(QObject *parent)
     return model;
 }
 
-// --- Update : Modifier (la clé primaire id identifie la matière ; elle n'est pas modifiable)
+// --- Update : Modifier (la clé primaire ID identifie la matière ; elle n'est pas modifiable)
 bool Matiere::modifier()
 {
     if (!controler()) return false;
-    if (!existe(id)) { erreur_ = "Cette matière n'existe plus."; return false; }
-    const bool ok = executer("UPDATE MP_MATERIALS SET nom = ?, categorie = ?, "
-                             "fournisseur_id = (SELECT id FROM MP_SUPPLIERS WHERE nom = ?), quantite = ?, "
-                             "unite = ?, seuil = ?, prix = ? WHERE id = ?",
-                             {nom, categorie, fournisseur, quantite, unite, seuil, prix, id});
+    qlonglong n = 0;
+    if (!Stock::idNumber(id, &n) || !existe(id)) { erreur_ = "Cette matière n'existe plus."; return false; }
+    if (doublon(n)) { erreur_ = "Cette matière existe déjà chez ce fournisseur."; return false; }
+
+    Material actuelle;                                   // fournisseur actuel : change-t-il ?
+    const bool change = db_->getMaterial(id, &actuelle) && actuelle.fournisseur != fournisseur.trimmed();
+    QVariantList valeurs = {nom.trimmed(), categorie.trimmed(), fournisseur.trimmed(), quantite, Stock::unitToDb(unite),
+                            seuil, prix, Stock::statusOf(quantite, seuil)};
+    QString sql = "UPDATE MATIERE_PREMIERE SET NOM = ?, CATEGORIE = ?, FOURNISSEUR = ?, QUANTITE = ?, UNITE = ?, "
+                  "SEUIL_ALERTE = ?, PRIX_UNITAIRE = ?, STATUT = ?";
+    if (change) {                                        // autre fournisseur : on prend ses coordonnées connues
+        const Supplier s = db_->supplierInfo(fournisseur.trimmed());
+        sql += ", FOURNISSEUR_CONTACT = ?, FOURNISSEUR_TELEPHONE = ?, FOURNISSEUR_EMAIL = ?";
+        valeurs << s.contact << s.telephone << s.email;
+    }
+    sql += " WHERE ID = ?";
+    valeurs << n;
+    const bool ok = executer(sql, valeurs);
     if (ok) db_->notifyChanged();
     return ok;
 }
@@ -111,10 +157,15 @@ bool Matiere::supprimer(const QString &i)
 {
     erreur_.clear();
     if (!db_) { erreur_ = "Aucune connexion à la base de données."; return false; }
-    if (i.isEmpty()) { erreur_ = "Aucune matière sélectionnée."; return false; }
-    // L'alerte liée disparaît aussi (ON DELETE CASCADE sur Oracle ; DELETE explicite pour SQLite).
-    const bool ok = executer("DELETE FROM MP_ALERTS WHERE material_id = ?", {i}) &&
-                    executer("DELETE FROM MP_MATERIALS WHERE id = ?", {i});
+    qlonglong n = 0;
+    if (i.isEmpty() || !Stock::idNumber(i, &n)) { erreur_ = "Aucune matière sélectionnée."; return false; }
+    // UTILISER référence MATIERE_PREMIERE (clé étrangère) : une matière utilisée par un service ne peut pas être supprimée.
+    const int services = nbServices(i);
+    if (services > 0) {
+        erreur_ = QString("Cette matière est utilisée par %1 service(s) : suppression impossible.").arg(services);
+        return false;
+    }
+    const bool ok = executer("DELETE FROM MATIERE_PREMIERE WHERE ID = ?", {n});
     if (ok) db_->notifyChanged();
     return ok;
 }

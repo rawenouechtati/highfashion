@@ -39,7 +39,8 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
 
     setWindowTitle("Contrôle d'accès par code (Arduino)");
     setMinimumSize(600, 520);
-    setStyleSheet("QDialog { background:#F5F1E8; } QLabel { color:#1F3A4D; background:transparent; }");
+    setStyleSheet("QDialog { background:#F5F1E8; }"
+                  "QLabel { color:#1F3A4D; background:transparent; font-weight:normal; font-size:10pt; }");
 
     QVBoxLayout *racine = new QVBoxLayout(this);
     racine->setContentsMargins(16, 16, 16, 16);
@@ -51,18 +52,18 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     titre->setWordWrap(true);
     racine->addWidget(titre);
 
-    const QString styleBtn =
-        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #C9BFA8; border-radius:6px;"
-        "  padding:7px 14px; }"
-        "QPushButton:hover { background:#F5F1E8; }";
+    const QString styleBtn =                              // bouton d'action principal : bordeaux
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:7px;"
+        "  padding:7px 16px; font-weight:bold; }"
+        "QPushButton:hover { background:#711824; }";
 
     // carte Arduino
     QHBoxLayout *ligneCarte = new QHBoxLayout;
     m_btnConnexion = new QPushButton("Connecter l'Arduino");
     m_btnConnexion->setStyleSheet(
-        "QPushButton { background:#1F3A4D; color:#FFFFFF; border:0; border-radius:6px; padding:8px 16px;"
+        "QPushButton { background:#1F3A4D; color:#FFFFFF; border:none; border-radius:7px; padding:7px 16px;"
         "  font-weight:bold; }"
-        "QPushButton:hover { background:#2B4D66; }");
+        "QPushButton:hover { background:#2B4F68; }");
     m_etat = new QLabel("Carte non connectée");
     ligneCarte->addWidget(m_btnConnexion);
     ligneCarte->addWidget(m_etat, 1);
@@ -73,13 +74,14 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     m_resultat->setAlignment(Qt::AlignCenter);
     m_resultat->setMinimumHeight(90);
     m_resultat->setWordWrap(true);
-    m_resultat->setStyleSheet("background:#FFFFFF; border:2px solid #C9BFA8; border-radius:10px;"
+    m_resultat->setStyleSheet("background:#FFFDF9; border:2px solid #CDBF9F; border-radius:14px;"
                               "color:#1F3A4D; font-size:16pt; font-weight:bold; padding:8px;");
     racine->addWidget(m_resultat);
 
     racine->addWidget(new QLabel("<b>Journal des codes reçus</b>"));
     m_journal = new QListWidget;
-    m_journal->setStyleSheet("QListWidget { background:#FFFFFF; border:1px solid #D9CFB8; color:#1F3A4D; }");
+    m_journal->setStyleSheet("QListWidget { background:#FFFDF9; border:1px solid #DCCFB0; border-radius:6px;"
+                             " color:#1F2933; }");
     racine->addWidget(m_journal, 1);
 
     // champ « Tester » : rempli par le clavier de l'Arduino ou à la main
@@ -172,7 +174,7 @@ void AccesDialog::traiterCode(const QString &code, bool depuisArduino)
 
     if (!existe) {
         message = "CODE INEXISTANT";
-        couleur = "#8B1E2D";
+        couleur = "#C0392B";
     } else {
         const int id = q.value(0).toInt();
         QString prenom = q.value(1).toString().trimmed();
@@ -195,12 +197,12 @@ void AccesDialog::traiterCode(const QString &code, bool depuisArduino)
                 m_apresAjout();                           // le tableau des clients est relu
         } else {
             message = "CODE EXISTE — mais les points n'ont pas pu être ajoutés";
-            couleur = "#8B1E2D";
+            couleur = "#C0392B";
             QMessageBox::warning(this, "Points", up.lastError().text());
         }
     }
 
-    m_resultat->setStyleSheet(QString("background:#FFFFFF; border:3px solid %1; border-radius:10px;"
+    m_resultat->setStyleSheet(QString("background:#FFFDF9; border:3px solid %1; border-radius:14px;"
                                       "color:%1; font-size:16pt; font-weight:bold; padding:8px;").arg(couleur));
     m_resultat->setText(message);
     journaliser(QString("Code %1  →  %2%3").arg(code, QString(message).replace('\n', ' '),

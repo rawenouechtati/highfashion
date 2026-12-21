@@ -503,7 +503,7 @@ protected:
         }
 
         if (m_aide) {
-            p.setPen(QColor("#7A8791"));
+            p.setPen(QColor("#8A8375"));
             p.drawText(rect().adjusted(0, 0, 0, -10), Qt::AlignHCenter | Qt::AlignBottom,
                        QString::fromUtf8("Glissez pour tourner · Molette pour zoomer · Double-clic : réinitialiser"));
         }
@@ -569,7 +569,8 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     const Modele3D &mo = tous.at(qBound(0, article, int(tous.size()) - 1));
 
     setWindowTitle("Atelier Vintage Couture - Démonstration 3D");
-    setStyleSheet("QDialog { background:#F5F1E8; } QLabel { background:transparent; color:#1F3A4D; }");
+    setStyleSheet("QDialog { background:#F5F1E8; }"
+                  "QLabel { background:transparent; color:#1F3A4D; font-weight:normal; font-size:10pt; }");
     setMinimumSize(860, 580);
     resize(1040, 720);
 
@@ -580,7 +581,7 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     // ---- vue 3D ----
     QFrame *cadre = new QFrame;
     cadre->setObjectName("cadre");
-    cadre->setStyleSheet("#cadre { border:1px solid #D9CFB8; border-radius:4px; background:#FFFFFF; }");
+    cadre->setStyleSheet("#cadre { border:1px solid #EADFD0; border-radius:14px; background:#FFFDF9; }");
     QVBoxLayout *lc = new QVBoxLayout(cadre);
     lc->setContentsMargins(1, 1, 1, 1);
     Vue3D *vue = new Vue3D(article);
@@ -598,9 +599,9 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     etiquette->setStyleSheet("color:#B39B6A; font-weight:bold; letter-spacing:2px;");
     QLabel *nom = new QLabel(mo.nom);
     nom->setWordWrap(true);
-    nom->setStyleSheet("font-family:'Georgia','Times New Roman',serif; font-size:17pt; font-weight:bold;");
+    nom->setStyleSheet("font-family:'Playfair Display'; font-size:14pt; font-weight:bold; color:#1F3A4D;");
     QLabel *detail = new QLabel(mo.detail);
-    detail->setStyleSheet("color:#5C6B77; font-size:11pt;");
+    detail->setStyleSheet("color:#5F707D; font-size:10pt;");
     lp->addWidget(etiquette);
     lp->addWidget(nom);
     lp->addWidget(detail);
@@ -612,7 +613,7 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     barre->setValue(correspondance);
     barre->setTextVisible(false);
     barre->setFixedHeight(8);
-    barre->setStyleSheet("QProgressBar { background:#EDE6D6; border:none; border-radius:4px; }"
+    barre->setStyleSheet("QProgressBar { background:#EFE6D6; border:none; border-radius:4px; }"
                          "QProgressBar::chunk { background:#8B1E2D; border-radius:4px; }");
     lp->addWidget(corr);
     lp->addWidget(barre);
@@ -621,7 +622,7 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     desc->setWordWrap(true);
     desc->setStyleSheet("color:#1F3A4D;");
     QLabel *style = new QLabel("Style : années 50 · budget : 4 000 DT");
-    style->setStyleSheet("color:#7A8791; font-size:9pt;");
+    style->setStyleSheet("color:#8A8375; font-size:9pt;");
     lp->addSpacing(4);
     lp->addWidget(desc);
     lp->addWidget(style);
@@ -630,7 +631,7 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     QLabel *tTissu = new QLabel("Tissu / couleur");
     tTissu->setStyleSheet("font-weight:bold;");
     QLabel *nomTissu = new QLabel;
-    nomTissu->setStyleSheet("color:#5C6B77;");
+    nomTissu->setStyleSheet("color:#5F707D;");
     lp->addSpacing(6);
     lp->addWidget(tTissu);
 
@@ -676,8 +677,9 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     connect(mouv, &QCheckBox::toggled, this, [vue](bool on) { vue->setMouvement(on); });
 
     const QString styleBouton =
-        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #C9BFA8; border-radius:6px; padding:7px 10px; }"
-        "QPushButton:hover { background:#F5F1E8; }";
+        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #1F3A4D; border-radius:7px; padding:7px 10px;"
+        "  font-weight:bold; }"
+        "QPushButton:hover { background:#EEF1F4; }";
     QHBoxLayout *vues = new QHBoxLayout;
     vues->setSpacing(6);
     const QStringList nomsVues = {"Face", "Profil", "Dos"};
@@ -724,9 +726,9 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     QPushButton *fermer = new QPushButton("Fermer");
     fermer->setMinimumHeight(40);
     fermer->setStyleSheet(
-        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:1px solid #8B1E2D; border-radius:6px;"
-        "  padding:8px 20px; font-weight:bold; }"
-        "QPushButton:hover { background:#A02437; }");
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:1px solid #8B1E2D; border-radius:7px;"
+        "  padding:7px 20px; font-weight:bold; }"
+        "QPushButton:hover { background:#711824; border-color:#711824; }");
     connect(fermer, &QPushButton::clicked, this, &QDialog::accept);
     lp->addWidget(fermer);
 

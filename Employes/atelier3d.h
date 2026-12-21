@@ -55,6 +55,10 @@ public:
     // Remet la vue d'ensemble (angle, hauteur, zoom d'origine).
     void reinitialiserVue();
 
+    // Retire le bandeau d'information (fiche du poste / « Plan 3D de l'atelier ») de la scène et le rend à
+    // l'appelant, qui le pose où il veut (PlanPostes le met au-dessus du plan). La scène occupe alors toute la hauteur.
+    QFrame *extraireBandeau();
+
     QSize sizeHint() const override { return QSize(720, 340); }
     QSize minimumSizeHint() const override { return QSize(360, 230); }
 
@@ -178,6 +182,7 @@ private:
 
     // bandeau d'information (widgets standards)
     QFrame *m_bandeau = nullptr;
+    bool m_bandeauExterne = false;       // true : le bandeau est posé au-dessus de la scène par PlanPostes
     QLabel *m_pastille = nullptr;
     QLabel *m_titre = nullptr;
     QLabel *m_detail = nullptr;

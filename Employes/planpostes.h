@@ -80,6 +80,7 @@ private:
     QFrame *m_cadreTaux = nullptr;
     QFrame *m_cadreFiltres = nullptr;
     QFrame *m_cadreVue = nullptr;           // bascule "3D" / "Liste"
+    QFrame *m_bandeau = nullptr;            // bandeau « Plan 3D de l'atelier » (repris de la scène 3D), posé au-dessus
     QPushButton *m_bouton3D = nullptr;
     QPushButton *m_boutonListe = nullptr;
     QStackedWidget *m_vues = nullptr;       // page 0 : plan 3D, page 1 : cartes

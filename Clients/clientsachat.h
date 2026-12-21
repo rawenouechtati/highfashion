@@ -2,8 +2,9 @@
 //
 // Un achat :
 //   - marque l'article « Vendu » (table ARTICLE),
-//   - enregistre l'achat (table ACHAT_CLIENT, creee automatiquement au premier usage),
 //   - ajoute des points au client (CLIENT.POINTS) et met a jour son niveau (CLIENT.NIVEAU).
+// Le modele relationnel valide n'a pas de table des achats : aucun historique n'est enregistre a part,
+// et le programme ne cree aucune table.
 #ifndef CLIENTSACHAT_H
 #define CLIENTSACHAT_H
 
@@ -36,7 +37,6 @@ public:
 
 private:
     void chargerArticles();
-    void chargerHistorique();
     void selectionChangee();
     void confirmer();
 
@@ -47,7 +47,6 @@ private:
     bool m_fait = false;
 
     QTableWidget *m_articles = nullptr;
-    QTableWidget *m_histo = nullptr;
     QLabel *m_resume = nullptr;
     QPushButton *m_btnConfirmer = nullptr;
 };

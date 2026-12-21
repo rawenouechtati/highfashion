@@ -1,5 +1,5 @@
 // Pages.h — toutes les pages de l'interface (Tableau de bord, Matières premières, Mouvements,
-//           Catégories, Fournisseurs, Notifications) + petits outils d'interface.
+//           Notifications) + petits outils d'interface.
 #pragma once
 #include "Database.h"
 #include "Models.h"
@@ -17,12 +17,12 @@
 #include <QPagedPaintDevice>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QString>
 #include <QStyle>
 #include <QTableView>
 #include <QTableWidget>
 #include <QSqlQueryModel>
-#include "Fournisseur.h"
 #include "Matiere.h"
 #include <QVBoxLayout>
 #include <QVector>
@@ -80,14 +80,14 @@ protected:
 };
 
 // Onglets de la fenêtre principale (PgNotifications n'est pas un onglet : il ouvre une fenêtre).
-enum PageIndex { PgDashboard, PgMaterials, PgMovements, PgReference, PgNotifications };
+enum PageIndex { PgDashboard, PgMaterials, PgMovements, PgNotifications };
 
 namespace Ui2 {
 
 inline QPushButton *button(const QString &text, const QString &variant)
 {
     auto *b = new QPushButton(text);
-    b->setProperty("variant", variant);   // red | navy | light (voir main.cpp)
+    b->setProperty("variant", variant);   // red (ajouter / enregistrer) | navy (modifier) | danger (supprimer) | outline (annuler, retour)
     b->setCursor(Qt::PointingHandCursor);
     return b;
 }
@@ -107,18 +107,49 @@ inline QLabel *hint(const QString &t)
     return l;
 }
 
+// Titre de page : carte crème (titre + sous-titre), comme les autres modules.
+inline QFrame *titleCard(const QString &t, const QString &subtitle)
+{
+    auto *f = new QFrame;
+    f->setObjectName("carteTitre");
+    f->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    auto *l = new QVBoxLayout(f);
+    l->setContentsMargins(18, 8, 18, 8);
+    l->setSpacing(0);
+    l->addWidget(title(t));
+    auto *s = new QLabel(subtitle);
+    s->setObjectName("subtitle");
+    l->addWidget(s);
+    return f;
+}
+
+// En-tête d'une carte : titre à gauche, filet doré qui s'étire à droite.
+inline QHBoxLayout *cardHeader(QLabel *titre)
+{
+    auto *h = new QHBoxLayout;
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(12);
+    h->addWidget(titre, 0, Qt::AlignVCenter);
+    auto *filet = new QFrame;
+    filet->setObjectName("filet");
+    filet->setFixedHeight(1);
+    filet->setFrameShape(QFrame::NoFrame);
+    h->addWidget(filet, 1, Qt::AlignVCenter);
+    return h;
+}
+
 // Cadre à bordure fine avec un titre, comme les sections du logiciel de référence.
 inline QFrame *panel(const QString &heading, QWidget *content)
 {
     auto *f = new QFrame;
     f->setObjectName("panel");
     auto *l = new QVBoxLayout(f);
-    l->setContentsMargins(10, 8, 10, 8);
-    l->setSpacing(6);
+    l->setContentsMargins(20, 16, 20, 16);
+    l->setSpacing(10);
     if (!heading.isEmpty()) {
         auto *t = new QLabel(heading);
         t->setObjectName("panelTitle");
-        l->addWidget(t);
+        l->addLayout(cardHeader(t));
     }
     if (content) l->addWidget(content);
     return f;
@@ -129,11 +160,12 @@ inline void setupTable(QTableWidget *t, const QStringList &headers)
     t->setColumnCount(headers.size());
     t->setHorizontalHeaderLabels(headers);
     t->verticalHeader()->hide();
-    t->verticalHeader()->setDefaultSectionSize(24);
+    t->verticalHeader()->setDefaultSectionSize(28);
     t->setSelectionBehavior(QAbstractItemView::SelectRows);
     t->setSelectionMode(QAbstractItemView::SingleSelection);
     t->setEditTriggers(QAbstractItemView::NoEditTriggers);
     t->setShowGrid(false);
+    t->setAlternatingRowColors(true);
     t->setFocusPolicy(Qt::StrongFocus);
     t->horizontalHeader()->setHighlightSections(false);
     t->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -168,6 +200,7 @@ inline void showEmptyRow(QTableWidget *t, const QString &text)
     it->setTextAlignment(Qt::AlignCenter);
     it->setFlags(Qt::NoItemFlags);
     it->setForeground(QColor("#5F707D"));
+    it->setBackground(QColor("#FFFFFF"));
     t->setItem(0, 0, it);
     t->setSpan(0, 0, 1, t->columnCount());
     t->setRowHeight(0, 70);
@@ -206,6 +239,7 @@ inline FormField field(const QString &label, QWidget *input)
     auto *lab = new QLabel(label);
     lab->setObjectName("fieldLabel");
     l->addWidget(lab);
+    input->setMinimumHeight(34);   // les champs ne sont jamais écrasés quand la fenêtre est basse
     l->addWidget(input);
     f.error = new QLabel;
     f.error->setObjectName("err");
@@ -297,12 +331,16 @@ private slots:
     void onCancel();
     void liveForm();
 
+protected:
+    void resizeEvent(QResizeEvent *e) override;
+
 private:
     void buildUi();
     void fillCombos();
     void fillTable();
     void updateBanner();
-    void refreshExtra();                // encadré sous la fiche (résumé / alertes / mouvements)
+    void refreshExtra();                // encadré sous la fiche (résumé / alertes)
+    void updateExtraVisibility();       // l'encadré n'apparaît que si la fenêtre est assez haute
     void loadForm(const Material *m);   // nullptr = nouvelle matière
     void fillForm(const Material &m);
     void highlightSelected();
@@ -316,8 +354,9 @@ private:
     QPushButton *banner_{}, *btnNotif_{};
     QTableWidget *table_{};
     QFrame *extra_{};
+    QFrame *formPanel_{};
     QVBoxLayout *extraL_{};
-    QString variant_ = "B";
+    QString variant_ = "A";
     // fiche
     QLabel *formMode_{};
     QLineEdit *leId_{}, *leNom_{}, *leQty_{}, *leSeuil_{}, *lePrix_{}, *leStatut_{}, *leValeur_{};
@@ -328,63 +367,11 @@ private:
     QString selectedId_;
     bool isNew_ = true;
     bool loading_ = false;
-    QString sortKey_ = "id";
+    QString sortKey_ = "nom";
     bool sortAsc_ = true;
 };
 
-// CategoriesPage.h — page « Catégories » : liste + fiche catégorie
-
-class CategoriesPage : public PageBase
-{
-    Q_OBJECT
-public:
-    explicit CategoriesPage(Database *db, QWidget *parent = nullptr);
-
-private slots:
-    void refresh();
-    void onSelectionChanged();
-    void onAdd();
-    void onRename();
-    void onDelete();
-
-private:
-    void reset();
-    void setError(const QString &text);
-
-    QTableWidget *table_{};
-    QLineEdit *name_{};
-    QLabel *mode_{}, *err_{};
-    QString selected_;
-    bool loading_ = false;
-};
-
-// SuppliersPage.h — page « Fournisseurs » : liste + fiche fournisseur
-
-class SuppliersPage : public PageBase
-{
-    Q_OBJECT
-public:
-    explicit SuppliersPage(Database *db, QWidget *parent = nullptr);
-
-private slots:
-    void refresh();
-    void onSelectionChanged();
-    void onSave();
-    void onNew();
-    void onDelete();
-
-private:
-    QTableView *view_{};              // vue (QTableView) : affiche le modèle fourni par Fournisseur::afficher()
-    QSqlQueryModel *model_ = nullptr; // modèle courant (remplacé à chaque rafraîchissement)
-    QLabel *empty_{};
-    QLineEdit *nom_{}, *contact_{}, *tel_{}, *email_{};
-    QLabel *mode_{};
-    Ui2::FormErrors errors_;
-    int selectedId_ = 0;              // id du fournisseur sélectionné (0 = nouveau)
-    bool loading_ = false;
-};
-
-// MovementsPage.h — page « Mouvements de stock » : historique + formulaire d'entrée / sortie
+// MovementsPage.h — page « Mouvements de stock » : stock actuel des matières + formulaire d'entrée / sortie
 
 class MovementsPage : public PageBase
 {
@@ -399,21 +386,14 @@ private slots:
     void updateInfo();
     void onSave();
     void onReset();
-    void onDelete();             // supprime le mouvement sélectionné (le stock est recalculé)
-    void onRowSelected();        // charge le mouvement sélectionné dans le formulaire pour le modifier
+    void onRowSelected();        // choisit la matière de la ligne cliquée dans le formulaire
 
 private:
-    int editingId_ = 0;          // id du mouvement en cours de modification (0 = nouveau mouvement)
-    Movement editOld_;           // état du mouvement avant modification
-    QLabel *formTitle_{};
-    QPushButton *bSave_{}, *bDel_{};
-    QComboBox *fType_{}, *fMat_{};
+    QComboBox *fStatus_{}, *fCat_{};
     QLabel *count_{};
     QTableWidget *table_{};
     QComboBox *mat_{}, *type_{};
     QLineEdit *qty_{};
-    QDateEdit *date_{};
-    QPlainTextEdit *desc_{};
     QLabel *info_{};
     Ui2::FormErrors errors_;
 };

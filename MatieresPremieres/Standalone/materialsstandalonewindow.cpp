@@ -56,22 +56,13 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
         db_->open(":memory:", &error);
     }
 
-    // --- pages : 4 onglets (Catégories + Fournisseurs partagent un même onglet ; Notifications s'ouvre en fenêtre)
+    // --- pages : 3 onglets (Notifications s'ouvre en fenêtre)
     dashboard_ = new DashboardPage(db_);
     materials_ = new MaterialsPage(db_);
     movements_ = new MovementsPage(db_);
-    categories_ = new CategoriesPage(db_);
-    suppliers_ = new SuppliersPage(db_);
     notifications_ = new NotificationsPage(db_);
     notifications_->setParent(this);   // affichée seulement dans la fenêtre « Notifications »
     notifications_->hide();
-
-    auto *reference = new QWidget;
-    auto *refLayout = new QVBoxLayout(reference);
-    refLayout->setContentsMargins(0, 0, 0, 0);
-    refLayout->setSpacing(0);
-    refLayout->addWidget(categories_, 1);
-    refLayout->addWidget(suppliers_, 1);
 
     tabs_ = new QTabWidget;
     tabs_->setObjectName("sections");
@@ -79,7 +70,6 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     tabs_->addTab(dashboard_, "Tableau de bord");
     tabs_->addTab(materials_, "Matières premières");
     tabs_->addTab(movements_, "Mouvements de stock");
-    tabs_->addTab(reference, "Catégories et fournisseurs");
     tabs_->tabBar()->hide();      // plus d'onglets : on change de section avec les boutons de la page Matières premières
 
     // Conteneur : un bouton « Retour » (visible hors de la page Matières premières) au-dessus des sections
@@ -89,8 +79,9 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     holderLayout->setSpacing(0);
     auto *backBar = new QWidget;
     auto *backLayout = new QHBoxLayout(backBar);
-    backLayout->setContentsMargins(16, 10, 16, 0);
-    auto *back = new QPushButton("◀  Matières premières");
+    backLayout->setContentsMargins(14, 12, 14, 0);
+    auto *back = new QPushButton("Retour aux matières premières");
+    back->setProperty("variant", "outline");
     back->setCursor(Qt::PointingHandCursor);
     back->setMinimumHeight(32);
     backLayout->addWidget(back);
@@ -115,7 +106,7 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
         embeddedView_->installEventFilter(this);
     }
 
-    const QVector<PageBase *> pages = {dashboard_, materials_, categories_, suppliers_, movements_, notifications_};
+    const QVector<PageBase *> pages = {dashboard_, materials_, movements_, notifications_};
     for (PageBase *p : pages) {
         connect(p, &PageBase::message, this, &MaterialsStandaloneWindow::showToast);
         connect(p, &PageBase::navigate, this, &MaterialsStandaloneWindow::showPage);
@@ -246,7 +237,8 @@ bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
         toastHost_->setGeometry(c.width() - 394, 0, 380, c.height() - 14);
         toastHost_->raise();
     }
-    if ((watched == ui->centralwidget || watched == embeddedView_) && event->type() == QEvent::Paint && !fond_.isNull()) {
+    if ((watched == ui->centralwidget || watched == embeddedView_) && event->type() == QEvent::Paint && !fond_.isNull()
+        && !qobject_cast<QWidget *>(watched)->property("fondExterne").toBool()) {   // « fondExterne » : la fenêtre hôte dessine la photo
         QWidget *w = qobject_cast<QWidget *>(watched);
         const QSize sz = w->size();
         if (fondAjuste_.size() != sz * w->devicePixelRatioF()) {

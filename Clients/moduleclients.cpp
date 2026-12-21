@@ -33,6 +33,7 @@
 #include <QFrame>
 #include <QLabel>
 #include <QGroupBox>
+#include "../chartecartes.h"
 #include <QPushButton>
 #include <QList>
 #include <functional>
@@ -86,6 +87,13 @@ public:
         return data(Qt::UserRole).toInt() < other.data(Qt::UserRole).toInt();
     }
 };
+
+// Le titre de la fiche est une ligne « titre + filet » (comme les cartes d'Employés) : on change son texte.
+static void definirTitreFiche(QGroupBox *fiche, const QString &texte)
+{
+    if (QLabel *t = fiche->findChild<QLabel *>("titreFicheClient"))
+        t->setText(texte);
+}
 
 static int rangNiveau(const QString &niveau)
 {
@@ -160,8 +168,8 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     t->setShowGrid(false);
     t->setFrameShape(QFrame::NoFrame);
     t->setStyleSheet(
-        "QTableWidget { background:rgba(255,255,255,200); alternate-background-color:rgba(250,246,236,225);"
-        "  color:#12283A; border:none; selection-background-color:#F6D9DC;"
+        "QTableWidget { background:rgba(255,253,249,235); alternate-background-color:rgba(251,248,241,235);"
+        "  color:#1F2933; border:none; gridline-color:#ECE4D0; selection-background-color:#F4DFE2;"
         "  selection-color:#1F3A4D; }"
         "QTableWidget::item { padding-left:6px; border:none; }"
         "QHeaderView::section { background:#1F3A4D; color:#FFFFFF; border:none;"
@@ -169,8 +177,8 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
 
     ui->tableWidget->setColumnCount(10);
     ui->tableWidget->setHorizontalHeaderLabels(
-        {"id", "nom", "email", "telephone", "cin", "points", "niveau", "naissance", "prenom",
-         "code d'accès"});
+        {"Id", "Nom", "Email", "Téléphone", "CIN", "Points", "Niveau", "Naissance", "Prénom",
+         "Code d'accès"});
     ui->tableWidget->setColumnHidden(0, true);     // l'identifiant reste en mémoire mais n'est plus affiché
     ui->tableWidget->horizontalHeader()->moveSection(8, 2);   // « prenom » s'affiche juste après « nom »
     ui->tableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -254,7 +262,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     //  NOUVELLE INTERFACE : vrais layouts, occupe toute la fenêtre
     // =====================================================================
     const QString cadreCarte =
-        "#carte { background:transparent; border:1px solid rgba(255,255,255,150); border-radius:8px; }";
+        "#carte { background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px; }";
     auto carte = [cadreCarte]() {
         QFrame *f = new QFrame;
         f->setObjectName("carte");
@@ -262,32 +270,37 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
         return f;
     };
 
+    // carte de section identique à Employés : fond crème, bordure beige, coins arrondis ; le titre
+    // (Playfair + filet) est une ligne placée en haut de la carte (Charte::enteteCarte)
     const QString styleGroupe =
-        "QGroupBox { background:rgba(255,255,255,200); border:1px solid rgba(255,255,255,200); border-radius:8px;"
-        "  margin-top:12px; color:#1F3A4D; }"
-        "QGroupBox::title { subcontrol-origin:margin; left:14px; padding:2px 8px; font-weight:bold;"
-        "  background:rgba(255,255,255,225); border-radius:4px; }";
+        "QGroupBox { background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px; margin-top:0; color:#1F3A4D; }";
 
+    // les 4 types de boutons du projet : ajouter/enregistrer/exporter (bordeaux), modifier (marine),
+    // supprimer (blanc, bordeaux), annuler/secondaire (blanc, marine)
     const QString btnPlein =
         "QPushButton { background:#8B1E2D; color:#FFFFFF; border:1px solid #8B1E2D;"
-        "  border-radius:6px; padding:8px 16px; font-weight:bold; }"
-        "QPushButton:hover { background:#A02437; }";
+        "  border-radius:7px; padding:7px 16px; font-weight:bold; }"
+        "QPushButton:hover { background:#711824; border-color:#711824; }"
+        "QPushButton:disabled { background:#E6DFCC; color:#8A8375; border-color:#E6DFCC; }";
     const QString btnContour =
-        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #C9BFA8;"
-        "  border-radius:6px; padding:8px 16px; }"
-        "QPushButton:hover { background:#F5F1E8; }";
+        "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #1F3A4D;"
+        "  border-radius:7px; padding:7px 16px; font-weight:bold; }"
+        "QPushButton:hover { background:#EEF1F4; }"
+        "QPushButton:disabled { background:#E6DFCC; color:#8A8375; border-color:#E6DFCC; }";
     const QString btnRouge =
-        "QPushButton { background:#FFFFFF; color:#8B1E2D; border:1px solid #E3B8BE;"
-        "  border-radius:6px; padding:8px 16px; }"
-        "QPushButton:hover { background:#FBEFF1; }";
+        "QPushButton { background:#FFFFFF; color:#8B1E2D; border:1px solid #8B1E2D;"
+        "  border-radius:7px; padding:7px 16px; font-weight:bold; }"
+        "QPushButton:hover { background:#FBEEEF; }"
+        "QPushButton:disabled { background:#E6DFCC; color:#8A8375; border-color:#E6DFCC; }";
     const QString btnMarine =
         "QPushButton { background:#1F3A4D; color:#FFFFFF; border:1px solid #1F3A4D;"
-        "  border-radius:6px; padding:8px 16px; font-weight:bold; }"
-        "QPushButton:hover { background:#2A4B63; }";
+        "  border-radius:7px; padding:7px 16px; font-weight:bold; }"
+        "QPushButton:hover { background:#2B4F68; border-color:#2B4F68; }"
+        "QPushButton:disabled { background:#E6DFCC; color:#8A8375; border-color:#E6DFCC; }";
     const QString styleChamp =
-        "QLineEdit { background:#FFFFFF; border:1px solid #D9CFB8; border-radius:6px;"
+        "QLineEdit { background:#FFFFFF; border:1px solid #CDBF9F; border-radius:7px;"
         "  padding:6px 10px; color:#1F3A4D; }"
-        "QLineEdit:focus { border:1px solid #8B1E2D; }";
+        "QLineEdit:focus { border:1px solid #B39B6A; }";
 
     // cache les anciens widgets posés à la main dans un conteneur
     auto nettoyer = [](QWidget *conteneur, const QList<QWidget*> &garder) {
@@ -309,7 +322,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
                                            int longueurMax, const QString &msgBloque,
                                            std::function<QString(const QString &)> verif) {
         QLabel *lbl = new QLabel(libelle);
-        lbl->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+        lbl->setStyleSheet("color:#5F707D; font-weight:bold; background:transparent;");
         QLabel *err = new QLabel;
         err->setStyleSheet("color:#C0392B; font-size:8pt; background:transparent;");
         err->setWordWrap(true);
@@ -395,7 +408,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     ui->pushButton_13->setStyleSheet(
         "QPushButton { background:transparent; color:#FFFFFF; border:1px solid #3C5A70;"
         "  border-radius:6px; padding:6px; }"
-        "QPushButton:hover { background:#2A4B63; }");
+        "QPushButton:hover { background:#2B4F68; }");
     ls->addWidget(ui->pushButton_13);
     principal->addWidget(side);
     side->setVisible(!integre);   // integre : le menu de la fenetre principale suffit
@@ -407,7 +420,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     styleMenuNormal =
         "QPushButton { background:transparent; color:#E8E2D2; border:none; border-radius:6px;"
         "  padding:8px 14px; text-align:left; }"
-        "QPushButton:hover { background:#2A4B63; }";
+        "QPushButton:hover { background:#2B4F68; }";
     for (QPushButton *bm : boutonsMenu)
         if (bm->text().trimmed().toLower() == "client")
             activerMenu(bm);
@@ -416,7 +429,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     for (QPushButton *bm : boutonsMenu) {
         const QString tx = bm->text().trimmed().toLower();
         QString icone;
-        if (tx.startsWith("événements"))      icone = QString::fromUtf8("\xF0\x9F\x93\x85");   // 📅
+        if (tx.startsWith("événements"))      icone = QString::fromUtf8("\xF0\x9F\x97\x93\xEF\xB8\x8F");   // 🗓️
         else if (tx.startsWith("article"))    icone = QString::fromUtf8("\xF0\x9F\x91\x97");   // 👗
         else if (tx.startsWith("service"))    icone = QString::fromUtf8("\xE2\x9A\x99\xEF\xB8\x8F");   // ⚙️
         else if (tx.startsWith("client"))     icone = QString::fromUtf8("\xF0\x9F\x91\xA5");   // 👥
@@ -438,29 +451,27 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
 
     // en-tête
     QHBoxLayout *entete = new QHBoxLayout;
-    QVBoxLayout *blocTitre = new QVBoxLayout;
+    // titre + sous-titre dans une carte crème (lisible sur la photo de fond)
+    QFrame *carteTitre = carte();
+    QVBoxLayout *blocTitre = new QVBoxLayout(carteTitre);
+    blocTitre->setContentsMargins(18, 8, 18, 8);
+    blocTitre->setSpacing(0);
     QLabel *lblTitre = new QLabel("Gestion des clients");
-    lblTitre->setStyleSheet("font-family:'Georgia','Times New Roman',serif; font-size:22pt;"
-                            " font-weight:bold; color:#1F3A4D; background:transparent;");
+    lblTitre->setStyleSheet("font-family:'Playfair Display'; font-size:20pt; font-weight:bold; color:#1F3A4D;"
+                            " background:transparent; border:none;");
     QLabel *lblSous = new QLabel("Fichier clientèle, fidélité et recommandations personnalisées");
-    lblSous->setStyleSheet("color:#1F3A4D; font-weight:bold; background:rgba(255,255,255,170); border-radius:4px; padding:2px 8px;");
+    lblSous->setStyleSheet("color:#5F707D; font-weight:bold; font-size:9pt; background:transparent; border:none;");
     blocTitre->addWidget(lblTitre);
     blocTitre->addWidget(lblSous);
-    entete->addLayout(blocTitre);
+    entete->addWidget(carteTitre, 0, Qt::AlignTop);
     entete->addStretch();
 
+    // La date/heure et la ligne « Session ouverte » ne sont plus affichées en haut à droite :
+    // les autres modules n'ont pas cet en-tête (le champ reste en interne, caché).
+    ui->dateTimeEdit->hide();
     QVBoxLayout *blocDate = new QVBoxLayout;
-    ui->dateTimeEdit->setFixedWidth(170);
-    ui->dateTimeEdit->setAlignment(Qt::AlignRight);
-    ui->dateTimeEdit->setStyleSheet("QDateTimeEdit { border:none; background:transparent;"
-                                    " color:#1F3A4D; font-weight:bold; }");
-    QLabel *lblSession = new QLabel("Session ouverte - Responsable clientèle");
-    lblSession->setAlignment(Qt::AlignRight);
-    lblSession->setStyleSheet("color:#1F3A4D; font-weight:bold; background:rgba(255,255,255,170); border-radius:4px; padding:2px 8px;");
-    blocDate->addWidget(ui->dateTimeEdit, 0, Qt::AlignRight);
-    blocDate->addWidget(lblSession);
 
-    // controle d'acces : clavier Arduino -> code d'acces verifie dans la base -> resultat sur l'ecran LCD
+    // controle d'acces : clavier Arduino -> code d'acces verifie dans la base -> resultat dans la fenetre
     QPushButton *btnAcces = new QPushButton("Contrôle d'accès par code (Arduino)");
     btnAcces->setStyleSheet(btnContour);
     btnAcces->setMinimumHeight(38);
@@ -469,7 +480,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
         AccesDialog dlg(this, [this]() { chargerClients(); });   // +10 points -> tableau relu
         dlg.exec();
     });
-    blocDate->addWidget(btnAcces);
+    blocDate->addWidget(btnAcces, 0, Qt::AlignTop);
     entete->addLayout(blocDate);
     colonne->addLayout(entete);
 
@@ -497,15 +508,13 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     ligneOnglets->addWidget(ongletIA);
     ligneOnglets->addWidget(ongletBilan);
     ligneOnglets->addStretch();
-    QFrame *filet = new QFrame;
-    filet->setFixedHeight(1);
-    filet->setStyleSheet("background:#C9C9C9;");
-    QVBoxLayout *bandeauOnglets = new QVBoxLayout;
-    bandeauOnglets->setContentsMargins(0, 0, 0, 0);
-    bandeauOnglets->setSpacing(0);
-    bandeauOnglets->addLayout(ligneOnglets);
-    bandeauOnglets->addWidget(filet);
-    colonne->addLayout(bandeauOnglets);
+    // bandeau d'onglets sur fond crème (lisible sur la photo de fond)
+    QFrame *bandeauOnglets = carte();
+    QVBoxLayout *lBandeau = new QVBoxLayout(bandeauOnglets);
+    lBandeau->setContentsMargins(10, 0, 10, 0);
+    lBandeau->setSpacing(0);
+    lBandeau->addLayout(ligneOnglets);
+    colonne->addWidget(bandeauOnglets);
 
     // corps : colonne gauche + fiche client
     QHBoxLayout *corps = new QHBoxLayout;
@@ -522,17 +531,16 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     ui->lineEditRecherche->setPlaceholderText("Rechercher par nom, email ou CIN...");
     ui->lineEditRecherche->setStyleSheet(styleChamp);
     ui->lineEditRecherche->setMinimumHeight(34);
-    ui->comboBox->setStyleSheet("QComboBox { background:#FFFFFF; border:1px solid #C9BFA8;"
-                                " border-radius:6px; padding:6px 10px; color:#1F3A4D; }");
+    ui->comboBox->setStyleSheet(QString());   // style commun de l'application (champs Employés)
     ui->comboBox->setMinimumHeight(34);
     ui->pushButton_2->setText("+ Ajouter");
     ui->pushButton_3->setText("Modifier");
     ui->pushButton_4->setText("Supprimer");
     ui->pushButton_5->setText("Export PDF");
     ui->pushButton_2->setStyleSheet(btnPlein);
-    ui->pushButton_3->setStyleSheet(btnContour);
+    ui->pushButton_3->setStyleSheet(btnMarine);
     ui->pushButton_4->setStyleSheet(btnRouge);
-    ui->pushButton_5->setStyleSheet(btnMarine);
+    ui->pushButton_5->setStyleSheet(btnPlein);
     lb->addWidget(ui->lineEditRecherche, 1);
     lb->addWidget(ui->comboBox);
     lb->addWidget(ui->pushButton_2);
@@ -544,10 +552,12 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     // tableau
     QFrame *cTable = carte();
     QVBoxLayout *lt = new QVBoxLayout(cTable);
-    lt->setContentsMargins(10, 10, 10, 8);
+    lt->setContentsMargins(20, 16, 20, 14);
+    lt->setSpacing(10);
+    lt->addLayout(Charte::enteteCarte(new QLabel("Liste des clients")));
     ui->tableWidget->setMinimumHeight(150);
     ui->tableWidget->verticalHeader()->setDefaultSectionSize(30);
-    ui->lblCount->setStyleSheet("color:#12283A; font-weight:bold; background:rgba(255,255,255,200); border-radius:4px; padding:3px 8px;");
+    ui->lblCount->setStyleSheet("color:#5F707D; font-weight:bold; font-size:9pt; background:rgba(255,253,249,215); border-radius:6px; padding:3px 8px;");
     lt->addWidget(ui->tableWidget, 1);
     lt->addWidget(ui->lblCount);
     gauche->addWidget(cTable, 3);
@@ -565,7 +575,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     lblResume->setObjectName("lblResumeStats");
     lblResume->setAlignment(Qt::AlignCenter);
     lblResume->setWordWrap(true);
-    lblResume->setStyleSheet("color:#1F3A4D; font-size:11pt; background:transparent;");
+    lblResume->setStyleSheet("color:#1F3A4D; font-size:10pt; background:transparent;");
     QPushButton *btnStats = new QPushButton("Ouvrir les statistiques  ›");
     btnStats->setCursor(Qt::PointingHandCursor);
     btnStats->setMinimumHeight(42);
@@ -578,13 +588,15 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     lg2->addStretch();
     ui->groupBox_2->hide();          // remplacé par l'onglet « Statistiques »
 
-    QGroupBox *reco = new QGroupBox("Recommandations : Sarra ben ali");
+    QGroupBox *reco = new QGroupBox;
     reco->setStyleSheet(styleGroupe);
     QGridLayout *lr = new QGridLayout(reco);
-    lr->setContentsMargins(14, 24, 14, 12);
+    lr->setContentsMargins(20, 16, 20, 14);
     lr->setHorizontalSpacing(10);
     lr->setVerticalSpacing(2);
     lr->setColumnStretch(0, 1);
+    lr->addLayout(Charte::enteteCarte(new QLabel("Recommandations : Sarra ben ali")), 0, 0, 1, 3);
+    lr->setRowMinimumHeight(1, 6);
     struct Reco { QString nom, detail, taux; };
     const Reco recos[] = {
         {"Robe cocktail « New Look »", "Dior 1950 · 3 200 DT", "96 %"},
@@ -592,17 +604,17 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
         {"Robe corolle",               "Balmain 1950 · 1 950 DT", "84 %"},
         {"Ensemble jupe-veste",        "Dior 1950 · 2 800 DT", "78 %"}
     };
-    int ligne = 0;
+    int ligne = 2;
     for (const Reco &r : recos) {
         QLabel *n = new QLabel(r.nom);
         n->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
         QLabel *d = new QLabel(r.detail);
-        d->setStyleSheet("color:#33414D; background:transparent;");
+        d->setStyleSheet("color:#5F707D; background:transparent;");
         QPushButton *demo = new QPushButton("Démonstration");
         demo->setStyleSheet(
-            "QPushButton { background:#FFFFFF; color:#8B1E2D; border:1px solid #D9B8BD;"
-            "  border-radius:5px; padding:5px 12px; }"
-            "QPushButton:hover { background:#FBEFF1; }");
+            "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #1F3A4D;"
+            "  border-radius:7px; padding:5px 12px; font-weight:bold; }"
+            "QPushButton:hover { background:#EEF1F4; }");
         const int idxArticle = ligne / 2;
         const int tauxInt = r.taux.section(' ', 0, 0).toInt();
         demo->setCursor(Qt::PointingHandCursor);
@@ -619,7 +631,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
         ligne += 2;
     }
     QLabel *lblStyle = new QLabel("Style : années 50 · budget : 4 000 DT");
-    lblStyle->setStyleSheet("color:#33414D; font-size:8pt; background:transparent;");
+    lblStyle->setStyleSheet("color:#5F707D; font-size:8pt; background:transparent;");
     lr->addWidget(lblStyle, ligne, 0, 1, 3);
     bas->addWidget(reco, 1);
 
@@ -631,8 +643,13 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     ui->groupBox->setMinimumWidth(300);
     ui->groupBox->setMaximumWidth(430);
     QVBoxLayout *lf = new QVBoxLayout(ui->groupBox);
-    lf->setContentsMargins(16, 26, 16, 16);
+    lf->setContentsMargins(20, 16, 20, 18);
     lf->setSpacing(4);
+    ui->groupBox->setTitle(QString());          // le titre est la ligne « titre + filet » ci-dessous
+    QLabel *titreFiche = new QLabel("Fiche client");
+    titreFiche->setObjectName("titreFicheClient");
+    lf->addLayout(Charte::enteteCarte(titreFiche));
+    lf->addSpacing(6);
 
     ajouterChamp(lf, "Nom", ui->lineEditNom,
                  R"(^[\p{L} '\-]*$)", 40,
@@ -666,7 +683,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
                  });
     {
         QLabel *lblN = new QLabel("Date de naissance");
-        lblN->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+        lblN->setStyleSheet("color:#5F707D; font-weight:bold; background:transparent;");
         editNaissance = new QDateEdit;
         editNaissance->setDisplayFormat("dd/MM/yyyy");
         editNaissance->setCalendarPopup(true);
@@ -676,21 +693,24 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
         editNaissance->setDate(editNaissance->minimumDate());
         editNaissance->setMinimumHeight(34);
         editNaissance->setStyleSheet(
-            "QDateEdit { background:#FFFFFF; border:1px solid #D9CFB8; border-radius:6px;"
-            "  padding:6px 10px; color:#1F3A4D; }"
-            "QDateEdit:focus { border:1px solid #8B1E2D; }");
+            "QDateEdit { background:#FFFFFF; border:1px solid #CDBF9F; border-radius:7px;"
+            "  padding:6px 30px 6px 10px; color:#1F3A4D; }"
+            "QDateEdit:focus { border:1px solid #B39B6A; }"
+            "QDateEdit::drop-down { subcontrol-origin:padding; subcontrol-position:center right;"
+            "  width:28px; border:none; background:transparent; }"
+            "QDateEdit::down-arrow { image:url(:/images/fleche_bas.png); width:12px; height:7px; }");
         lf->addWidget(lblN);
         lf->addWidget(editNaissance);
     }
     {
         QLabel *lblC = new QLabel("Code d'accès");
-        lblC->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+        lblC->setStyleSheet("color:#5F707D; font-weight:bold; background:transparent;");
         editCode = new QLineEdit;
         editCode->setReadOnly(true);
         editCode->setPlaceholderText("Généré automatiquement");
         editCode->setMinimumHeight(34);
         editCode->setStyleSheet(
-            "QLineEdit { background:#F3EFE4; border:1px solid #D9CFB8; border-radius:6px;"
+            "QLineEdit { background:#F5F1E8; border:1px solid #CDBF9F; border-radius:7px;"
             "  padding:6px 10px; color:#8B1E2D; font-weight:bold; }");
         lf->addWidget(lblC);
         lf->addWidget(editCode);
@@ -835,7 +855,7 @@ void ModuleClients::on_pushButtonEnregistrer_clicked()
     modeAjout = false;
     modeModif = false;
     ligneModif = -1;
-    ui->groupBox->setTitle("Fiche client");
+    definirTitreFiche(ui->groupBox, "Fiche client");
 }
 
 void ModuleClients::on_pushButtonAnnuler_clicked()
@@ -846,7 +866,7 @@ void ModuleClients::on_pushButtonAnnuler_clicked()
     modeModif = false;
     ligneModif = -1;
     viderChamps();
-    ui->groupBox->setTitle("Fiche client");
+    definirTitreFiche(ui->groupBox, "Fiche client");
 }
 
 
@@ -959,7 +979,7 @@ void ModuleClients::on_pushButtonOuvrir_clicked()
         return;
 
     const QString html = QString(R"HTML(
-<body style="font-family:'Segoe UI','Arial',sans-serif; color:#1F3A4D; font-size:10pt;">
+<body style="font-family:'Lato','Arial',sans-serif; color:#1F3A4D; font-size:10pt;">
 
 <table width="100%" cellpadding="18" cellspacing="0" bgcolor="#1F3A4D">
 <tr>
@@ -979,13 +999,13 @@ void ModuleClients::on_pushButtonOuvrir_clicked()
 
 <table width="100%" cellpadding="14" cellspacing="0" bgcolor="#F5F1E8"><tr><td>
 
-<table width="58%" cellpadding="14" cellspacing="0" bgcolor="#FFFFFF" style="border:1px solid #D9CFB8;">
+<table width="58%" cellpadding="14" cellspacing="0" bgcolor="#FFFFFF" style="border:1px solid #DCCFB0;">
 <tr><td>
   <table width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td><span style="font-size:13pt; font-weight:bold; color:#6B1424;">INFORMATIONS CLIENT</span></td>
+    <td><span style="font-size:13pt; font-weight:bold; color:#8B1E2D;">INFORMATIONS CLIENT</span></td>
     <td align="right"><span style="background-color:#F5F1E8; color:#1F3A4D; font-size:9pt;">&nbsp;Client Vérifié&nbsp;</span></td>
   </tr></table>
-  <table width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#D9CFB8" height="1"></td></tr></table>
+  <table width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#DCCFB0" height="1"></td></tr></table>
   <p style="margin-top:10px; line-height:170%;">
     Nom &amp; Prénom : <b>%2</b><br>
     Email : <b>%3</b><br>
@@ -998,10 +1018,10 @@ void ModuleClients::on_pushButtonOuvrir_clicked()
 
 <br>
 
-<table width="100%" cellpadding="14" cellspacing="0" bgcolor="#FFFFFF" style="border:1px solid #D9CFB8;">
+<table width="100%" cellpadding="14" cellspacing="0" bgcolor="#FFFFFF" style="border:1px solid #DCCFB0;">
 <tr><td>
-  <span style="font-size:13pt; font-weight:bold; color:#6B1424;">CONDITIONS GÉNÉRALES D'EXÉCUTION</span>
-  <table width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#D9CFB8" height="1"></td></tr></table>
+  <span style="font-size:13pt; font-weight:bold; color:#8B1E2D;">CONDITIONS GÉNÉRALES D'EXÉCUTION</span>
+  <table width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#DCCFB0" height="1"></td></tr></table>
   <p style="margin-top:10px; line-height:170%;">
     1. <b>Exactitude des informations :</b> Le client garantit la véracité des coordonnées transmises lors de la commande.<br>
     2. <b>Délais et Livraison :</b> L'atelier s'engage à respecter les délais de livraison spécifiés ci-dessus, sauf cas de force majeure.<br>
@@ -1016,7 +1036,7 @@ void ModuleClients::on_pushButtonOuvrir_clicked()
 
 <table width="100%" cellpadding="0" cellspacing="12">
 <tr>
-  <td width="50%" bgcolor="#FFFFFF" style="border:1px solid #D9CFB8;">
+  <td width="50%" bgcolor="#FFFFFF" style="border:1px solid #DCCFB0;">
     <table width="100%" cellpadding="14" cellspacing="0"><tr><td align="center">
       <b>Signature &amp; Bon pour accord Client</b>
       <br><br>
@@ -1025,7 +1045,7 @@ void ModuleClients::on_pushButtonOuvrir_clicked()
       <br><br><br>
     </td></tr></table>
   </td>
-  <td width="50%" bgcolor="#FFFFFF" style="border:1px solid #D9CFB8;">
+  <td width="50%" bgcolor="#FFFFFF" style="border:1px solid #DCCFB0;">
     <table width="100%" cellpadding="14" cellspacing="0"><tr><td align="center">
       <b>Pour l'Atelier Vintage Couture</b>
       <br><br>
@@ -1098,7 +1118,7 @@ void ModuleClients::onAjouterClicked()
     if (editCode)
         editCode->setText(Client::genererCode());   // nouveau code d'accès aléatoire
 
-    ui->groupBox->setTitle("Fiche client  (nouveau)");
+    definirTitreFiche(ui->groupBox, "Fiche client  (nouveau)");
 
 }
 void ModuleClients::onAchatClicked()
@@ -1154,7 +1174,7 @@ void ModuleClients::onModifierClicked()
     modeModif = true;
     ligneModif = row;
 
-    ui->groupBox->setTitle("Fiche client  " + (texte(8) + " " + texte(1)).trimmed() + "  (modification)");
+    definirTitreFiche(ui->groupBox, "Fiche client  " + (texte(8) + " " + texte(1)).trimmed() + "  (modification)");
     ui->lineEditNom->setFocus();
 }
 
@@ -1203,7 +1223,7 @@ void ModuleClients::onExporterPdfClicked()
         const int nb  = (page == 0) ? premierePage : autresPages;
         const int fin = qMin(debut + nb, int(lignes.size()));
 
-        QString html = "<body style=\"font-family:'Segoe UI','Arial',sans-serif; color:#1F3A4D; font-size:10pt;\">";
+        QString html = "<body style=\"font-family:'Lato','Arial',sans-serif; color:#1F3A4D; font-size:10pt;\">";
 
         if (page == 0) {
             html += QString(
@@ -1217,13 +1237,13 @@ void ModuleClients::onExporterPdfClicked()
                 "<span style=\"font-size:11pt; font-weight:bold; color:#F5F1E8;\">LISTE DES CLIENTS</span>"
                 "</td></tr></table></td></tr></table>"
                 "<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td bgcolor=\"#B39B6A\" height=\"4\"></td></tr></table>"
-                "<p style=\"margin:10px 4px 8px 4px; color:#5C6B77;\">Exporté le <b>%1</b> — <b>%2</b> client(s)</p>")
+                "<p style=\"margin:10px 4px 8px 4px; color:#5F707D;\">Exporté le <b>%1</b> — <b>%2</b> client(s)</p>")
                 .arg(dateJour).arg(lignes.size());
         } else {
-            html += "<p style=\"margin:14px 4px 8px 4px; color:#6B1424; font-size:12pt;\"><b>Liste des clients (suite)</b></p>";
+            html += "<p style=\"margin:14px 4px 8px 4px; color:#8B1E2D; font-size:12pt;\"><b>Liste des clients (suite)</b></p>";
         }
 
-        html += "<table width=\"100%\" cellpadding=\"7\" cellspacing=\"0\" style=\"border:1px solid #D9CFB8;\">"
+        html += "<table width=\"100%\" cellpadding=\"7\" cellspacing=\"0\" style=\"border:1px solid #DCCFB0;\">"
                 "<tr bgcolor=\"#1F3A4D\">"
                 "<td width=\"8%\"><span style=\"color:#FFFFFF;\"><b>ID</b></span></td>"
                 "<td width=\"22%\"><span style=\"color:#FFFFFF;\"><b>Nom et prénom</b></span></td>"
@@ -1240,7 +1260,7 @@ void ModuleClients::onExporterPdfClicked()
             QString fond = "#F4D9C2", texte = "#8A4B1F";                       // bronze
             if (niv == "or")          { fond = "#F7E3A1"; texte = "#8A6D1F"; }
             else if (niv == "argent") { fond = "#E4E7EB"; texte = "#33414D"; }
-            const QString ligneFond = (i % 2 == 0) ? "#FFFFFF" : "#FAF6EC";
+            const QString ligneFond = (i % 2 == 0) ? "#FFFFFF" : "#FBF8F1";
 
             html += QString("<tr bgcolor=\"%1\">"
                             "<td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td>"
@@ -1315,20 +1335,20 @@ void ModuleClients::afficherNotificationAnniversaire(const ClientInfo &c)
 {
     QFrame *toast = new QFrame(this);
     toast->setObjectName("toast");
-    toast->setStyleSheet("#toast { background:#FFFFFF; border:2px solid #B39B6A; border-radius:10px; }"
+    toast->setStyleSheet("#toast { background:#FFFDF9; border:1px solid #B39B6A; border-radius:14px; }"
                          "QLabel { background:transparent; color:#1F3A4D; }");
     toast->setFixedWidth(380);
     QVBoxLayout *l = new QVBoxLayout(toast);
     l->setContentsMargins(16, 12, 16, 12);
     l->setSpacing(6);
 
-    QLabel *titre = new QLabel(QString::fromUtf8("🎂  Joyeux anniversaire !"));
-    titre->setStyleSheet("color:#8B1E2D; font-size:13pt; font-weight:bold;");
+    QLabel *titre = new QLabel("Joyeux anniversaire !");
+    titre->setStyleSheet("color:#8B1E2D; font-family:'Playfair Display'; font-size:14pt; font-weight:bold;");
     l->addWidget(titre);
 
     QLabel *ligne = new QLabel(
         QString("<b>%1</b> — réduction de <b>%2 %</b> sur le prochain achat<br>"
-                "<span style='color:#33414D;'>Code : %3 · valable 7 jours</span>")
+                "<span style='color:#5F707D;'>Code : %3 · valable 7 jours</span>")
             .arg(c.nom.toHtmlEscaped())
             .arg(AssistantIA::reductionAnniversaire(c.niveau))
             .arg(AssistantIA::codeAnniversaire(c)));
@@ -1337,9 +1357,9 @@ void ModuleClients::afficherNotificationAnniversaire(const ClientInfo &c)
 
     QPushButton *ok = new QPushButton("OK");
     ok->setCursor(Qt::PointingHandCursor);
-    ok->setStyleSheet("QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:6px;"
-                      "  padding:6px 18px; font-weight:bold; }"
-                      "QPushButton:hover { background:#A02437; }");
+    ok->setStyleSheet("QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:7px;"
+                      "  padding:7px 18px; font-weight:bold; }"
+                      "QPushButton:hover { background:#711824; }");
     connect(ok, &QPushButton::clicked, toast, &QObject::deleteLater);
     l->addWidget(ok, 0, Qt::AlignRight);
 
@@ -1371,7 +1391,7 @@ protected:
         QFont fTitre = font();
         fTitre.setPointSize(11);
         p.setFont(fTitre);
-        p.setPen(QColor("#444444"));
+        p.setPen(QColor("#1F3A4D"));
         p.drawText(QRect(0, 8, width(), 24), Qt::AlignCenter, m_titre);
 
         const int margeG = 44, margeD = 24, margeH = 52, margeB = 40;
@@ -1390,16 +1410,16 @@ protected:
         p.setFont(fAxe);
         for (int v = 0; v <= ymax; v += pas) {
             const int y = zone.bottom() - int(double(v) * zone.height() / ymax);
-            p.setPen(QColor("#E3E3E3"));
+            p.setPen(QColor("#ECE4D0"));
             p.drawLine(zone.left(), y, zone.right(), y);
-            p.setPen(QColor("#444444"));
+            p.setPen(QColor("#5F707D"));
             p.drawText(QRect(0, y - 9, margeG - 8, 18), Qt::AlignRight | Qt::AlignVCenter, QString::number(v));
         }
 
         // repères verticaux
         const int n = m_valeurs.size();
         const double cell = double(zone.width()) / n;
-        p.setPen(QColor("#EDEDED"));
+        p.setPen(QColor("#F3EDDD"));
         for (int i = 0; i <= n; ++i) {
             const int x = zone.left() + int(i * cell);
             p.drawLine(x, zone.top(), x, zone.bottom());
@@ -1421,17 +1441,17 @@ protected:
                 p.setPen(QColor("#FFFFFF"));
                 p.drawText(QRectF(x, zone.bottom() - h, bw, h), Qt::AlignCenter, QString::number(val));
             } else {
-                p.setPen(QColor("#444444"));
+                p.setPen(QColor("#1F2933"));
                 p.drawText(QRectF(x, zone.bottom() - h - 20, bw, 18), Qt::AlignCenter, QString::number(val));
             }
         }
 
         // axe + libellés
-        p.setPen(QColor("#CFCFCF"));
+        p.setPen(QColor("#CDBF9F"));
         p.drawLine(zone.left(), zone.bottom(), zone.right(), zone.bottom());
-        QFont fx("Georgia", 11);
+        QFont fx("Lato", 10);
         p.setFont(fx);
-        p.setPen(QColor("#333333"));
+        p.setPen(QColor("#1F2933"));
         for (int i = 0; i < n && i < m_noms.size(); ++i)
             p.drawText(QRectF(zone.left() + i * cell, zone.bottom() + 6, cell, 24),
                        Qt::AlignHCenter | Qt::AlignTop, m_noms[i]);
@@ -1501,7 +1521,7 @@ void ModuleClients::rafraichirStatistiques()
     if (total == 0) {
         QLabel *vide = new QLabel("Aucun client à analyser.");
         vide->setAlignment(Qt::AlignCenter);
-        vide->setStyleSheet("color:#5C6B77; font-size:12pt; background:transparent;");
+        vide->setStyleSheet("color:#5F707D; font-size:12pt; background:transparent;");
         layStats->addWidget(vide, 1);
         return;
     }
@@ -1529,17 +1549,20 @@ void ModuleClients::rafraichirStatistiques()
         sel = tranche(ui->tableWidget->item(row, 5)->text().toInt());
 
     // ---- cartes d'indicateurs : bandeau marine + valeur ----
-    auto kpi = [](const QString &t, const QString &v) {
+    // bandeau de la palette du projet (marine, bordeaux, vert, or) ; texte sombre sur le bandeau or
+    auto kpi = [](const QString &t, const QString &v, const QString &bandeau, const QString &texte) {
         QFrame *f = new QFrame;
         f->setObjectName("kpi");
-        f->setStyleSheet("#kpi { background:#FFFFFF; border:1px solid #1F3A4D; }");
+        f->setStyleSheet("#kpi { background:#FFFDF9; border:1px solid #EADFD0; border-radius:12px; }");
         QVBoxLayout *l = new QVBoxLayout(f);
         l->setContentsMargins(0, 0, 0, 0);
         l->setSpacing(0);
         QLabel *lt = new QLabel(t);
-        lt->setStyleSheet("background:#1F3A4D; color:#FFFFFF; font-weight:bold; padding:6px 14px;");
+        lt->setStyleSheet(QString("background:%1; color:%2; font-weight:bold; font-size:10pt; padding:6px 14px;"
+                                  " border-top-left-radius:11px; border-top-right-radius:11px;")
+                              .arg(bandeau, texte));
         QLabel *lv = new QLabel(v);
-        lv->setStyleSheet("background:#FFFFFF; color:#1F3A4D; font-size:22pt; padding:6px 14px;");
+        lv->setStyleSheet("background:transparent; color:#1F3A4D; font-size:22pt; padding:6px 14px;");
         l->addWidget(lt);
         l->addWidget(lv);
         return f;
@@ -1548,21 +1571,21 @@ void ModuleClients::rafraichirStatistiques()
     QHBoxLayout *kpis = new QHBoxLayout(rangee);
     kpis->setContentsMargins(0, 0, 0, 0);
     kpis->setSpacing(14);
-    kpis->addWidget(kpi("Clients au fichier", QString::number(total)), 1);
-    kpis->addWidget(kpi("Points moyens", QString::number(moyenne, 'f', 0) + " pts"), 1);
-    kpis->addWidget(kpi("Meilleur score", QString::number(maxPts) + " pts"), 1);
-    kpis->addWidget(kpi("Clients niveau Or", QString::number(nbOr)), 1);
+    kpis->addWidget(kpi("Clients au fichier", QString::number(total), "#1F3A4D", "#FFFFFF"), 1);
+    kpis->addWidget(kpi("Points moyens", QString::number(moyenne, 'f', 0) + " pts", "#8B1E2D", "#FFFFFF"), 1);
+    kpis->addWidget(kpi("Meilleur score", QString::number(maxPts) + " pts", "#4F7857", "#FFFFFF"), 1);
+    kpis->addWidget(kpi("Clients niveau Or", QString::number(nbOr), "#C9A66B", "#1F3A4D"), 1);
     layStats->addWidget(rangee);
 
     // ---- graphique : carte claire sur fond sombre ----
     QFrame *fond = new QFrame;
     fond->setObjectName("sombre");
-    fond->setStyleSheet("#sombre { background:#222222; }");
+    fond->setStyleSheet("#sombre { background:#1F3A4D; border-radius:14px; }");
     QVBoxLayout *lf = new QVBoxLayout(fond);
     lf->setContentsMargins(12, 12, 12, 12);
     QFrame *carte = new QFrame;
     carte->setObjectName("carteGraph");
-    carte->setStyleSheet("#carteGraph { background:#F4F3EF; border-radius:8px; }");
+    carte->setStyleSheet("#carteGraph { background:#FFFDF9; border-radius:10px; }");
     QVBoxLayout *lcg = new QVBoxLayout(carte);
     lcg->setContentsMargins(8, 8, 8, 8);
     GraphiqueBarres *graph = new GraphiqueBarres(
@@ -1626,14 +1649,14 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
                      height() - margeH - margeB);
 
     // lignes de repère
-    p.setPen(QColor("#D9CFB8"));
+    p.setPen(QColor("#DCCFB0"));
     for (int i = 0; i <= 4; ++i) {
         const int y = zone.bottom() - i * zone.height() / 4;
         p.drawLine(zone.left(), y, zone.right(), y);
         p.setPen(QColor("#1F3A4D"));
         p.drawText(0, y - 8, margeG - 5, 16, Qt::AlignRight | Qt::AlignVCenter,
                    QString::number(i * maxVal / 4));
-        p.setPen(QColor("#D9CFB8"));
+        p.setPen(QColor("#DCCFB0"));
     }
 
     // barres

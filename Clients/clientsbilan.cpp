@@ -65,7 +65,7 @@ QTableWidgetItem *cellule(const QString &texte, bool droite = false, bool gras =
 
 QString couleurResultat(double v)
 {
-    return v < 0 ? "#8B1E2D" : "#2E7D32";
+    return v < 0 ? "#C0392B" : "#2E7D32";
 }
 
 QTableWidget *creerTable(const QStringList &entetes)
@@ -78,8 +78,8 @@ QTableWidget *creerTable(const QStringList &entetes)
     t->setAlternatingRowColors(true);
     t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     t->setStyleSheet(
-        "QTableWidget { background:#FFFFFF; alternate-background-color:#F8F4EA; color:#1F3A4D;"
-        "  gridline-color:#E6DFCC; border:0; }"
+        "QTableWidget { background:#FFFDF9; alternate-background-color:#FBF8F1; color:#1F2933;"
+        "  gridline-color:#ECE4D0; border:0; selection-background-color:#F4DFE2; selection-color:#1F3A4D; }"
         "QHeaderView::section { background:#1F3A4D; color:#FFFFFF; font-weight:bold;"
         "  padding:6px; border:0; }");
     return t;
@@ -105,7 +105,7 @@ void BilanChart::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), QColor("#FFFFFF"));
+    p.fillRect(rect(), QColor("#FFFDF9"));
     const int n = m_valeurs.size();
     if (n == 0)
         return;
@@ -127,7 +127,7 @@ void BilanChart::paintEvent(QPaintEvent *)
     for (int i = 0; i <= 4; ++i) {
         const double v = minV + plage * i / 4.0;
         const int y = yDe(v);
-        p.setPen(QColor("#E6DFCC"));
+        p.setPen(QColor("#ECE4D0"));
         p.drawLine(zone.left(), y, zone.right(), y);
         p.setPen(QColor(MARINE));
         p.drawText(0, y - 8, margeG - 6, 16, Qt::AlignRight | Qt::AlignVCenter,
@@ -137,7 +137,7 @@ void BilanChart::paintEvent(QPaintEvent *)
     p.setPen(QPen(QColor(MARINE), 1));
     p.drawLine(zone.left(), y0, zone.right(), y0);
 
-    const QStringList couleurs = {"#1F3A4D", "#B39B6A", "#8B1E2D", "#2E7D32"};
+    const QStringList couleurs = {"#1F3A4D", "#C9A66B", "#8B1E2D", "#4F7857"};
     const int largeurCase = zone.width() / n;
     const int largeurBarre = largeurCase * 5 / 10;
     for (int i = 0; i < n; ++i) {
@@ -147,7 +147,7 @@ void BilanChart::paintEvent(QPaintEvent *)
         const QRect barre(x, qMin(yv, y0), largeurBarre, qAbs(yv - y0));
         QColor c(couleurs.value(i % couleurs.size()));
         if (i == n - 1 && v < 0)
-            c = QColor("#8B1E2D");
+            c = QColor("#C0392B");
         p.setPen(Qt::NoPen);
         p.setBrush(c);
         p.drawRoundedRect(barre, 3, 3);
@@ -170,39 +170,42 @@ BilanPage::BilanPage(QWidget *parent) : QWidget(parent)
     racine->setSpacing(12);
 
     // ---- cartes d'indicateurs (même style que l'onglet Statistiques) ----
-    auto carte = [](const QString &titre, QLabel **valeur) {
+    auto carte = [](const QString &titre, QLabel **valeur, const QString &bandeau, const QString &texte) {
         QFrame *f = new QFrame;
         f->setObjectName("kpiBilan");
-        f->setStyleSheet("#kpiBilan { background:#FFFFFF; border:1px solid #1F3A4D; }");
+        f->setStyleSheet("#kpiBilan { background:#FFFDF9; border:1px solid #EADFD0; border-radius:12px; }");
         QVBoxLayout *l = new QVBoxLayout(f);
         l->setContentsMargins(0, 0, 0, 0);
         l->setSpacing(0);
         QLabel *lt = new QLabel(titre);
-        lt->setStyleSheet("background:#1F3A4D; color:#FFFFFF; font-weight:bold; padding:6px 14px;");
+        lt->setStyleSheet(QString("background:%1; color:%2; font-weight:bold; font-size:10pt; padding:6px 14px;"
+                                  " border-top-left-radius:11px; border-top-right-radius:11px;")
+                              .arg(bandeau, texte));
         *valeur = new QLabel("0.00 DT");
-        (*valeur)->setStyleSheet("background:#FFFFFF; color:#1F3A4D; font-size:18pt; padding:6px 14px;");
+        (*valeur)->setStyleSheet("background:transparent; color:#1F3A4D; font-size:18pt; padding:6px 14px;");
         l->addWidget(lt);
         l->addWidget(*valeur);
         return f;
     };
     QHBoxLayout *kpis = new QHBoxLayout;
     kpis->setSpacing(14);
-    kpis->addWidget(carte("Revenus (services facturés)", &m_valRevenus), 1);
-    kpis->addWidget(carte("Dépenses (achats + salaires)", &m_valDepenses), 1);
-    kpis->addWidget(carte("Résultat net", &m_valResultat), 1);
-    kpis->addWidget(carte("Marge nette", &m_valMarge), 1);
+    kpis->addWidget(carte("Revenus (services facturés)", &m_valRevenus, "#4F7857", "#FFFFFF"), 1);
+    kpis->addWidget(carte("Dépenses (achats + salaires)", &m_valDepenses, "#8B1E2D", "#FFFFFF"), 1);
+    kpis->addWidget(carte("Résultat net", &m_valResultat, "#1F3A4D", "#FFFFFF"), 1);
+    kpis->addWidget(carte("Marge nette", &m_valMarge, "#C9A66B", "#1F3A4D"), 1);
     racine->addLayout(kpis);
 
     m_info = new QLabel;
     m_info->setWordWrap(true);
-    m_info->setStyleSheet("background:rgba(255,255,255,215); color:#1F3A4D; padding:6px 10px;");
+    m_info->setStyleSheet("background:rgba(255,253,249,215); color:#1F2933; font-weight:normal; font-size:10pt;"
+                          " border-radius:8px; padding:6px 10px;");
     racine->addWidget(m_info);
 
     // ---- onglets : par service / matières utilisées / synthèse ----
     QTabWidget *onglets = new QTabWidget;
     onglets->setStyleSheet(
-        "QTabWidget::pane { border:1px solid #D9CFB8; background:#FFFFFF; }"
-        "QTabBar::tab { background:#F3EFE4; color:#1F3A4D; padding:6px 16px; border:1px solid #D9CFB8; }"
+        "QTabWidget::pane { border:1px solid #DCCFB0; background:#FFFDF9; }"
+        "QTabBar::tab { background:#F5F1E8; color:#1F3A4D; padding:6px 16px; border:1px solid #DCCFB0; }"
         "QTabBar::tab:selected { background:#1F3A4D; color:#FFFFFF; }");
 
     m_tabService = creerTable({"Référence", "Date", "Client", "Type", "Employé",
@@ -224,14 +227,18 @@ BilanPage::BilanPage(QWidget *parent) : QWidget(parent)
     racine->addWidget(onglets, 1);
 
     // ---- boutons ----
-    const QString styleBtn =
-        "QPushButton { background:#1F3A4D; color:#FFFFFF; border:0; border-radius:6px;"
-        "  padding:8px 18px; font-weight:bold; }"
-        "QPushButton:hover { background:#2B4D66; }";
+    const QString styleBtn =                              // Actualiser : marine
+        "QPushButton { background:#1F3A4D; color:#FFFFFF; border:none; border-radius:7px;"
+        "  padding:7px 18px; font-weight:bold; }"
+        "QPushButton:hover { background:#2B4F68; }";
+    const QString styleBtnExport =                        // Exporter : bordeaux
+        "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:7px;"
+        "  padding:7px 18px; font-weight:bold; }"
+        "QPushButton:hover { background:#711824; }";
     QPushButton *btnActualiser = new QPushButton("Actualiser");
     QPushButton *btnExport = new QPushButton("Exporter Excel (.csv)");
     btnActualiser->setStyleSheet(styleBtn);
-    btnExport->setStyleSheet(styleBtn);
+    btnExport->setStyleSheet(styleBtnExport);
     btnActualiser->setCursor(Qt::PointingHandCursor);
     btnExport->setCursor(Qt::PointingHandCursor);
     QHBoxLayout *boutons = new QHBoxLayout;
@@ -327,7 +334,7 @@ void BilanPage::rafraichir()
     m_valRevenus->setText(dt(m_revenus));
     m_valDepenses->setText(dt(depenses));
     m_valResultat->setText(dt(resultat));
-    m_valResultat->setStyleSheet(QString("background:#FFFFFF; color:%1; font-size:18pt; padding:6px 14px;")
+    m_valResultat->setStyleSheet(QString("background:transparent; color:%1; font-size:18pt; padding:6px 14px;")
                                      .arg(couleurResultat(resultat)));
     m_valMarge->setText(QString::number(marge * 100, 'f', 1) + " %");
 
@@ -335,7 +342,7 @@ void BilanPage::rafraichir()
                    "<b>Dépenses</b> = coût du service : <b>facture d'achat</b> = matières utilisées × prix unitaire "
                    "(module Matières premières) + <b>salaire</b> = reste du coût du service.";
     if (!avertissements.isEmpty())
-        info += "<br><span style='color:#8B1E2D;'>" + avertissements.join(" — ").toHtmlEscaped() + "</span>";
+        info += "<br><span style='color:#C0392B;'>" + avertissements.join(" — ").toHtmlEscaped() + "</span>";
     m_info->setText(info);
 
     m_tabService->setRowCount(0);

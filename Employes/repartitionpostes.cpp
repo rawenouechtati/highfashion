@@ -18,7 +18,7 @@ const QColor kPiste("#EFE6D6");        // fond de l'anneau et des barres
 const QList<QColor> &couleursSegments()
 {
     static const QList<QColor> couleurs = {
-        QColor("#1F3A4D"), QColor("#8B1E2F"), QColor("#C9A66B"), QColor("#4F7857"), QColor("#B9A98A")};
+        QColor("#1F3A4D"), QColor("#8B1E2D"), QColor("#C9A66B"), QColor("#4F7857"), QColor("#B9A98A")};
     return couleurs;
 }
 

@@ -47,6 +47,7 @@
 #include <QValueAxis>
 #include <QVBoxLayout>
 #include <algorithm>
+#include "../chartecartes.h"
 
 // Qt 5 : les classes QChart, QBarSet... sont dans l'espace de noms QtCharts
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
@@ -57,71 +58,77 @@ namespace Art {
 
 // Thème du module (feuille de style portée par ce widget : elle ne touche pas les autres modules)
 static const char *kStyle = R"QSS(
-QWidget#artRoot, QWidget#artPage, QWidget#artErreur { background: rgba(247, 243, 236, 0.34); }
-QScrollArea#artScroll, QWidget#artScrollInner { background: rgba(255, 255, 255, 0.86); }
-* { font-family: "Lato", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 9pt; color: #1d2b36; }
+/* Charte graphique commune a tous les modules (reference : module Employes) :
+   Lato pour le texte, Playfair Display pour les titres, bleu #1F3A4D, bordeaux #8B1E2D, dore #B39B6A, creme #F5F1E8. */
+QWidget#artRoot, QWidget#artPage, QWidget#artErreur { background: rgba(245, 241, 232, 0.34); }
+QScrollArea#artScroll, QWidget#artScrollInner { background: transparent; }
+* { font-family: "Lato", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 10pt; color: #1F3A4D; }
 QScrollArea { background: transparent; border: 0; }
-QToolTip { background: #fffdf6; color: #1d2b36; border: 1px solid #1e2f47; }
-QLabel#h1 { font-size: 18pt; font-weight: 800; color: #18293d; background: transparent; }
-QLabel#panelTitle { font-size: 12pt; font-weight: 700; color: #18293d; }
-QLabel#hint { color: #243442; font-size: 8.5pt; font-weight: 600; background: transparent; }
-QLabel#fieldLabel { font-weight: 700; color: #18293d; }
-QLabel#err { color: #b3261e; font-size: 8pt; }
-QFrame#panel { background: rgba(255, 255, 255, 0.86); border: 1px solid rgba(214, 197, 163, 0.85); border-radius: 10px; }
+QToolTip { background: #FFFDF9; color: #1F3A4D; border: 1px solid #B39B6A; }
+QLabel#h1 { font-family: "Playfair Display", "Georgia", serif; font-size: 20pt; font-weight: bold; color: #1F3A4D; background: transparent; }
+QLabel#panelTitle { font-family: "Playfair Display", "Georgia", serif; font-size: 14pt; font-weight: bold; color: #1F3A4D; }
+QLabel#hint { color: #5F707D; font-size: 9pt; font-weight: bold; background: transparent; }
+QLabel#fieldLabel { font-size: 9pt; font-weight: bold; color: #5F707D; }
+QLabel#err { color: #C0392B; font-size: 9pt; }
+QFrame#panel { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }
 QFrame#panel QLabel { background: transparent; }
-QFrame#kpi { background: rgba(255, 255, 255, 0.88); border: 1px solid #1e2f47; border-radius: 8px; }
-QLabel#kpiHead { background: #1e2f47; color: white; padding: 5px 8px; font-weight: 700; border-top-left-radius: 7px; border-top-right-radius: 7px; }
-QLabel#kpiValue { font-size: 15pt; font-weight: 700; padding: 6px 8px 6px 8px; background: transparent; }
-QLabel#resultat { background: rgba(255, 255, 255, 0.88); border: 1px solid rgba(214, 197, 163, 0.85); border-radius: 10px; padding: 12px; }
-QPushButton { background: #1e2f47; color: white; border: 0; border-radius: 12px; padding: 6px 15px; min-height: 18px; font-weight: 700; }
-QPushButton:hover { background: #2d4669; }
-QPushButton:pressed { background: #14202f; }
-QPushButton:disabled { background: rgba(184, 179, 168, 0.85); color: #f5f5f5; }
-QPushButton[variant="red"] { background: #8b2232; }
-QPushButton[variant="red"]:hover { background: #721b28; }
-QPushButton[variant="light"] { background: rgba(255, 255, 255, 0.90); color: #1d2b36; border: 1px solid #c9c1b4; }
-QPushButton[variant="light"]:hover { background: #f2ede4; }
-QLineEdit, QComboBox, QDateEdit { background: rgba(255, 255, 255, 0.94); border: 1px solid #c2b9aa; border-radius: 6px; padding: 3px 8px; min-height: 22px;
-    selection-background-color: #1e2f47; selection-color: white; }
-QLineEdit:focus, QComboBox:focus, QDateEdit:focus { border: 1.5px solid #8b2232; }
-QLineEdit[invalid="true"], QComboBox[invalid="true"], QDateEdit[invalid="true"] { border: 1.5px solid #b3261e; background: #fff3f1; }
-QComboBox QAbstractItemView { background: white; selection-background-color: #f1dfe2; selection-color: #1d2b36; }
+QFrame#carteTitre { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }
+QFrame#carteTitre QLabel { background: transparent; }
+QFrame#kpi { background: rgba(255, 253, 249, 0.92); border: 1px solid #1F3A4D; border-radius: 8px; }
+QLabel#kpiHead { background: #1F3A4D; color: white; padding: 5px 8px; font-weight: bold; border-top-left-radius: 7px; border-top-right-radius: 7px; }
+QLabel#kpiValue { font-size: 15pt; font-weight: bold; padding: 6px 8px 6px 8px; background: transparent; }
+QLabel#resultat { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; padding: 12px; }
+QPushButton { background: #1F3A4D; color: white; border: 0; border-radius: 7px; padding: 7px 16px; min-height: 18px; font-weight: bold; font-size: 10pt; }
+QPushButton:hover { background: #2B4F68; }
+QPushButton:pressed { background: #162B3A; }
+QPushButton[variant="red"] { background: #8B1E2D; }
+QPushButton[variant="red"]:hover { background: #711824; }
+QPushButton[variant="danger"] { background: white; color: #8B1E2D; border: 1px solid #8B1E2D; }
+QPushButton[variant="danger"]:hover { background: #FBEEEF; }
+QPushButton[variant="light"] { background: white; color: #1F3A4D; border: 1px solid #1F3A4D; }
+QPushButton[variant="light"]:hover { background: #EEF1F4; }
+QPushButton:disabled, QPushButton[variant]:disabled { background: #E6DFCC; color: #8A8375; border: 0; }
+QLineEdit, QComboBox, QDateEdit { background: white; border: 1px solid #CDBF9F; border-radius: 7px; padding: 6px 10px; min-height: 18px; font-size: 10pt;
+    selection-background-color: #1F3A4D; selection-color: white; }
+QLineEdit:focus, QComboBox:focus, QDateEdit:focus { border: 1px solid #B39B6A; }
+QLineEdit[invalid="true"], QComboBox[invalid="true"], QDateEdit[invalid="true"] { border: 1.5px solid #C0392B; background: #FFF3F1; }
+QComboBox QAbstractItemView { background: white; selection-background-color: #F4DFE2; selection-color: #1F3A4D; }
 QComboBox::drop-down, QDateEdit::drop-down { border: 0; width: 20px; subcontrol-origin: padding; subcontrol-position: center right; }
-QTableView { font-size: 8.5pt; background: rgba(255, 255, 255, 0.86); border: 1px solid #1e2f47; border-radius: 8px; gridline-color: rgba(210, 204, 194, 0.7);
-    alternate-background-color: rgba(250, 248, 244, 0.75); selection-background-color: #f1dfe2; selection-color: #1d2b36; }
-QTableView::item { padding: 3px 5px; border-bottom: 1px solid rgba(225, 220, 210, 0.7); }
-QTableView::item:hover { background: rgba(247, 238, 240, 0.85); }
-QHeaderView { background: #1e2f47; }
-QHeaderView::section { font-size: 8.5pt; background: #1e2f47; color: white; padding: 6px 6px; border: 0;
-    border-right: 1px solid #3a4f6b; font-weight: 700; }
-QTableCornerButton::section { background: #1e2f47; border: 0; }
-QScrollBar:vertical { background: rgba(236, 232, 224, 0.7); width: 10px; margin: 0; border-radius: 5px; }
-QScrollBar::handle:vertical { background: #b8b0a2; min-height: 24px; border-radius: 5px; margin: 2px; }
-QScrollBar:horizontal { background: rgba(236, 232, 224, 0.7); height: 10px; margin: 0; border-radius: 5px; }
-QScrollBar::handle:horizontal { background: #b8b0a2; min-width: 24px; border-radius: 5px; margin: 2px; }
+QTableView { font-size: 10pt; color: #1F2933; background: white; border: 1px solid #DCCFB0; border-radius: 6px; gridline-color: #ECE4D0;
+    alternate-background-color: #FBF8F1; selection-background-color: #F4DFE2; selection-color: #1F3A4D; }
+QTableView::item { padding: 3px 5px; border-bottom: 1px solid #ECE4D0; }
+QTableView::item:hover { background: #FBEEEF; }
+QHeaderView { background: #1F3A4D; }
+QHeaderView::section { font-size: 10pt; background: #1F3A4D; color: white; padding: 6px 6px; border: 0;
+    border-right: 1px solid #3A5568; font-weight: bold; }
+QTableCornerButton::section { background: #1F3A4D; border: 0; }
+QScrollBar:vertical { background: rgba(236, 228, 208, 0.7); width: 10px; margin: 0; border-radius: 5px; }
+QScrollBar::handle:vertical { background: #C9BFA8; min-height: 24px; border-radius: 5px; margin: 2px; }
+QScrollBar:horizontal { background: rgba(236, 228, 208, 0.7); height: 10px; margin: 0; border-radius: 5px; }
+QScrollBar::handle:horizontal { background: #C9BFA8; min-width: 24px; border-radius: 5px; margin: 2px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QLabel#toast { color: white; padding: 9px 14px; border-radius: 8px; font-weight: 600; }
-QLabel#toast[type="ok"] { background: #2e7d32; }
-QLabel#toast[type="err"] { background: #b3261e; }
-QLabel#toast[type="warn"] { background: #b86e00; }
-QLabel#toast[type="info"] { background: #1e2f47; }
-QListWidget { background: rgba(255, 255, 255, 0.88); border: 1px solid #1e2f47; border-radius: 8px; outline: 0; }
-QListWidget::item { padding: 4px 6px; border-bottom: 1px solid #ece8e0; }
-QListWidget::item:hover { background: #f7eef0; }
-QListWidget::item:selected { background: #f1dfe2; color: #1d2b36; }
-QPlainTextEdit { background: rgba(255, 255, 255, 0.94); border: 1px solid #c2b9aa; border-radius: 6px; padding: 3px 6px;
-    selection-background-color: #1e2f47; selection-color: white; }
-QPlainTextEdit:focus { border: 1.5px solid #8b2232; }
-QPlainTextEdit:disabled { background: #f1eee8; }
-QFrame#panel QLabel#photoCadre { background: rgba(241, 238, 232, 0.85); border: 1px dashed #b8b3a8; border-radius: 6px; color: #5d6b75; }
-QMessageBox, QDialog { background: #f5f3ef; }
+QLabel#toast { color: white; padding: 9px 14px; border-radius: 8px; font-weight: bold; }
+QLabel#toast[type="ok"] { background: #2E7D32; }
+QLabel#toast[type="err"] { background: #C0392B; }
+QLabel#toast[type="warn"] { background: #B86E00; }
+QLabel#toast[type="info"] { background: #1F3A4D; }
+QListWidget { background: white; border: 1px solid #DCCFB0; border-radius: 6px; outline: 0; }
+QListWidget::item { padding: 4px 6px; border-bottom: 1px solid #ECE4D0; }
+QListWidget::item:hover { background: #FBEEEF; }
+QListWidget::item:selected { background: #F4DFE2; color: #1F3A4D; }
+QPlainTextEdit { background: white; border: 1px solid #CDBF9F; border-radius: 7px; padding: 6px 10px;
+    selection-background-color: #1F3A4D; selection-color: white; }
+QPlainTextEdit:focus { border: 1px solid #B39B6A; }
+QPlainTextEdit:disabled { background: #F6EDE4; }
+QFrame#panel QLabel#photoCadre { background: #F6EDE4; border: 1px dashed #CDBF9F; border-radius: 6px; color: #5F707D; }
+QMessageBox, QDialog { background: #F5F1E8; }
 QMessageBox QLabel, QDialog QLabel { background: transparent; }
 QTabWidget#sections::pane { border: 0; background: transparent; }
-QTabBar { background: rgba(255, 255, 255, 0.82); border-radius: 8px; }
-QTabBar::tab { background: transparent; color: #1e2f47; padding: 8px 16px; margin-right: 2px; border: 0;
-               border-bottom: 3px solid transparent; font-weight: 700; }
-QTabBar::tab:hover { background: rgba(236, 232, 224, 0.85); }
-QTabBar::tab:selected { color: #8b2232; border-bottom: 3px solid #8b2232; }
+QTabBar { background: #FFFDF9; border-radius: 14px; }
+QTabBar::tab { background: transparent; color: #1F3A4D; padding: 8px 16px; margin-right: 2px; border: 0;
+               border-bottom: 3px solid transparent; font-weight: bold; }
+QTabBar::tab:hover { background: rgba(236, 228, 208, 0.85); }
+QTabBar::tab:selected { color: #8B1E2D; border-bottom: 3px solid #8B1E2D; }
 )QSS";
 
 static QPushButton *bouton(const QString &texte, const char *variante = nullptr)
@@ -209,8 +216,14 @@ bool ModuleArticles::charger()
         h1->setObjectName("h1");
         auto *sous = new QLabel("Catalogue de l'atelier : fiches, statistiques, estimation du prix, certificats d'authenticité et catalogue illustré en PDF");
         sous->setObjectName("hint");
-        pl->addWidget(h1);
-        pl->addWidget(sous);
+        auto *carteTitre = new QFrame;      // titre + sous-titre dans une carte crème, comme les autres modules
+        carteTitre->setObjectName("carteTitre");
+        auto *ct = new QVBoxLayout(carteTitre);
+        ct->setContentsMargins(18, 8, 18, 8);
+        ct->setSpacing(0);
+        ct->addWidget(h1);
+        ct->addWidget(sous);
+        pl->addWidget(carteTitre, 0, Qt::AlignLeft);
         tabs_ = new QTabWidget;
         tabs_->setObjectName("sections");
         tabs_->setDocumentMode(true);
@@ -252,19 +265,26 @@ QWidget *ModuleArticles::construireCatalogue()
     gauche->setSpacing(8);
     auto *barre = new QHBoxLayout;
     recherche_ = new QLineEdit;
-    recherche_->setPlaceholderText("🔍  Rechercher par nom, maison, catégorie...");
+    recherche_->setPlaceholderText("Rechercher par nom, maison, catégorie...");
     recherche_->setClearButtonEnabled(true);
     tri_ = new QComboBox;
     tri_->addItems({"Trier par : Ordre d'ajout", "Trier par : Nom (A → Z)", "Trier par : Maison", "Trier par : Décennie",
                     "Trier par : Prix croissant", "Trier par : Prix décroissant"});
     barre->addWidget(recherche_, 1);
     barre->addWidget(tri_);
-    gauche->addLayout(barre);
+    // barre d'outils : carte crème (recherche, tri, boutons)
+    auto *carteBarre = new QFrame;
+    carteBarre->setObjectName("panel");
+    auto *cbl = new QVBoxLayout(carteBarre);
+    cbl->setContentsMargins(12, 10, 12, 10);
+    cbl->setSpacing(8);
+    cbl->addLayout(barre);
+    gauche->addWidget(carteBarre);
 
     auto *actions = new QHBoxLayout;
     auto *btnAjouter = bouton("+ Ajouter", "red");
-    btnModifier_ = bouton("Modifier", "light");
-    btnSupprimer_ = bouton("Supprimer", "light");
+    btnModifier_ = bouton("Modifier");
+    btnSupprimer_ = bouton("Supprimer", "danger");
     compte_ = new QLabel;
     compte_->setObjectName("hint");
     actions->addWidget(btnAjouter);
@@ -272,7 +292,7 @@ QWidget *ModuleArticles::construireCatalogue()
     actions->addWidget(btnSupprimer_);
     actions->addStretch();
     actions->addWidget(compte_);
-    gauche->addLayout(actions);
+    cbl->addLayout(actions);
 
     table_ = new QTableView;
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -289,10 +309,20 @@ QWidget *ModuleArticles::construireCatalogue()
     proxy_->setFilterKeyColumn(-1);
     proxy_->setSortCaseSensitivity(Qt::CaseInsensitive);
     table_->setModel(proxy_);
-    gauche->addWidget(table_, 1);
+    // tableau : carte crème avec « titre + filet » (comme le module Employés)
+    auto *carteTable = new QFrame;
+    carteTable->setObjectName("panel");
+    auto *ctl = new QVBoxLayout(carteTable);
+    ctl->setContentsMargins(20, 16, 20, 14);
+    ctl->setSpacing(10);
+    auto *titreTable = new QLabel("Catalogue des articles");
+    titreTable->setObjectName("panelTitle");
+    ctl->addLayout(Charte::enteteCarte(titreTable, false));
+    ctl->addWidget(table_, 1);
     auto *astuce = new QLabel("Cliquez sur une ligne pour ouvrir la fiche de l'article.");
     astuce->setObjectName("hint");
-    gauche->addWidget(astuce);
+    ctl->addWidget(astuce);
+    gauche->addWidget(carteTable, 1);
     root->addLayout(gauche, 3);
 
     // ----- colonne droite : fiche article (formulaire avec contrôle de saisie en direct) -----
@@ -309,14 +339,14 @@ QWidget *ModuleArticles::construireCatalogue()
     auto *inner = new QWidget;
     inner->setObjectName("artScrollInner");
     auto *grid = new QGridLayout(inner);
-    grid->setContentsMargins(16, 14, 16, 14);
+    grid->setContentsMargins(20, 16, 20, 18);
     grid->setHorizontalSpacing(12);
     grid->setColumnStretch(0, 1);
     grid->setColumnStretch(1, 1);
     grid->setVerticalSpacing(2);
     ficheTitre_ = new QLabel("Fiche article");
     ficheTitre_->setObjectName("panelTitle");
-    grid->addWidget(ficheTitre_, 0, 0, 1, 2);
+    grid->addLayout(Charte::enteteCarte(ficheTitre_, false), 0, 0, 1, 2);
 
     auto champ = [&](int ligne, int col, int span, const QString &cle, const QString &libelle, QWidget *editeur) {
         auto *cell = new QWidget;
@@ -720,10 +750,24 @@ QWidget *ModuleArticles::construireStatistiques()
     carte("Prix moyen", kpiMoyen_);
     carte("Articles disponibles", kpiDispo_);
     v->addLayout(ligne);
+    // graphique : carte crème avec « titre + filet » (comme les cartes du module Employés), de hauteur
+    // limitée pour que la photo de fond reste visible en dessous
     graphique_ = new QChartView;
     graphique_->setRenderHint(QPainter::Antialiasing);
-    graphique_->setMinimumHeight(260);
-    v->addWidget(graphique_, 1);
+    graphique_->setMinimumHeight(280);
+    graphique_->setMaximumHeight(400);
+    graphique_->setStyleSheet("background: transparent; border: none;");
+    auto *carteGraph = new QFrame;
+    carteGraph->setObjectName("panel");
+    auto *cg = new QVBoxLayout(carteGraph);
+    cg->setContentsMargins(20, 16, 20, 14);
+    cg->setSpacing(10);
+    auto *titreGraph = new QLabel("Articles par décennie");
+    titreGraph->setObjectName("panelTitle");
+    cg->addLayout(Charte::enteteCarte(titreGraph, false));
+    cg->addWidget(graphique_);
+    v->addWidget(carteGraph);
+    v->addStretch(1);
     return w;
 }
 
@@ -743,11 +787,11 @@ void ModuleArticles::mettreAJourStatistiques()
     kpiDispo_->setText(QString::number(dispo));
 
     auto *chart = new QChart;
-    chart->setTitle("Articles par décennie");
-    chart->setBackgroundBrush(QBrush(QColor("#f5f3ef")));
+    chart->setBackgroundBrush(Qt::NoBrush);                 // le fond est celui de la carte
+    chart->setBackgroundRoundness(0);
     chart->legend()->hide();
     auto *set = new QBarSet("Articles");
-    set->setColor(QColor("#8b2635"));
+    set->setColor(QColor("#8B1E2D"));
     QStringList cats;
     int maxi = 1;
     for (int d : Article::decennies()) {
@@ -790,11 +834,11 @@ QWidget *ModuleArticles::construireEstimation()
     panel->setObjectName("panel");
     panel->setMaximumWidth(430);
     auto *pl = new QVBoxLayout(panel);
-    pl->setContentsMargins(16, 14, 16, 14);
+    pl->setContentsMargins(20, 16, 20, 16);
     pl->setSpacing(6);
     auto *t = new QLabel("Estimation et certificat");
     t->setObjectName("panelTitle");
-    pl->addWidget(t);
+    pl->addLayout(Charte::enteteCarte(t, false));
     auto *aide = new QLabel("Choisissez un article du catalogue (ou modifiez les critères pour simuler un autre cas), "
                             "puis lancez l'estimation. Le prix est calculé selon la maison de couture, la décennie et l'état.");
     aide->setObjectName("hint");
@@ -827,7 +871,7 @@ QWidget *ModuleArticles::construireEstimation()
     // ----- colonne droite : résultat, QR code, boutons -----
     auto *droite = new QVBoxLayout;
     droite->setSpacing(8);
-    estResultat_ = new QLabel("<span style='color:#5d6b75'>Aucune estimation pour le moment.</span>");
+    estResultat_ = new QLabel("<span style='color:#5F707D'>Aucune estimation pour le moment.</span>");
     estResultat_->setObjectName("resultat");
     estResultat_->setWordWrap(true);
     estResultat_->setTextFormat(Qt::RichText);
@@ -844,7 +888,7 @@ QWidget *ModuleArticles::construireEstimation()
     estQr_ = new QLabel;
     estQr_->setFixedSize(150, 150);
     estQr_->setAlignment(Qt::AlignCenter);
-    estQr_->setStyleSheet("background: #ffffff; border: 1px dashed #b8b3a8;");
+    estQr_->setStyleSheet("background: #ffffff; border: 1px dashed #CDBF9F;");
     estQr_->setText("QR code");
     auto *colQr = new QVBoxLayout;
     auto *titreQr = new QLabel("Certificat d'authenticité");
@@ -860,7 +904,7 @@ QWidget *ModuleArticles::construireEstimation()
     estLienInfo_ = new QLabel;
     estLienInfo_->setObjectName("hint");
     estLienInfo_->setWordWrap(true);
-    colQr->addWidget(titreQr);
+    colQr->addLayout(Charte::enteteCarte(titreQr, false));
     colQr->addWidget(texteQr);
     colQr->addWidget(estLien_);
     colQr->addWidget(estLienInfo_);
@@ -915,7 +959,7 @@ void ModuleArticles::onArticleEstimation(int)
     estDecennie_->setCurrentIndex(std::max(0, estDecennie_->findData(a->getDecennie())));
     estEtat_->setCurrentIndex(std::max(0, estEtat_->findData(a->getEtat())));
     derniereEstimation_ = 0;
-    estResultat_->setText(QString("<span style='color:#5d6b75'>Article « %1 » — prix actuel : <b>%2</b>. "
+    estResultat_->setText(QString("<span style='color:#5F707D'>Article « %1 » — prix actuel : <b>%2</b>. "
                                   "Cliquez sur « Estimer le prix ».</span>").arg(a->getNom().toHtmlEscaped(), formatPrix(a->getPrix())));
 }
 
@@ -932,9 +976,9 @@ void ModuleArticles::onEstimer()
     auto ligne = [](const QString &lib, double v) {
         return QString("<tr><td style='padding:2px 14px 2px 0'>%1</td><td align='right'>%2</td></tr>").arg(lib, formatPrix(v));
     };
-    estResultat_->setText(QString("<p style='font-size:11pt'><b>Prix estimé : <span style='color:#8b2635'>%1</span></b></p>"
+    estResultat_->setText(QString("<p style='font-size:11pt'><b>Prix estimé : <span style='color:#8B1E2D'>%1</span></b></p>"
                                   "<table>%2%3%4%5</table>"
-                                  "<p style='color:#5d6b75'>Estimation indicative : base de l'atelier + valeur de la maison, "
+                                  "<p style='color:#5F707D'>Estimation indicative : base de l'atelier + valeur de la maison, "
                                   "de la décennie et de l'état de conservation.</p>")
                               .arg(formatPrix(e.total), ligne("Base atelier", e.base), ligne("Maison de couture", e.maison),
                                    ligne("Décennie", e.decennie), ligne("État de conservation", e.etat)));
@@ -1037,7 +1081,7 @@ static bool htmlVersPdf(const QString &html, const QMap<QString, QImage> &images
 
 static QString lignePdf(const QString &l, const QString &v)
 {
-    return QString("<tr><td style='padding:6px 24px 6px 0;color:#5d6b75'>%1</td><td style='padding:6px 0'><b>%2</b></td></tr>")
+    return QString("<tr><td style='padding:6px 24px 6px 0;color:#5F707D'>%1</td><td style='padding:6px 0'><b>%2</b></td></tr>")
         .arg(l, v.toHtmlEscaped());
 }
 
@@ -1059,15 +1103,15 @@ bool ModuleArticles::ecrireFicheOrigine(const Article &a, double prixEstime, con
     QMap<QString, QImage> images;
     const QString html = QString(
         "<div align='center'>%1"
-        "<h1 style='color:#1e2f47;font-size:24pt;margin-bottom:0'>Fiche d'origine</h1>"
-        "<p style='color:#8b2635;font-size:12pt;margin-top:2px'>Atelier Vintage Couture — catalogue des articles</p></div>"
+        "<h1 style='color:#1F3A4D;font-size:24pt;margin-bottom:0'>Fiche d'origine</h1>"
+        "<p style='color:#8B1E2D;font-size:12pt;margin-top:2px'>Atelier Vintage Couture — catalogue des articles</p></div>"
         "<hr/>"
-        "<h2 style='color:#1e2f47;font-size:16pt'>%2</h2>"
+        "<h2 style='color:#1F3A4D;font-size:16pt'>%2</h2>"
         "<table style='font-size:11pt'>%3%4%5%6%7%8</table>"
-        "<h3 style='color:#1e2f47;font-size:13pt;margin-top:18px'>Provenance et historique</h3>"
+        "<h3 style='color:#1F3A4D;font-size:13pt;margin-top:18px'>Provenance et historique</h3>"
         "<p style='font-size:11pt;line-height:140%'>%9</p>"
-        "<p style='font-size:11pt'>Prix estimé : <b style='color:#8b2635;font-size:13pt'>%10</b></p>"
-        "<p style='font-size:9pt;color:#5d6b75'>Fiche n° %11 — éditée le %12 — document consulté depuis le QR code du certificat d'authenticité.</p>")
+        "<p style='font-size:11pt'>Prix estimé : <b style='color:#8B1E2D;font-size:13pt'>%10</b></p>"
+        "<p style='font-size:9pt;color:#5F707D'>Fiche n° %11 — éditée le %12 — document consulté depuis le QR code du certificat d'authenticité.</p>")
         .arg(enteteLogo(images), a.getNom().toHtmlEscaped(),
              lignePdf("Maison de couture", a.getMaison()), lignePdf("Décennie", QString::number(a.getDecennie()) + "s"),
              lignePdf("Catégorie", a.getCategorie()), lignePdf("État de conservation", a.getEtat()),
@@ -1089,19 +1133,19 @@ bool ModuleArticles::ecrireCertificat(const Article &a, double prixEstime, const
     images["qr"] = qr.image(10, 4);          // 10 pixels par module : net à l'impression comme à l'écran
     const QString html = QString(
         "<div align='center'>%1"
-        "<h1 style='color:#1e2f47;font-size:26pt;margin-bottom:0'>Certificat d'authenticité</h1>"
-        "<p style='color:#8b2635;font-size:12pt;margin-top:2px'>Atelier Vintage Couture</p></div>"
+        "<h1 style='color:#1F3A4D;font-size:26pt;margin-bottom:0'>Certificat d'authenticité</h1>"
+        "<p style='color:#8B1E2D;font-size:12pt;margin-top:2px'>Atelier Vintage Couture</p></div>"
         "<hr/><p style='font-size:11pt'>L'atelier certifie que l'article ci-dessous figure à son catalogue "
         "et a été examiné par ses soins.</p>"
         "<table style='font-size:11pt'>%2%3%4%5%6%7</table>"
-        "<p style='font-size:11pt'>Prix estimé : <b style='color:#8b2635;font-size:14pt'>%8</b></p>"
+        "<p style='font-size:11pt'>Prix estimé : <b style='color:#8B1E2D;font-size:14pt'>%8</b></p>"
         "<table style='margin-top:14px'><tr>"
         "<td style='padding-right:18px'><img src='qr' width='170' height='170'/></td>"
-        "<td style='vertical-align:middle'><p style='font-size:12pt;color:#1e2f47'><b>Fiche d'origine</b></p>"
+        "<td style='vertical-align:middle'><p style='font-size:12pt;color:#1F3A4D'><b>Fiche d'origine</b></p>"
         "<p style='font-size:10pt'>Scannez ce QR code pour consulter la fiche d'origine de l'article "
         "(provenance et historique) au format PDF.</p>"
-        "<p style='font-size:8pt;color:#5d6b75'>%9</p></td></tr></table>"
-        "<p style='font-size:9pt;color:#5d6b75'>Référence du certificat : <b>CERT-%10</b> — délivré le %11</p>"
+        "<p style='font-size:8pt;color:#5F707D'>%9</p></td></tr></table>"
+        "<p style='font-size:9pt;color:#5F707D'>Référence du certificat : <b>CERT-%10</b> — délivré le %11</p>"
         "<br/><p style='font-size:10pt'>Signature de l'atelier : ______________________</p>")
         .arg(logo, lignePdf("Article", a.getNom()), lignePdf("Maison de couture", a.getMaison()),
              lignePdf("Décennie", QString::number(a.getDecennie()) + "s"), lignePdf("Catégorie", a.getCategorie()),
@@ -1131,7 +1175,7 @@ QWidget *ModuleArticles::construireCatalogueIllustre()
     auto *gauche = new QVBoxLayout;
     gauche->setSpacing(8);
     catRecherche_ = new QLineEdit;
-    catRecherche_->setPlaceholderText("🔍  Rechercher un article du catalogue...");
+    catRecherche_->setPlaceholderText("Rechercher un article du catalogue...");
     catRecherche_->setClearButtonEnabled(true);
     gauche->addWidget(catRecherche_);
     catListe_ = new QListWidget;
@@ -1175,7 +1219,7 @@ QWidget *ModuleArticles::construireCatalogueIllustre()
 
     auto *photoBoutons = new QHBoxLayout;
     btnCatPhoto_ = bouton("Insérer / changer la photo…", "red");
-    btnCatRetirer_ = bouton("Retirer", "light");
+    btnCatRetirer_ = bouton("Retirer", "danger");
     photoBoutons->addWidget(btnCatPhoto_, 1);
     photoBoutons->addWidget(btnCatRetirer_);
     pv->addLayout(photoBoutons);
@@ -1216,7 +1260,7 @@ QWidget *ModuleArticles::construireCatalogueIllustre()
 void ModuleArticles::remplirCatalogueIllustre()
 {
     QPixmap vide(56, 56);
-    vide.fill(QColor("#ece8e0"));
+    vide.fill(QColor("#F6EDE4"));
     QListWidgetItem *aChoisir = nullptr;
     int avecPhoto = 0;
 

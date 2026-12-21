@@ -100,16 +100,8 @@ void Client::preparerBase()
         return;
     fait = true;
 
-    // ajoute la colonne si elle n'existe pas encore (l'erreur « existe déjà » est sans importance)
-    QSqlQuery alter;
-    if (!alter.exec("ALTER TABLE client ADD (code_acces VARCHAR2(8))"))
-        qDebug() << "code_acces :" << alter.lastError().text();
-
-    // Le module Client lit toujours cette colonne (même si les anciennes fiches sont vides).
-    // Les bases créées avant l'ajout du champ doivent donc être mises à niveau avant le SELECT.
-    QSqlQuery alterNaissance;
-    if (!alterNaissance.exec("ALTER TABLE client ADD (date_naissance DATE)"))
-        qDebug() << "date_naissance :" << alterNaissance.lastError().text();
+    // Les colonnes code_acces et date_naissance font partie de la table CLIENT du script SQL de l'équipe :
+    // le programme ne modifie jamais la structure des tables (aucun ALTER TABLE).
 
     // donne un code aléatoire aux clients qui n'en ont pas encore
     QList<int> ids;

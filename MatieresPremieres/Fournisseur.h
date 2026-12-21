@@ -2,9 +2,13 @@
 //
 // Règle de l'atelier : AUCUNE requête SQL derrière un bouton. Toutes les requêtes du fournisseur
 // sont ici, dans cette classe C++ ; l'interface (Pages.cpp / SuppliersPage) ne fait qu'appeler
-// ajouter(), afficher(), modifier() et supprimer().
+// afficher() et modifier().
 //
-// Table Oracle correspondante : SUPPLIERS (ID = clé primaire numérique, NOM unique, CONTACT, TELEPHONE, EMAIL)
+// Le modèle relationnel validé n'a PAS de table FOURNISSEUR : le fournisseur est un attribut de la matière
+// première. Son nom (FOURNISSEUR) et ses coordonnées (FOURNISSEUR_CONTACT, FOURNISSEUR_TELEPHONE,
+// FOURNISSEUR_EMAIL) sont des colonnes de MATIERE_PREMIERE. Un fournisseur existe donc dès qu'une matière
+// lui est rattachée (il se crée en saisissant son nom dans la fiche de la matière) ; ici on affiche la liste
+// des fournisseurs et on modifie leurs coordonnées / leur nom pour toutes leurs matières à la fois.
 // La connexion unique à la base (patron Singleton) est celle de la classe Database : on la réutilise.
 #ifndef FOURNISSEUR_H
 #define FOURNISSEUR_H
@@ -20,8 +24,8 @@ class Database;
 
 class Fournisseur
 {
-    int id = 0;                       // clé primaire (0 = pas encore enregistré)
     QString nom, contact, telephone, email;
+    QString ancienNom;                // nom actuellement enregistré (vide = fournisseur non encore enregistré)
     Database *db_ = nullptr;          // connexion unique réutilisée (non possédée)
     mutable QString erreur_;          // dernier message d'erreur compréhensible
 
@@ -32,32 +36,28 @@ public:
                 const QString &email, Database *db = nullptr);
 
     // Getters
-    int getId() const { return id; }
     QString getNom() const { return nom; }
     QString getContact() const { return contact; }
     QString getTelephone() const { return telephone; }
     QString getEmail() const { return email; }
 
     // Setters
-    void setId(int i) { id = i; }
     void setNom(const QString &n) { nom = n; }
     void setContact(const QString &c) { contact = c; }
     void setTelephone(const QString &t) { telephone = t; }
     void setEmail(const QString &e) { email = e; }
+    void setAncienNom(const QString &n) { ancienNom = n; }   // nom sous lequel il est enregistré (clé de la modification)
 
     // Contrôle de saisie (dans le code C++) : retourne les erreurs par champ, vide = valide.
-    // Si l'objet a un id (modification), son propre nom est ignoré pour le test de doublon.
+    // Le nom actuel (ancienNom) est ignoré pour le test de doublon.
     Stock::Errors verifier() const;
 
-    // Fonctionnalités de base relatives à l'entité Fournisseur (CRUD)
-    bool ajouter();                                  // Create
+    // Fonctionnalités relatives à l'entité Fournisseur
     QSqlQueryModel *afficher(QObject *parent = nullptr);   // Read  : modèle pour un QTableView
-    bool modifier();                                 // Update : modifie le fournisseur d'identifiant getId()
-    bool supprimer(int id);                          // Delete : refusé si des matières l'utilisent
+    bool modifier();                                 // Update : nom + coordonnées sur toutes les matières du fournisseur
 
     // Outils
-    int nbMatieres(int id) const;                    // nombre de matières premières liées
-    int idDuNom(const QString &nom) const;           // 0 si inconnu
+    int nbMatieres(const QString &nom) const;        // nombre de matières premières liées
     QStringList noms() const;                        // tous les noms existants
     QString erreur() const { return erreur_; }       // message de la dernière opération échouée
 

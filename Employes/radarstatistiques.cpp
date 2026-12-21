@@ -27,7 +27,7 @@ QChart *creerDiagrammeAraignee(const QString &titre, const QStringList &axes,
     if (n > 0)
         contour->append(360.0, valeurs.value(axes.first(), 0));
 
-    const QColor bordeaux("#8B1E2F");
+    const QColor bordeaux("#8B1E2D");
     QPen stylo(bordeaux);
     stylo.setWidthF(2.2);
     contour->setPen(stylo);

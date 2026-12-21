@@ -19,12 +19,12 @@ int statusRank(const Material &m)
 
 QString statusColor(const QString &s)
 {
-    return s == Rupture ? "#8B1E2D" : (s == StockFaible ? "#9A7F45" : "#1F3A4D");
+    return s == Rupture ? "#8B1E2D" : (s == StockFaible ? "#7A5E1A" : "#4F7857");
 }
 
 QString statusTint(const QString &s)
 {
-    return s == Rupture ? "#F0DCDD" : (s == StockFaible ? "#F1EAD9" : "#E1E7EB");
+    return s == Rupture ? "#F4DFE2" : (s == StockFaible ? "#F5EBD5" : "#E1ECE4");
 }
 
 double valueOf(const Material &m) { return m.quantite * m.prix; }
@@ -38,6 +38,29 @@ bool isIntUnit(const QString &u)
 {
     static const QStringList ints = {"pièce", "bobine", "rouleau", "boîte", "paquet"};
     return ints.contains(u);
+}
+
+QString unitToDb(const QString &u)
+{
+    static const QMap<QString, QString> map = {{"mètre", "metre"}, {"pièce", "piece"}, {"boîte", "boite"}};
+    return map.value(u, u);
+}
+
+QString unitFromDb(const QString &u)
+{
+    static const QMap<QString, QString> map = {{"metre", "mètre"}, {"piece", "pièce"}, {"boite", "boîte"}};
+    return map.value(u, u);
+}
+
+QString idLabel(qlonglong n) { return QString("MP-%1").arg(n, 3, 10, QChar('0')); }
+
+bool idNumber(const QString &label, qlonglong *out)
+{
+    static const QRegularExpression re("^(?:MP-)?(\\d{1,15})$", QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch m = re.match(label.trimmed());
+    if (!m.hasMatch()) return false;
+    if (out) *out = m.captured(1).toLongLong();
+    return true;
 }
 
 static QString group(const QString &digits)
@@ -129,8 +152,7 @@ bool isEmail(const QString &s)
 
 QString namePattern() { return QStringLiteral("[\\p{L} '\u2019-]*"); }
 
-Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idUsed, const QStringList &categories,
-                        const QStringList &suppliers, Material *out)
+Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idUsed, Material *out)
 {
     Errors e;
     Material m;
@@ -146,13 +168,15 @@ Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idUsed, const Q
     else if (m.nom.size() > 80) e["nom"] = "80 caractères maximum.";
     else if (!isName(m.nom)) e["nom"] = "Le nom ne doit contenir que des lettres.";
 
-    m.categorie = raw.categorie;
-    if (m.categorie.isEmpty()) e["categorie"] = "Choisissez une catégorie.";
-    else if (!categories.contains(m.categorie)) e["categorie"] = "Catégorie inconnue.";
+    m.categorie = raw.categorie.trimmed();
+    if (m.categorie.isEmpty()) e["categorie"] = "La catégorie est obligatoire.";
+    else if (m.categorie.size() > 40) e["categorie"] = "40 caractères maximum.";
+    else if (!isName(m.categorie)) e["categorie"] = "La catégorie ne doit contenir que des lettres.";
 
-    m.fournisseur = raw.fournisseur;
-    if (m.fournisseur.isEmpty()) e["fournisseur"] = "Choisissez un fournisseur.";
-    else if (!suppliers.contains(m.fournisseur)) e["fournisseur"] = "Fournisseur inconnu.";
+    m.fournisseur = raw.fournisseur.trimmed();
+    if (m.fournisseur.isEmpty()) e["fournisseur"] = "Le fournisseur est obligatoire.";
+    else if (m.fournisseur.size() > 60) e["fournisseur"] = "60 caractères maximum.";
+    else if (!isName(m.fournisseur)) e["fournisseur"] = "Le fournisseur ne doit contenir que des lettres.";
 
     m.unite = raw.unite;
     if (m.unite.isEmpty()) e["unite"] = "Choisissez une unité.";
@@ -212,7 +236,7 @@ Estimate estimate(const Material &m, double days, bool manual, double manualQty,
     } else {
         if (historySum <= 0) {
             r.noHistory = true;
-            r.error = QString("Aucune sortie enregistrée sur les %1 derniers jours pour cette matière. "
+            r.error = QString("Aucun service n'a utilisé cette matière ces %1 derniers jours (table UTILISER). "
                               "Utilisez la saisie manuelle.").arg(windowDays);
             return r;
         }

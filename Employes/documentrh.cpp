@@ -21,7 +21,7 @@ constexpr qreal kLargeur = 1000;
 constexpr qreal kHauteur = 1414;
 
 const QColor kMarine("#14304A");
-const QColor kBordeaux("#8B1E2F");
+const QColor kBordeaux("#8B1E2D");
 const QColor kOr("#B8975A");
 const QColor kOrClair("#E6D2B5");
 const QColor kFondCellule("#F4EEE6");

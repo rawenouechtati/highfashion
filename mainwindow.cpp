@@ -54,6 +54,8 @@
 #include <QStatusBar>
 // --- includes du module Client ---
 #include "client.h"
+#include "chartecartes.h"
+#include <QToolButton>
 #include <QPageSize>
 #include <QInputDialog>
 #include <QDateTime>
@@ -281,14 +283,14 @@ public:
         QStyle *st = o.widget ? o.widget->style() : QApplication::style();
         st->drawControl(QStyle::CE_ItemViewItem, &o, p, o.widget);
         static const QHash<QString, QPair<QColor, QColor>> map = {
-            {"Location",         {QColor("#FBEFC9"), QColor("#9A6B00")}},
-            {"Restauration",     {QColor("#D9EEE3"), QColor("#1E6B4A")}},
-            {"Nettoyage",        {QColor("#E3E6EA"), QColor("#3A4A5C")}},
-            {"Authentification", {QColor("#E3E6EA"), QColor("#3A4A5C")}},
-            {"En cours",         {QColor("#DCE8F5"), QColor("#1F4E8C")}},
-            {"En retard",        {QColor("#F8D7DB"), QColor("#8B1E2D")}},
-            {"Terminé",          {QColor("#D9EEE3"), QColor("#1E6B4A")}},
-            {"En attente",       {QColor("#EDEDED"), QColor("#555555")}}
+            {"Location",         {QColor("#F5EBD5"), QColor("#7A5E1A")}},
+            {"Restauration",     {QColor("#E1ECE4"), QColor("#4F7857")}},
+            {"Nettoyage",        {QColor("#E3E8EC"), QColor("#1F3A4D")}},
+            {"Authentification", {QColor("#E3E8EC"), QColor("#1F3A4D")}},
+            {"En cours",         {QColor("#DDE5EB"), QColor("#1F3A4D")}},
+            {"En retard",        {QColor("#F4DFE2"), QColor("#8B1E2D")}},
+            {"Terminé",          {QColor("#E1ECE4"), QColor("#4F7857")}},
+            {"En attente",       {QColor("#ECE4D0"), QColor("#8A8375")}}
         };
         auto it = map.constFind(t);
         if (it == map.constEnd()) {
@@ -309,6 +311,17 @@ public:
         p->restore();
     }
 };
+
+// colonne de droite du module Services : sa hauteur « souhaitée » est sa hauteur minimale, pour que la page
+// n'ait jamais de barre de défilement tant que la fenêtre est au moins aussi haute que la fiche compactée
+namespace {
+class ColonneFixe : public QWidget
+{
+public:
+    using QWidget::QWidget;
+    QSize sizeHint() const override { return minimumSizeHint(); }
+};
+}
 
 static void setCombo(QComboBox *c, const QString &t)
 {
@@ -472,11 +485,24 @@ void ajouterHalo(QWidget *w, int flou = 7)
     w->setGraphicsEffect(ombre);
 }
 
-// Bouton en forme de pilule (coins très arrondis), couleurs d'origine conservées
-void arrondirBouton(QPushButton *b, int rayon = 15)
+// Boutons de la charte graphique commune (modèle : module Employés)
+const char *kBtnPlein =      // ajouter / enregistrer / exporter
+    "QPushButton{background:#8B1E2D;color:white;border:none;border-radius:7px;padding:7px 16px;font-weight:bold;}"
+    "QPushButton:hover{background:#711824;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;}";
+const char *kBtnMarine =     // modifier / actions secondaires
+    "QPushButton{background:#1F3A4D;color:white;border:none;border-radius:7px;padding:7px 16px;font-weight:bold;}"
+    "QPushButton:hover{background:#2B4F68;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;}";
+const char *kBtnRouge =      // supprimer
+    "QPushButton{background:white;color:#8B1E2D;border:1px solid #8B1E2D;border-radius:7px;padding:7px 16px;font-weight:bold;}"
+    "QPushButton:hover{background:#FBEEEF;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;border:none;}";
+const char *kBtnContour =    // annuler / fermer / planning
+    "QPushButton{background:white;color:#1F3A4D;border:1px solid #1F3A4D;border-radius:7px;padding:7px 16px;font-weight:bold;}"
+    "QPushButton:hover{background:#EEF1F4;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;border:none;}";
+
+void styliserBouton(QPushButton *b, const char *style)
 {
     if (!b) return;
-    ajouterStyle(b, QString("QPushButton{border-radius:%1px;}").arg(rayon));
+    b->setStyleSheet(QString::fromUtf8(style));
     b->setCursor(Qt::PointingHandCursor);
 }
 } // namespace
@@ -487,7 +513,7 @@ static const int kTriDebut = 100;
 void MainWindow::initialiserModuleService()
 {
     // métier innovant : planning intelligent (remplace les notifications système)
-    ui->btnNotifications->setText("📅 Planning");
+    ui->btnNotifications->setText("Planning");
     connect(ui->btnNotifications, &QPushButton::clicked, this, &MainWindow::onPlanning);
 
     setupSidebar();
@@ -557,10 +583,10 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
                 "QLabel{background:transparent;color:white;}"
                 "QPushButton{background:transparent;color:white;border:none;border-radius:8px;"
                 "text-align:left;padding:0 14px;font-size:14px;font-weight:bold;}"
-                "QPushButton:hover{background:#2F4060;}"
+                "QPushButton:hover{background:#2B4F68;}"
                 "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
-                "QPushButton[actif=\"true\"]:hover{background:#A02636;}").arg(sidebar->objectName()));
-    new FondImage(sidebar, chargerFondService(), 185, 3, 30, QColor(31, 46, 74));
+                "QPushButton[actif=\"true\"]:hover{background:#711824;}").arg(sidebar->objectName()));
+    new FondImage(sidebar, chargerFondService(), 185, 3, 30, QColor(31, 58, 77));   // marine de la charte (#1F3A4D)
 
     auto *layout = qobject_cast<QVBoxLayout *>(sidebar->layout());
     if (!layout)
@@ -575,6 +601,8 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
     logo->setFixedHeight(92);
     logo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     logo->setAlignment(Qt::AlignCenter);
+    logo->setScaledContents(false);          // l'image est deja a la bonne taille : pas d'etirement
+    logo->setText(QString());
     const qreal dpr = logo->devicePixelRatioF();
     const QPixmap source(":/matieres/images/logo_atelier.png");
     QPixmap image = source.scaled(QSize(212, 88) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -688,7 +716,7 @@ void MainWindow::setupHeader()
                               "planning intelligent et alertes par e-mail",
                               ui->contenuServices);
     lblSousTitre->setWordWrap(true);
-    lblSousTitre->setStyleSheet("color:#000000; font-size:14px; font-weight:bold; background:transparent;");
+    lblSousTitre->setStyleSheet("color:#5F707D; font-size:9pt; font-weight:bold; background:transparent; border:none;");
 
     ui->txtRecherche->setPlaceholderText("Rechercher par client ou tarif...");
     ui->txtRecherche->setMinimumHeight(32);
@@ -713,18 +741,23 @@ void MainWindow::setupHeader()
 
     btnExportPDF = new QPushButton("Export PDF", ui->contenuServices);
     btnExportPDF->setMinimumSize(130, 32);
-    btnExportPDF->setStyleSheet("QPushButton{background-color:#1F3A4D; color:white; border-radius:6px;}"
-                                "QPushButton:hover{background-color:#8B1E2D;}");
+    styliserBouton(btnExportPDF, kBtnPlein);
     connect(btnExportPDF, &QPushButton::clicked, this, &MainWindow::exportPdf);
 
-    btnRappels = new QPushButton("✉ Envoyer les rappels", ui->contenuServices);
+    btnRappels = new QPushButton("Envoyer les rappels", ui->contenuServices);
     btnRappels->setMinimumSize(170, 32);
-    btnRappels->setStyleSheet("QPushButton{background-color:#8B1E2D; color:white;}");
+    styliserBouton(btnRappels, kBtnMarine);
     connect(btnRappels, &QPushButton::clicked, this, &MainWindow::envoyerRappels);
 
     // la bannière s'adapte à la largeur : le texte passe à la ligne si nécessaire
     ui->lblAlerte->setWordWrap(true);
     ui->lblAlerte->setMinimumHeight(41);
+    for (auto *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications})
+        b->setMinimumSize(90, 32);
+    styliserBouton(ui->btnAjouter,       kBtnPlein);
+    styliserBouton(ui->btnModifier,      kBtnMarine);
+    styliserBouton(ui->btnSupprimer,     kBtnRouge);
+    styliserBouton(ui->btnNotifications, kBtnContour);
     ui->lblAlerte->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
     connect(ui->btnAjouter,   &QPushButton::clicked, this, &MainWindow::onAjouter);
@@ -750,25 +783,26 @@ void MainWindow::setupFiche()
 
     auto makeCard = [f](const QString &name, const QString &titre, QLabel *&valeur,
                         const QString &bg, const QString &fg) -> QFrame * {
+        // carte de statistique : bandeau coloré + valeur (même principe que les cartes de Clients)
         auto *card = new QFrame(f);
         card->setObjectName(name);
-        card->setMinimumHeight(56);
-        card->setStyleSheet(QString("QFrame#%1{background:%2; border:1px solid %3; border-radius:6px;}"
-                                    "QLabel{background:transparent; border:none; color:%3;}")
-                                .arg(name, bg, fg));
+        card->setMinimumHeight(46);
+        card->setStyleSheet(QString("QFrame#%1{background:#FFFDF9; border:1px solid #EADFD0; border-radius:10px;}").arg(name));
         auto *v = new QVBoxLayout(card);
-        v->setContentsMargins(12, 6, 12, 6);
+        v->setContentsMargins(0, 0, 0, 0);
         v->setSpacing(0);
-        auto *t = new QLabel(titre.toUpper(), card);
-        t->setStyleSheet(QString("font-size:10px; font-weight:bold; color:%1;").arg(fg));
+        auto *t = new QLabel(titre, card);
+        t->setStyleSheet(QString("background:%1; color:%2; font-size:9pt; font-weight:bold; padding:2px 12px;"
+                                 " border-top-left-radius:9px; border-top-right-radius:9px; border:none;").arg(bg, fg));
         valeur = new QLabel("0 DT", card);
-        valeur->setStyleSheet(QString("font-size:18px; font-weight:bold; color:%1;").arg(fg));
+        valeur->setStyleSheet("font-size:14pt; font-weight:bold; color:#1F3A4D; background:transparent;"
+                              " border:none; padding:1px 12px 2px 12px;");
         v->addWidget(t);
         v->addWidget(valeur);
         return card;
     };
-    QFrame *cardSolde = makeCard("cardSoldeNew", "Solde restant", lblSoldeVal, "#FBE9EC", "#8B1E2D");
-    QFrame *cardBenef = makeCard("cardBenefNew", "Bénéfice",      lblBenefVal, "#FFF4DC", "#9A6B00");
+    QFrame *cardSolde = makeCard("cardSoldeNew", "Solde restant", lblSoldeVal, "#8B1E2D", "#FFFFFF");
+    QFrame *cardBenef = makeCard("cardBenefNew", "Bénéfice",      lblBenefVal, "#4F7857", "#FFFFFF");
 
     connect(ui->spinTarif,   QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
     connect(ui->spinCout,    QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
@@ -784,16 +818,16 @@ void MainWindow::setupFiche()
     // --- reçu
     auto *recu = new QFrame(f);
     recu->setObjectName("cardRecu");
-    recu->setMinimumHeight(55);
-    recu->setStyleSheet("QFrame#cardRecu{background:white; border:1px solid #E2D9C6; border-radius:8px;}"
+    recu->setMinimumHeight(42);
+    recu->setStyleSheet("QFrame#cardRecu{background:#FBF8F1; border:1px solid #EADFD0; border-radius:10px;}"
                         "QLabel{background:transparent; border:none;}");
     auto *rl = new QHBoxLayout(recu);
-    rl->setContentsMargins(12, 8, 12, 8);
+    rl->setContentsMargins(12, 4, 12, 4);
     auto *rt = new QLabel("<b>Reçu de service</b><br><small>Ticket : tarif, acompte, solde</small>", recu);
-    rt->setWordWrap(true);
+    rt->setWordWrap(false);
     btnGenerer = new QPushButton("Générer", recu);
-    btnGenerer->setMinimumSize(100, 31);
-    btnGenerer->setStyleSheet("QPushButton{background-color:#8B1E2D; color:white; font-weight:bold;}");
+    btnGenerer->setMinimumSize(100, 28);
+    styliserBouton(btnGenerer, kBtnPlein);
     rl->addWidget(rt, 1);
     rl->addWidget(btnGenerer);
     connect(btnGenerer, &QPushButton::clicked, this, &MainWindow::genererRecu);
@@ -802,22 +836,32 @@ void MainWindow::setupFiche()
     ui->chkEcheance->hide();
     ui->chkRetard->hide();
     ui->btnConfigurerAlertes->hide();
-    ui->frameAlertesEmail->setTitle("Location : caution, pénalité de retard & e-mail client");
+    ui->frameAlertesEmail->setTitle(QString());
     ui->frameAlertesEmail->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    ui->frameAlertesEmail->setMaximumHeight(200);
-    auto *al = new QHBoxLayout(ui->frameAlertesEmail);
-    al->setContentsMargins(10, 14, 10, 8);
+    ui->frameAlertesEmail->setMaximumHeight(190);
+    ui->frameAlertesEmail->setStyleSheet("QGroupBox#frameAlertesEmail{background:#FBF8F1; border:1px solid #EADFD0;"
+                                         " border-radius:10px; margin-top:0; padding-top:0;}");
+    auto *alColonne = new QVBoxLayout(ui->frameAlertesEmail);
+    alColonne->setContentsMargins(14, 8, 14, 8);
+    alColonne->setSpacing(6);
+    auto *titreAlertes = new QLabel("Location : caution, retard et e-mail client");
+    titreAlertes->setStyleSheet("font-family:'Playfair Display'; font-weight:bold; font-size:12pt; color:#1F3A4D;"
+                                " background:transparent; border:none;");
+    alColonne->addLayout(Charte::enteteCarte(titreAlertes, false));
+    auto *al = new QHBoxLayout;
+    alColonne->addLayout(al, 1);
+    al->setContentsMargins(0, 0, 0, 0);
     al->setSpacing(10);
     txtAlertes = new QTextEdit(ui->frameAlertesEmail);
     txtAlertes->setReadOnly(true);
-    txtAlertes->setMinimumHeight(54);
-    txtAlertes->setStyleSheet("QTextEdit{background:#FFF8F0; border:1px solid #E2D9C6; border-radius:6px;}");
+    txtAlertes->setMinimumHeight(40);
+    txtAlertes->setStyleSheet("QTextEdit{background:#FFFFFF; border:1px solid #CDBF9F; border-radius:7px; color:#1F2933;}");
     al->addWidget(txtAlertes, 1);
 
     auto *colPrix = new QVBoxLayout;
-    colPrix->setSpacing(4);
+    colPrix->setSpacing(3);
     auto *lblCaution = new QLabel("Caution", ui->frameAlertesEmail);
-    lblCaution->setStyleSheet("font-weight:bold;");
+    lblCaution->setStyleSheet("font-weight:bold; color:#5F707D; font-size:9pt; background:transparent;");
     spinCaution = new QDoubleSpinBox(ui->frameAlertesEmail);
     spinCaution->setRange(0, 100000);
     spinCaution->setDecimals(2);
@@ -827,7 +871,8 @@ void MainWindow::setupFiche()
     cmbModeleMail->addItems({"E-mail : automatique", "E-mail : confirmation", "E-mail : rappel", "E-mail : retard"});
     cmbModeleMail->setMinimumHeight(26);
     btnMailClient = new QPushButton("Envoyer le mail", ui->frameAlertesEmail);
-    btnMailClient->setMinimumHeight(29);
+    btnMailClient->setMinimumHeight(27);
+    styliserBouton(btnMailClient, kBtnMarine);
     colPrix->addWidget(lblCaution);
     colPrix->addWidget(spinCaution);
     colPrix->addStretch();
@@ -862,12 +907,11 @@ void MainWindow::setupFiche()
 
     // --- boutons du bas
     btnEnregistrer = new QPushButton("Enregistrer", f);
-    btnEnregistrer->setMinimumHeight(34);
-    btnEnregistrer->setStyleSheet("QPushButton{background-color:#8B1E2D; color:white; font-weight:bold;}");
+    btnEnregistrer->setMinimumHeight(32);
+    styliserBouton(btnEnregistrer, kBtnPlein);
     btnAnnuler = new QPushButton("Annuler", f);
-    btnAnnuler->setMinimumHeight(34);
-    btnAnnuler->setStyleSheet("QPushButton{background-color:white; color:#1F3A4D; border:1px solid #B39B6A;}"
-                              "QPushButton:hover{background-color:#F5F1E8;}");
+    btnAnnuler->setMinimumHeight(32);
+    styliserBouton(btnAnnuler, kBtnContour);
     connect(btnEnregistrer, &QPushButton::clicked, this, &MainWindow::onSave);
     connect(btnAnnuler,     &QPushButton::clicked, this, &MainWindow::onCancel);
 
@@ -889,7 +933,7 @@ void MainWindow::setupFiche()
                                      ui->spinAcompte, ui->cmbStatut};
     for (QWidget *w : champs) {
         w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        w->setMinimumHeight(28);
+        w->setMinimumHeight(26);
     }
 
     struct Ligne { QWidget *l0, *w0, *l1, *w1; };
@@ -905,7 +949,7 @@ void MainWindow::setupFiche()
         for (QWidget *lbl : {l.l0, l.l1}) {
             lbl->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
             lbl->setMinimumHeight(0);
-            lbl->setContentsMargins(0, r == 0 ? 0 : 4, 0, 0);
+            lbl->setContentsMargins(0, r == 0 ? 0 : 2, 0, 0);
         }
         grid->addWidget(l.l0, r, 0);
         grid->addWidget(l.l1, r, 1);
@@ -916,8 +960,8 @@ void MainWindow::setupFiche()
 
     lblConflit = new QLabel(f);
     lblConflit->setWordWrap(true);
-    lblConflit->setStyleSheet("background:#FBE9EC; color:#8B1E2D; border:1px solid #8B1E2D;"
-                              "border-radius:6px; padding:6px; font-size:11px; font-weight:bold;");
+    lblConflit->setStyleSheet("background:#FBEEEF; color:#8B1E2D; border:1px solid #8B1E2D;"
+                              "border-radius:10px; padding:6px 10px; font-size:9pt; font-weight:bold;");
     lblConflit->hide();
 
     // vérification en direct dès que l'article ou les dates changent
@@ -926,8 +970,15 @@ void MainWindow::setupFiche()
     connect(ui->dateFin,       &QDateEdit::dateChanged, this, [this]() { verifierConflit(); });
 
     auto *root = new QVBoxLayout(f);
-    root->setContentsMargins(14, 30, 14, 10);
-    root->setSpacing(8);
+    root->setContentsMargins(20, 10, 20, 12);
+    root->setSpacing(5);
+    ui->frameDetails->setTitle(QString());        // le titre est la ligne « titre + filet » ci-dessous
+    ui->dateDebutEdit->setCalendarPopup(true);    // même sélecteur de date que dans les autres modules
+    ui->dateFin->setCalendarPopup(true);
+    auto *titreFiche = new QLabel("Fiche service");
+    titreFiche->setObjectName("titreFicheService");
+    root->addLayout(Charte::enteteCarte(titreFiche));
+    root->addSpacing(4);
     root->addLayout(grid);
     root->addWidget(lblConflit);
 
@@ -988,13 +1039,14 @@ void MainWindow::setupTable()
     t->setItemDelegateForColumn(3, new BadgeDelegate(t));
     t->setItemDelegateForColumn(7, new BadgeDelegate(t));
     t->setStyleSheet(
-        "QTableWidget{background:transparent; alternate-background-color:transparent; color:#000000; font-weight:600; border:1px solid #D8C9A8; border-radius:12px;}"
+        "QTableWidget{background:white; alternate-background-color:#FBF8F1; color:#1F2933; border:1px solid #DCCFB0;"
+        " border-radius:6px; gridline-color:#ECE4D0;}"
         "QHeaderView::section{background:#1F3A4D; color:white; padding:6px; border:none; font-weight:bold;}"
-        "QTableWidget::item:selected{background:#F3D9DD; color:#000000;}");
+        "QTableWidget::item:selected{background:#F4DFE2; color:#1F3A4D;}");
 
     lblCount = new QLabel(ui->contenuServices);
     lblCount->setWordWrap(true);
-    lblCount->setStyleSheet("color:#000000; font-size:10px; font-weight:bold; background:transparent;");
+    lblCount->setStyleSheet("color:#5F707D; font-size:9pt; font-weight:bold; background:transparent;");
 
     connect(t, &QTableWidget::itemSelectionChanged, this, &MainWindow::onRowSelected);
 }
@@ -1033,7 +1085,7 @@ void MainWindow::applyRowStyle(int r)
     const bool late = (m_services[r].statut == "En retard");
     for (int c = 0; c < ui->tableServices->columnCount(); ++c)
         if (auto *it = ui->tableServices->item(r, c))
-            it->setBackground(late ? QBrush(QColor("#FBE3E6")) : QBrush());
+            it->setBackground(late ? QBrush(QColor("#FBEEEF")) : QBrush());
 }
 
 // ---------- Tri du tableau (clic sur un en-tete ou liste "Trier par") ----------
@@ -1107,7 +1159,8 @@ void MainWindow::fillForm(int i)
 {
     if (i < 0 || i >= m_services.size()) return;
     const Service &s = m_services[i];
-    ui->frameDetails->setTitle(s.reference.isEmpty() ? QString("Fiche service") : "Fiche service · " + s.reference);
+    if (auto *titreFiche = ui->frameDetails->findChild<QLabel *>("titreFicheService"))
+        titreFiche->setText(s.reference.isEmpty() ? QString("Fiche service") : "Fiche service · " + s.reference);
     setCombo(ui->cmbArticle, s.article);
     const int ic = ui->cmbClient->findData(s.idClient);
     ui->cmbClient->setCurrentIndex(ic >= 0 ? ic : 0);   // 0 = ligne vide
@@ -1231,9 +1284,14 @@ void MainWindow::updateBanner()
     for (const Service &s : std::as_const(m_services))
         if (s.statut != QString::fromUtf8("Terminé"))
             penalitesEnCours += Service::calculerPenalite(s).penalite;
+    // carte crème avec un liseré de couleur (bordeaux = retard, vert = tout va bien)
+    ui->lblAlerte->setStyleSheet(QString(
+        "QLabel#lblAlerte{color:%1; background:#FFFDF9; border:1px solid #EADFD0; border-left:5px solid %1;"
+        " border-radius:12px; padding:8px 14px; font-weight:bold; font-size:10pt;}")
+            .arg(ids.isEmpty() ? "#4F7857" : "#8B1E2D"));
     ui->lblAlerte->setText(ids.isEmpty()
                                ? "Aucun service en retard"
-                               : QString("⚠ %1 services dépassent leur date de fin prévue (%2)%3")
+                               : QString("%1 services dépassent leur date de fin prévue (%2)%3")
                                      .arg(ids.size()).arg(ids.join(" · "),
                                           penalitesEnCours > 0
                                               ? QString(" · pénalités en cours : %1 DT").arg(penalitesEnCours, 0, 'f', 2)
@@ -1271,9 +1329,9 @@ void MainWindow::rafraichirAlertes(const Service &s)
 
     QString html = "<div style='margin-bottom:2px;'><b>Caution & pénalité de retard</b></div>";
     if (!location) {
-        html += "<div style='color:#888888;'>Caution et pénalité : réservées aux services de type Location.</div>";
+        html += "<div style='color:#8A8375;'>Caution et pénalité : réservées aux services de type Location.</div>";
     } else if (tarif <= 0) {
-        html += "<div style='color:#888888;'>Saisissez le tarif : la caution proposée est de 30 % du tarif.</div>";
+        html += "<div style='color:#8A8375;'>Saisissez le tarif : la caution proposée est de 30 % du tarif.</div>";
     } else {
         // une location que l'on vient de passer a "Termine" dans la fiche est simulee comme rendue aujourd'hui
         const bool vientDeTerminer = t.statut == QString::fromUtf8("Terminé")
@@ -1283,18 +1341,18 @@ void MainWindow::rafraichirAlertes(const Service &s)
                     .arg(dt2(p.caution)).arg(Service::TAUX_PENALITE_JOUR * 100.0, 0, 'f', 0).arg(dt2(p.penaliteJour));
         if (p.joursRetard <= 0) {
             html += p.termine
-                ? QString("<div style='color:#2E7D32;'>🟢 Restituée à temps : caution rendue en totalité (%1)</div>").arg(dt2(p.caution))
-                : QString("<div style='color:#2E7D32;'>🟢 Aucun retard · restitution prévue le %1</div>")
+                ? QString("<div style='color:#4F7857;'>Restituée à temps : caution rendue en totalité (%1)</div>").arg(dt2(p.caution))
+                : QString("<div style='color:#4F7857;'>Aucun retard · restitution prévue le %1</div>")
                       .arg(t.fin.toString("dd/MM/yyyy"));
         } else {
-            html += QString("<div style='color:#8B1E2D;'>🔴 Retard de <b>%1 jour(s)</b> → pénalité <b>%2</b>%3%4</div>")
+            html += QString("<div style='color:#8B1E2D;'>Retard de <b>%1 jour(s)</b> → pénalité <b>%2</b>%3%4</div>")
                         .arg(p.joursRetard).arg(dt2(p.penalite))
                         .arg(p.plafonnee ? QString(" (plafond atteint)") : QString())
                         .arg(p.termine ? QString() : QString(" · provisoire, le retard continue"));
             html += QString("<div>Retenue sur la caution <b>%1</b> → caution à rendre <b>%2</b></div>")
                         .arg(dt2(p.retenue), dt2(p.cautionARendre));
             if (p.resteAPayer > 0)
-                html += QString("<div style='color:#B26A00;'>⚠ La pénalité dépasse la caution : le client doit encore <b>%1</b></div>")
+                html += QString("<div style='color:#8B1E2D;'>La pénalité dépasse la caution : le client doit encore <b>%1</b></div>")
                             .arg(dt2(p.resteAPayer));
         }
     }
@@ -1303,13 +1361,13 @@ void MainWindow::rafraichirAlertes(const Service &s)
     html += "<div style='margin-top:6px;'><b>Contrôle qualité</b></div>";
     const QVector<AlerteService> anomalies = Service::detecterAnomalies(t, m_services);
     if (anomalies.isEmpty()) {
-        html += "<div style='color:#2E7D32;'>🟢 Aucune anomalie détectée.</div>";
+        html += "<div style='color:#4F7857;'>Aucune anomalie détectée.</div>";
     } else {
-        static const QString icone[3]   = {"🔴", "🟠", "🔵"};
-        static const QString couleur[3] = {"#8B1E2D", "#B26A00", "#1F4E8C"};
+        static const QString icone[3]   = {"Grave :", "À surveiller :", "Information :"};
+        static const QString couleur[3] = {"#8B1E2D", "#7A5E1A", "#1F3A4D"};
         for (const AlerteService &x : anomalies) {
             const int n = qBound(0, x.niveau, 2);
-            html += QString("<div style='color:%1;'>%2 %3</div>").arg(couleur[n], icone[n], x.message.toHtmlEscaped());
+            html += QString("<div style='color:%1;'><b>%2</b> %3</div>").arg(couleur[n], icone[n], x.message.toHtmlEscaped());
         }
     }
     txtAlertes->setHtml(html);
@@ -1361,7 +1419,7 @@ void MainWindow::onPreparerMailClient()
         return;
     }
     Service::noterMailPrepare(t.reference, modele);
-    txtAlertes->append(QString("● E-mail « %1 » envoyé à %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
+    txtAlertes->append(QString("E-mail « %1 » envoyé à %2 — %3").arg(nomModele, ui->cmbClient->currentText(), t.reference));
     statusBar()->showMessage(QString("E-mail « %1 » envoyé à %2").arg(nomModele, email), 6000);
 }
 
@@ -1429,7 +1487,7 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
     static const QStringList mois = {"Jan", "Fév", "Mar", "Avr", "Mai", "Juin",
                                      "Juil", "Août", "Sep", "Oct", "Nov", "Déc"};
     static const QList<QColor> couleurs = {QColor("#8B1E2D"), QColor("#1F3A4D"),
-                                           QColor("#C9971C"), QColor("#4E8B5F")};
+                                           QColor("#C9A66B"), QColor("#4F7857")};
     const QColor encre("#1F3A4D");
 
     chart->removeAllSeries();
@@ -1448,7 +1506,7 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
     axeX->setRange(0.5, 12.5);
     axeX->setGridLineVisible(false);
     axeX->setLabelsColor(encre);
-    axeX->setLinePenColor(QColor("#CFC6B2"));
+    axeX->setLinePenColor(QColor("#CDBF9F"));
     chart->addAxis(axeX, Qt::AlignBottom);
 
     // axe Y
@@ -1468,8 +1526,8 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
     }
     axeY->setLabelsColor(encre);
     axeY->setTitleBrush(QBrush(encre));
-    axeY->setGridLineColor(QColor("#E8E0CF"));
-    axeY->setLinePenColor(QColor("#CFC6B2"));
+    axeY->setGridLineColor(QColor("#ECE4D0"));
+    axeY->setLinePenColor(QColor("#CDBF9F"));
     chart->addAxis(axeY, Qt::AlignLeft);
 
     for (int t = 0; t < st.types.size(); ++t) {
@@ -1518,13 +1576,13 @@ QString resumeBouton(const StatsAnnee &st, bool profit)
 // Fenêtre « Statistiques annuelles » : cartes de synthèse + courbes, bascule Demande / Rentabilité
 void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services, bool profitInitial)
 {
-    const QString bordeaux = "#8B1E2D", marine = "#1F3A4D", gris = "#6B7A88", beige = "#F5EFE4";
+    const QString bordeaux = "#8B1E2D", marine = "#1F3A4D", gris = "#5F707D", beige = "#F6EDE4";
     const StatsAnnee stDem = calculerStats(services, false);
     const StatsAnnee stRen = calculerStats(services, true);
 
     QDialog dlg(parent);
     dlg.setWindowTitle("Statistiques annuelles — Atelier Vintage Couture");
-    dlg.setStyleSheet(QString("QDialog{background:%1;} QLabel{background:transparent; border:none;}").arg(beige));
+    dlg.setStyleSheet("QDialog{background:#F5F1E8;} QLabel{background:transparent; border:none;}");
     dlg.resize(1000, 680);
 
     auto *lay = new QVBoxLayout(&dlg);
@@ -1533,9 +1591,9 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
 
     // ---- en-tête ----
     auto *titre = new QLabel(QString("Statistiques annuelles %1").arg(stDem.annee), &dlg);
-    titre->setStyleSheet(QString("font-size:22px; font-weight:bold; color:%1;").arg(marine));
+    titre->setStyleSheet(QString("font-family:'Playfair Display'; font-size:20pt; font-weight:bold; color:%1;").arg(marine));
     auto *sous = new QLabel("Demande et rentabilité de chaque type de service, mois par mois", &dlg);
-    sous->setStyleSheet(QString("font-size:12px; color:%1;").arg(gris));
+    sous->setStyleSheet(QString("font-size:9pt; font-weight:bold; color:%1;").arg(gris));
     lay->addWidget(titre);
     lay->addWidget(sous);
 
@@ -1544,18 +1602,18 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     cartes->setSpacing(14);
     auto carte = [&](const QString &titreCarte, const QString &valeur, const QString &detail, const QString &couleur) {
         auto *c = new QFrame(&dlg);
-        c->setStyleSheet(QString("QFrame#kpi{background:white; border:1px solid #E2D9C6; border-top:4px solid %1; border-radius:10px;}")
+        c->setStyleSheet(QString("QFrame#kpi{background:#FFFDF9; border:1px solid #EADFD0; border-top:4px solid %1; border-radius:12px;}")
                              .arg(couleur));
         c->setObjectName("kpi");
         auto *v = new QVBoxLayout(c);
         v->setContentsMargins(16, 10, 16, 10);
         v->setSpacing(2);
         auto *t = new QLabel(titreCarte.toUpper(), c);
-        t->setStyleSheet(QString("font-size:10px; font-weight:bold; letter-spacing:1px; color:%1;").arg(gris));
+        t->setStyleSheet(QString("font-size:9pt; font-weight:bold; color:%1;").arg(gris));
         auto *val = new QLabel(valeur, c);
-        val->setStyleSheet(QString("font-size:22px; font-weight:bold; color:%1;").arg(couleur));
+        val->setStyleSheet(QString("font-size:16pt; font-weight:bold; color:%1;").arg(couleur));
         auto *d = new QLabel(detail, c);
-        d->setStyleSheet(QString("font-size:11px; color:%1;").arg(gris));
+        d->setStyleSheet(QString("font-size:9pt; color:%1;").arg(gris));
         v->addWidget(t); v->addWidget(val); v->addWidget(d);
         cartes->addWidget(c, 1);
     };
@@ -1571,24 +1629,24 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
           marine);
     carte("Bénéfice total de l'année", dt(stRen.somme),
           QString("%1 service(s) enregistré(s) en %2").arg(stRen.nbServices).arg(stRen.annee),
-          "#C9971C");
+          "#C9A66B");
     lay->addLayout(cartes);
 
     // ---- bascule Demande / Rentabilité ----
     auto *bascule = new QHBoxLayout;
     bascule->setSpacing(8);
-    auto *btnDem = new QPushButton("📈  Demande", &dlg);
-    auto *btnRen = new QPushButton("💰  Rentabilité", &dlg);
+    auto *btnDem = new QPushButton("Demande", &dlg);
+    auto *btnRen = new QPushButton("Rentabilité", &dlg);
     for (auto *b : {btnDem, btnRen}) {
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         b->setMinimumHeight(34);
         b->setMinimumWidth(150);
     }
-    btnDem->setStyleSheet(QString("QPushButton{background:white; color:%1; border:2px solid %1; border-radius:8px; font-weight:bold; padding:4px 16px;}"
-                                  "QPushButton:hover{background:#F6EFE0;} QPushButton:checked{background:%1; color:white;}").arg(bordeaux));
-    btnRen->setStyleSheet(QString("QPushButton{background:white; color:%1; border:2px solid %1; border-radius:8px; font-weight:bold; padding:4px 16px;}"
-                                  "QPushButton:hover{background:#F6EFE0;} QPushButton:checked{background:%1; color:white;}").arg(marine));
+    btnDem->setStyleSheet(QString("QPushButton{background:white; color:%1; border:1px solid %1; border-radius:7px; font-weight:bold; padding:7px 16px;}"
+                                  "QPushButton:hover{background:#EEF1F4;} QPushButton:checked{background:%1; color:white;}").arg(bordeaux));
+    btnRen->setStyleSheet(QString("QPushButton{background:white; color:%1; border:1px solid %1; border-radius:7px; font-weight:bold; padding:7px 16px;}"
+                                  "QPushButton:hover{background:#EEF1F4;} QPushButton:checked{background:%1; color:white;}").arg(marine));
     bascule->addWidget(btnDem);
     bascule->addWidget(btnRen);
     bascule->addStretch(1);
@@ -1596,12 +1654,12 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
 
     // ---- graphique dans une carte blanche ----
     auto *cadre = new QFrame(&dlg);
-    cadre->setStyleSheet("QFrame#cadreCourbes{background:white; border:1px solid #E2D9C6; border-radius:10px;}");
+    cadre->setStyleSheet("QFrame#cadreCourbes{background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px;}");
     cadre->setObjectName("cadreCourbes");
     auto *cl = new QVBoxLayout(cadre);
     cl->setContentsMargins(12, 12, 12, 12);
     auto *titreGraph = new QLabel(cadre);
-    titreGraph->setStyleSheet(QString("font-size:14px; font-weight:bold; color:%1;").arg(marine));
+    titreGraph->setStyleSheet(QString("font-family:'Playfair Display'; font-size:14pt; font-weight:bold; color:%1;").arg(marine));
     auto *vue = new QChartView(new QChart, cadre);
     vue->setRenderHint(QPainter::Antialiasing);
     vue->setStyleSheet("background: transparent; border: none;");
@@ -1627,8 +1685,7 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     bas->addStretch(1);
     auto *btnFermer = new QPushButton("Fermer", &dlg);
     btnFermer->setCursor(Qt::PointingHandCursor);
-    btnFermer->setStyleSheet(QString("QPushButton{background:%1; color:white; font-weight:bold; border:none; border-radius:8px; padding:9px 26px;}"
-                                     "QPushButton:hover{background:#A02636;}").arg(bordeaux));
+    btnFermer->setStyleSheet(QString::fromUtf8(kBtnContour));
     QObject::connect(btnFermer, &QPushButton::clicked, &dlg, &QDialog::accept);
     bas->addWidget(btnFermer);
     lay->addLayout(bas);
@@ -1641,15 +1698,19 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
 // Dans la page Services : seulement deux gros boutons ; le clic ouvre la fenêtre des courbes.
 void MainWindow::setupChart()
 {
-    ui->frameStats->setTitle("Statistiques annuelles : demande et rentabilité");
+    ui->frameStats->setTitle(QString());      // le titre est la ligne « titre + filet » ci-dessous
     for (QWidget *w : {(QWidget *)ui->lblPlusDemande, (QWidget *)ui->lblServiceDemande,
                        (QWidget *)ui->barDemande, (QWidget *)ui->lblPlusRentable,
                        (QWidget *)ui->lblServiceRentable, (QWidget *)ui->barRentabilite})
         w->hide();
 
-    auto *row = new QHBoxLayout(ui->frameStats);
-    row->setContentsMargins(12, 28, 12, 12);
+    auto *colonne = new QVBoxLayout(ui->frameStats);
+    colonne->setContentsMargins(20, 16, 20, 16);
+    colonne->setSpacing(10);
+    colonne->addLayout(Charte::enteteCarte(new QLabel("Statistiques annuelles : demande et rentabilité")));
+    auto *row = new QHBoxLayout;
     row->setSpacing(14);
+    colonne->addLayout(row);
 
     auto makeBtn = [this, row](const QString &nom, const QString &couleur, bool profit) {
         auto *b = new QPushButton(ui->frameStats);
@@ -1658,8 +1719,8 @@ void MainWindow::setupChart()
         b->setMinimumHeight(64);
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         b->setStyleSheet(QString(
-            "QPushButton{background:white; color:%1; border:1px solid #E2D9C6; border-left:6px solid %1;"
-            "            border-radius:10px; font-size:14px; font-weight:bold; text-align:left; padding:8px 18px;}"
+            "QPushButton{background:#FFFDF9; color:%1; border:1px solid #EADFD0; border-left:6px solid %1;"
+            "            border-radius:12px; font-size:10pt; font-weight:bold; text-align:left; padding:8px 18px;}"
             "QPushButton:hover{background:%1; color:white;}").arg(couleur));
         connect(b, &QPushButton::clicked, this, [this, profit]() {
             ouvrirFenetreStatistiques(this, m_services, profit);
@@ -1676,9 +1737,9 @@ void MainWindow::updateChart()
     const StatsAnnee dem = calculerStats(m_services, false);
     const StatsAnnee ren = calculerStats(m_services, true);
     if (auto *b = ui->frameStats->findChild<QPushButton *>("stat_btn_dem"))
-        b->setText("📈  Service le plus demandé  ›  voir les courbes\n" + resumeBouton(dem, false));
+        b->setText("Service le plus demandé  ›  voir les courbes\n" + resumeBouton(dem, false));
     if (auto *b = ui->frameStats->findChild<QPushButton *>("stat_btn_ren"))
-        b->setText("💰  Service le plus rentable  ›  voir les courbes\n" + resumeBouton(ren, true));
+        b->setText("Service le plus rentable  ›  voir les courbes\n" + resumeBouton(ren, true));
 }
 
 // ---------- Assemblage des layouts ----------
@@ -1689,63 +1750,91 @@ void MainWindow::setupLayout()
     mid->setObjectName("colonneCentraleService");
     mid->setStyleSheet("QWidget#colonneCentraleService{background:transparent;}");
     auto *vm = new QVBoxLayout(mid);
-    vm->setContentsMargins(14, 10, 14, 10);
-    vm->setSpacing(8);
+    vm->setContentsMargins(14, 14, 14, 12);
+    vm->setSpacing(12);
 
-    // ligne 1 : titre + boutons d'action
-    auto *row1 = new QHBoxLayout;
-    row1->setSpacing(10);
-    auto *titres = new QVBoxLayout;
+    // titre + sous-titre : carte crème, comme les autres modules
+    const QString styleCarte = "QFrame#%1{background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px;}";
+    auto *carteTitre = new QFrame;
+    carteTitre->setObjectName("carteTitreService");
+    carteTitre->setStyleSheet(styleCarte.arg("carteTitreService"));
+    auto *titres = new QVBoxLayout(carteTitre);
+    titres->setContentsMargins(18, 8, 18, 8);
     titres->setSpacing(0);
     ui->lblTitle->setMinimumHeight(0);
     titres->addWidget(ui->lblTitle);
     titres->addWidget(lblSousTitre);
-    row1->addLayout(titres, 1);
-    for (QPushButton *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications}) {
-        b->setMinimumSize(90, 32);
-        row1->addWidget(b, 0, Qt::AlignVCenter);   // boutons descendus au niveau du titre
-    }
+    // la carte du titre s'étend sur toute la largeur de la colonne (jusqu'à la fiche), sous-titre sur une ligne
+    carteTitre->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *row1 = new QHBoxLayout;
+    row1->addWidget(carteTitre, 1, Qt::AlignTop);
     vm->addLayout(row1);
 
-    // ligne 2 : recherche + tri + export
+    // barre d'outils : recherche + tri, puis les boutons d'action
+    auto *carteBarre = new QFrame;
+    carteBarre->setObjectName("carteBarreService");
+    carteBarre->setStyleSheet(styleCarte.arg("carteBarreService"));
+    auto *barre = new QVBoxLayout(carteBarre);
+    barre->setContentsMargins(12, 10, 12, 10);
+    barre->setSpacing(8);
     auto *row2 = new QHBoxLayout;
     row2->setSpacing(10);
     row2->addWidget(ui->txtRecherche, 3);
     row2->addWidget(ui->cmbTri, 2);
-    row2->addWidget(btnExportPDF);
-    vm->addLayout(row2);
-
-    // ligne 3 : bannière d'alerte + rappels
+    barre->addLayout(row2);
     auto *row3 = new QHBoxLayout;
     row3->setSpacing(10);
-    row3->addWidget(ui->lblAlerte, 1);
-    row3->addWidget(btnRappels, 0, Qt::AlignVCenter);
-    vm->addLayout(row3);
+    for (QPushButton *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications})
+        row3->addWidget(b);
+    row3->addStretch(1);
+    row3->addWidget(btnExportPDF);
+    barre->addLayout(row3);
+    vm->addWidget(carteBarre);
 
-    // tableau : prend toute la hauteur restante
+    // bannière d'alerte + envoi des rappels
+    ui->lblAlerte->setWordWrap(true);
+    ui->lblAlerte->setMinimumWidth(0);
+    auto *rowAlerte = new QHBoxLayout;
+    rowAlerte->setSpacing(10);
+    rowAlerte->addWidget(ui->lblAlerte, 1);
+    rowAlerte->addWidget(btnRappels, 0, Qt::AlignVCenter);
+    vm->addLayout(rowAlerte);
+
+    // tableau : carte avec « titre + filet », prend toute la hauteur restante
+    auto *carteTable = new QFrame;
+    carteTable->setObjectName("carteTableService");
+    carteTable->setStyleSheet(styleCarte.arg("carteTableService"));
+    auto *ct = new QVBoxLayout(carteTable);
+    ct->setContentsMargins(20, 16, 20, 12);
+    ct->setSpacing(10);
+    ct->addLayout(Charte::enteteCarte(new QLabel("Liste des services")));
     ui->tableServices->setMinimumHeight(130);
-    vm->addWidget(ui->tableServices, 1);
-    vm->addWidget(lblCount);
+    ct->addWidget(ui->tableServices, 1);
+    ct->addWidget(lblCount);
+    vm->addWidget(carteTable, 1);
 
     // statistiques : hauteur naturelle, largeur partagée entre les 2 cartes
     ui->frameStats->setMinimumHeight(130);
     vm->addWidget(ui->frameStats, 0);
 
-    // panneau de droite : scrollable si la fenêtre est trop basse
-    scrollDetails = new QScrollArea(ui->contenuServices);
-    scrollDetails->setFrameShape(QFrame::NoFrame);
-    scrollDetails->setWidgetResizable(true);
-    scrollDetails->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scrollDetails->setWidget(ui->frameDetails);
+    // panneau de droite : la fiche reste en place (ni défilement, ni déplacement vers le haut ou le bas),
+    // comme la fiche des autres modules : carte alignée avec la colonne centrale, mêmes marges (14 px)
+    colDetails = new ColonneFixe(ui->contenuServices);
+    colDetails->setObjectName("colonneDroiteService");
+    colDetails->setStyleSheet("QWidget#colonneDroiteService{background:transparent;}");
+    auto *vd = new QVBoxLayout(colDetails);
+    vd->setContentsMargins(0, 14, 14, 12);
+    vd->setSpacing(0);
+    vd->addWidget(ui->frameDetails);
 
     // zone de contenu : horizontale en grand, verticale en très petit (cf. applyResponsive)
     m_content = new QBoxLayout(QBoxLayout::LeftToRight);
     m_content->setSpacing(0);
     m_content->addWidget(mid, 3);
-    m_content->addWidget(scrollDetails, 1);
+    m_content->addWidget(colDetails, 1);
 
     auto *main = new QHBoxLayout(ui->contenuServices);
-    main->setContentsMargins(0, 0, 10, 0);
+    main->setContentsMargins(0, 0, 0, 0);
     main->setSpacing(0);
     main->addWidget(ui->frameSidebar);
     main->addLayout(m_content, 1);
@@ -1775,13 +1864,16 @@ void MainWindow::setupLayout()
     // fond transparent, étiquettes transparentes, champs de saisie gardant leur crème d'origine.
     ui->contenuServices->setStyleSheet(
         "QWidget#contenuServices{background:transparent;}"
-        "QLabel{background:transparent; color:#000000;}"
-        "QGroupBox{color:#000000;}"
-        "QLineEdit, QComboBox, QAbstractSpinBox{background-color:#F5F1E8;}");
-    scrollDetails->viewport()->setAutoFillBackground(false);    // l'image reste visible autour de la fiche
-    scrollDetails->viewport()->setObjectName("vpDetailsService");
-    scrollDetails->viewport()->setStyleSheet("QWidget#vpDetailsService{background:transparent;}");
-    scrollDetails->setStyleSheet("QScrollArea{background:transparent; border:none;}");
+        "QLabel{background:transparent;}"
+        // champs de saisie : même présentation que dans les autres modules
+        "QDateEdit, QAbstractSpinBox{background:#FFFFFF; border:1px solid #CDBF9F; border-radius:7px;"
+        "  padding:6px 10px; color:#1F3A4D; font-size:10pt;}"
+        "QDateEdit:focus, QAbstractSpinBox:focus{border:1px solid #B39B6A;}"
+        "QDateEdit::drop-down{subcontrol-origin:padding; subcontrol-position:center right; width:28px;"
+        "  border:none; background:transparent;}"
+        "QDateEdit::down-arrow{image:url(:/images/fleche_bas.png); width:12px; height:7px;}"
+        "QAbstractSpinBox::up-button, QAbstractSpinBox::down-button{width:0; border:none;}"
+        "QCheckBox{color:#1F3A4D;}");
 
     const QPixmap fond = chargerFondService();
     qDebug() << "Fond Services : image" << (fond.isNull() ? "INTROUVABLE (verifier le .qrc)" : "OK");
@@ -1789,15 +1881,13 @@ void MainWindow::setupLayout()
         new FondImage(ui->contenuServices, fond, 45, 3, 30);    // voile léger 45 / flou 3 / couleurs adoucies 30 %
 
     // ---- Style "vitrine" : cartes translucides + boutons en pilule, la photo reste visible autour ----
-    ui->frameDetails->setAutoFillBackground(false);   // setWidget() l'avait activé : la fiche devient translucide
-    ajouterStyle(ui->frameDetails, "QWidget#frameDetails{background:transparent; border-radius:16px;}");
-    ajouterStyle(ui->frameStats,   "QWidget#frameStats{background:transparent; border-radius:16px;}");
-    for (QWidget *w : {(QWidget *)ui->lblTitle, (QWidget *)lblSousTitre, (QWidget *)lblCount,
-                       (QWidget *)ui->frameStats, (QWidget *)ui->tableServices})
-        ajouterHalo(w);
-    for (QPushButton *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications,
-                           btnExportPDF, btnRappels, btnGenerer, btnEnregistrer, btnAnnuler})
-        arrondirBouton(b);
+    // cartes crème (même présentation que les cartes du module Employés)
+    ui->frameDetails->setAutoFillBackground(false);
+    ui->frameDetails->setStyleSheet("QGroupBox#frameDetails{background:#FFFDF9; border:1px solid #EADFD0;"
+                                    " border-radius:14px; margin-top:0; padding-top:0;}");
+    ui->frameStats->setFont(QFont("Lato", 10));
+    ui->frameStats->setStyleSheet("QGroupBox#frameStats{background:#FFFDF9; border:1px solid #EADFD0;"
+                                  " border-radius:14px; margin-top:0; padding-top:0;}");
 
     applyResponsive();
 }
@@ -1807,11 +1897,14 @@ void MainWindow::resizeEvent(QResizeEvent *e)
 {
     QMainWindow::resizeEvent(e);
     applyResponsive();
+    // fenêtre peu haute : les statistiques annuelles cèdent la place pour que la fiche reste entière,
+    // sans défilement de la page
+    if (ui && ui->frameStats) ui->frameStats->setVisible(m_layoutState == 2 || height() >= 725);
 }
 
 void MainWindow::applyResponsive()
 {
-    if (!scrollDetails || !m_content) return;
+    if (!colDetails || !m_content) return;
 
     // 0 = large (plein écran), 1 = compact, 2 = très étroit (fiche sous le tableau)
     const int w = width();
@@ -1819,27 +1912,28 @@ void MainWindow::applyResponsive()
     if (state == m_layoutState) return;
     m_layoutState = state;
 
+    // titre identique à celui des autres modules à toutes les largeurs : Playfair Display gras 20 pt, marine,
+    // sous-titre toujours visible (la carte s'étend sur toute la largeur de la colonne)
+    lblSousTitre->setVisible(true);
+    ui->lblTitle->setStyleSheet("font-family:'Playfair Display'; font-size:20pt; font-weight:bold;"
+                                " color:#1F3A4D; background:transparent; border:none;");
     const bool compact = (state >= 1);
-    lblSousTitre->setVisible(!compact);
-    // la feuille de style fixe la taille (elle l'emporte sur setFont)
-    ui->lblTitle->setStyleSheet(QString("font-size:%1px; font-weight:bold; color:#000000; background:transparent;")
-                                    .arg(compact ? 24 : 30));
 
     if (state == 2) {
         m_content->setDirection(QBoxLayout::TopToBottom);
         m_content->setStretch(0, 1);
         m_content->setStretch(1, 0);
-        scrollDetails->setMinimumWidth(0);
-        scrollDetails->setMaximumWidth(QWIDGETSIZE_MAX);
-        scrollDetails->setMinimumHeight(780);
+        colDetails->setMinimumWidth(0);
+        colDetails->setMaximumWidth(QWIDGETSIZE_MAX);
+        colDetails->setMinimumHeight(ui->frameDetails->minimumSizeHint().height() + 26);
         ui->tableServices->setMinimumHeight(260);
     } else {
         m_content->setDirection(QBoxLayout::LeftToRight);
         m_content->setStretch(0, 3);
         m_content->setStretch(1, 1);
-        scrollDetails->setMinimumHeight(0);
-        scrollDetails->setMinimumWidth(compact ? 400 : 450);
-        scrollDetails->setMaximumWidth(compact ? 470 : 580);
+        colDetails->setMinimumHeight(0);
+        colDetails->setMinimumWidth(compact ? 400 : 450);
+        colDetails->setMaximumWidth(compact ? 470 : 580);
         ui->tableServices->setMinimumHeight(130);
     }
 }
@@ -1875,7 +1969,7 @@ void MainWindow::verifierConflit()
     QStringList ids;
     QDate libre = tmp.debut;
     for (int i : c) { ids << refService(m_services[i]); libre = qMax(libre, m_services[i].fin.addDays(1)); }
-    lblConflit->setText(QString("⚠ Conflit : article déjà engagé dans %1. Prochaine disponibilité : %2")
+    lblConflit->setText(QString("Conflit : article déjà engagé dans %1. Prochaine disponibilité : %2")
                             .arg(ids.join(", "), libre.toString("dd/MM/yyyy")));
     lblConflit->show();
 }
@@ -1884,9 +1978,9 @@ void MainWindow::verifierConflit()
 static QColor statutColor(const QString &st)
 {
     if (st == "En retard") return QColor("#8B1E2D");
-    if (st == "En cours")  return QColor("#1F4E8C");
-    if (st == "Terminé")   return QColor("#1E6B4A");
-    return QColor("#888888");
+    if (st == "En cours")  return QColor("#1F3A4D");
+    if (st == "Terminé")   return QColor("#4F7857");
+    return QColor("#8A8375");
 }
 
 // Calendrier qui dessine, sous chaque jour, un point coloré par service actif
@@ -1951,11 +2045,18 @@ void MainWindow::onPlanning()
         "                         selection-background-color:#8B1E2D; selection-color:white;}"
         "QCalendarWidget QAbstractItemView:enabled{background:#FBF8F1; color:#1F3A4D; font-size:14px;"
         "                         selection-background-color:#8B1E2D; selection-color:white;"
-        "                         gridline-color:#E2D9C6; outline:0;}"
+        "                         gridline-color:#EADFD0; outline:0;}"
         "QCalendarWidget QAbstractItemView:disabled{color:#BDB5A2;}");
+    // flèches de navigation aux couleurs de la charte (les icônes vertes par défaut sont remplacées)
+    for (const char *nom : {"qt_calendar_prevmonth", "qt_calendar_nextmonth"})
+        if (auto *fl = cal->findChild<QToolButton *>(nom)) {
+            fl->setIcon(QIcon());
+            fl->setText(QString(nom).contains("prev") ? QString::fromUtf8("‹") : QString::fromUtf8("›"));
+            fl->setStyleSheet("QToolButton{font-size:26px; font-weight:bold; padding:0 14px;}");
+        }
     {
         QTextCharFormat entete;                         // lun. mar. mer. ...
-        entete.setBackground(QColor("#EFE7D6"));
+        entete.setBackground(QColor("#EFE6D6"));
         entete.setForeground(QColor("#1F3A4D"));
         entete.setFontWeight(QFont::Bold);
         cal->setHeaderTextFormat(entete);
@@ -1991,7 +2092,7 @@ void MainWindow::onPlanning()
             for (QDate d = dbt; d <= fin && garde < 800; d = d.addDays(1), ++garde)
                 cal->conflits.insert(d);
             if (!premier.isValid() || dbt < premier) premier = dbt;
-            resumes << QString("• %1 ⟷ %2 · %3 · libre le %4")
+            resumes << QString("• %1 et %2 · %3 · libre le %4")
                            .arg(refService(a), refService(b), a.article,
                                 qMax(a.fin, b.fin).addDays(1).toString("dd/MM/yyyy"));
         }
@@ -2000,32 +2101,34 @@ void MainWindow::onPlanning()
     auto *banner = new QLabel;
     banner->setWordWrap(true);
     if (resumes.isEmpty()) {
-        banner->setText("✔ Aucun conflit : le planning est cohérent.");
-        banner->setStyleSheet("background:#D9EEE3; color:#1E6B4A; border:1px solid #1E6B4A;"
-                              "border-radius:6px; padding:8px; font-weight:bold;");
+        banner->setText("Aucun conflit : le planning est cohérent.");
+        banner->setStyleSheet("background:#E1ECE4; color:#4F7857; border:1px solid #4F7857;"
+                              "border-radius:10px; padding:8px 12px; font-weight:bold;");
     } else {
         QStringList vus = resumes.mid(0, 3);
         if (resumes.size() > 3) vus << QString("… et %1 autre(s)").arg(resumes.size() - 3);
-        banner->setText(QString("⚠ %1 conflit(s) détecté(s)\n%2").arg(resumes.size()).arg(vus.join("\n")));
-        banner->setStyleSheet("background:#FBE9EC; color:#8B1E2D; border:1px solid #8B1E2D;"
-                              "border-radius:6px; padding:8px; font-weight:bold;");
+        banner->setText(QString("%1 conflit(s) détecté(s)\n%2").arg(resumes.size()).arg(vus.join("\n")));
+        banner->setStyleSheet("background:#FBEEEF; color:#8B1E2D; border:1px solid #8B1E2D;"
+                              "border-radius:10px; padding:8px 12px; font-weight:bold;");
     }
 
     auto *legend = new QLabel(
-        "<span style='color:#1F4E8C'>●</span> En cours &nbsp; "
+        "<span style='color:#1F3A4D'>●</span> En cours &nbsp; "
         "<span style='color:#8B1E2D'>●</span> En retard &nbsp; "
-        "<span style='color:#1E6B4A'>●</span> Terminé &nbsp; "
-        "<span style='color:#888888'>●</span> En attente &nbsp; "
+        "<span style='color:#4F7857'>●</span> Terminé &nbsp; "
+        "<span style='color:#8A8375'>●</span> En attente &nbsp; "
         "<span style='color:#8B1E2D'>▢</span> Conflit");
     legend->setWordWrap(true);
 
     auto *titreListe = new QLabel;
-    titreListe->setStyleSheet("font-weight:bold;");
+    titreListe->setStyleSheet("font-family:'Playfair Display'; font-size:12pt; font-weight:bold; color:#1F3A4D;");
     titreListe->setWordWrap(true);
 
     auto *liste = new QListWidget;
     auto *btnFermer = new QPushButton("Fermer");
     btnFermer->setMinimumHeight(32);
+    btnFermer->setStyleSheet(QString::fromUtf8(kBtnContour));
+    btnFermer->setCursor(Qt::PointingHandCursor);
     connect(btnFermer, &QPushButton::clicked, &dlg, &QDialog::accept);
 
     // liste des services du jour sélectionné
@@ -2044,7 +2147,7 @@ void MainWindow::onPlanning()
                             && o.debut <= d && d <= o.fin);
                 }
             auto *it = new QListWidgetItem(QString("%1%2 · %3 · %4")
-                                               .arg(conf ? "⚠ " : "", refService(sv), sv.article, sv.statut));
+                                               .arg(conf ? "Conflit · " : "", refService(sv), sv.article, sv.statut));
             it->setForeground(conf ? QColor("#8B1E2D") : statutColor(sv.statut));
             it->setData(Qt::UserRole, i);
             liste->addItem(it);
@@ -2060,7 +2163,7 @@ void MainWindow::onPlanning()
     // ---- charge des employés : une jauge par employé pour le jour sélectionné ----
     const QStringList employesPlanning = Service::listerEmployes();
     auto *titreCharge = new QLabel;
-    titreCharge->setStyleSheet("font-weight:bold;");
+    titreCharge->setStyleSheet("font-family:'Playfair Display'; font-size:12pt; font-weight:bold; color:#1F3A4D;");
     titreCharge->setWordWrap(true);
     auto *resumeCharge = new QLabel;
     resumeCharge->setWordWrap(true);
@@ -2089,7 +2192,7 @@ void MainWindow::onPlanning()
         for (const ChargeEmploye &c : charges) {
             const bool plein = c.actifs >= cap;
             if (plein) ++surcharges;
-            const QString couleur = plein ? "#8B1E2D" : (c.actifs == cap - 1 ? "#B26A00" : "#1E6B4A");
+            const QString couleur = plein ? "#8B1E2D" : (c.actifs == cap - 1 ? "#C9A66B" : "#4F7857");
 
             auto *ligne = new QWidget;
             auto *hl = new QHBoxLayout(ligne);
@@ -2103,7 +2206,7 @@ void MainWindow::onPlanning()
             barre->setValue(qMin(c.actifs, cap));
             barre->setTextVisible(false);
             barre->setFixedHeight(14);
-            barre->setStyleSheet(QString("QProgressBar{border:1px solid #E2D9C6; border-radius:6px; background:#FBF8F1;}"
+            barre->setStyleSheet(QString("QProgressBar{border:1px solid #EADFD0; border-radius:6px; background:#FBF8F1;}"
                                          "QProgressBar::chunk{background:%1; border-radius:5px;}").arg(couleur));
             QString txt = QString("%1/%2").arg(c.actifs).arg(cap);
             if (c.enRetard > 0) txt += QString(" · %1 en retard").arg(c.enRetard);
@@ -2119,15 +2222,15 @@ void MainWindow::onPlanning()
 
         if (charges.isEmpty()) {
             resumeCharge->setText("Aucun employé enregistré.");
-            resumeCharge->setStyleSheet("color:#888888;");
+            resumeCharge->setStyleSheet("color:#8A8375;");
         } else if (surcharges > 0) {
-            resumeCharge->setText(QString("⚠ %1 employé(s) à pleine charge ce jour · plus disponible : %2 (%3/%4)")
+            resumeCharge->setText(QString("%1 employé(s) à pleine charge ce jour · plus disponible : %2 (%3/%4)")
                                       .arg(surcharges).arg(charges.last().nom).arg(charges.last().actifs).arg(cap));
             resumeCharge->setStyleSheet("color:#8B1E2D; font-weight:bold;");
         } else {
-            resumeCharge->setText(QString("✔ Charge équilibrée · plus disponible : %1 (%2/%3)")
+            resumeCharge->setText(QString("Charge équilibrée · plus disponible : %1 (%2/%3)")
                                       .arg(charges.last().nom).arg(charges.last().actifs).arg(cap));
-            resumeCharge->setStyleSheet("color:#1E6B4A; font-weight:bold;");
+            resumeCharge->setStyleSheet("color:#4F7857; font-weight:bold;");
         }
     };
     connect(cal, &QCalendarWidget::selectionChanged, &dlg, majCharge);
@@ -2165,7 +2268,7 @@ void MainWindow::onPlanning()
 // ---------- Barre d'état ----------
 void MainWindow::setupStatusBar()
 {
-    statusBar()->showMessage("● Base Oracle : connectée   ·   Rôle : Responsable des services");
+    statusBar()->showMessage("Base Oracle : connectée   ·   Rôle : Responsable des services");
     auto *l = new QLabel(QLocale(QLocale::French).toString(QDate::currentDate(), "dddd d MMMM yyyy")
                          + "   ·   Atelier Vintage Couture");
     statusBar()->addPermanentWidget(l);
@@ -2174,7 +2277,7 @@ void MainWindow::setupStatusBar()
 // ---------- Export PDF, reçu, rappels ----------
 // Feuille de style commune (aperçu + PDF) : texte toujours foncé, jamais hérité du thème sombre
 static const char *kStyleFacture =
-    "body, p, td, th, div { color:#1F3A4D; font-family:'Segoe UI', Arial, sans-serif; font-size:10.5pt; }"
+    "body, p, td, th, div { color:#1F3A4D; font-family:'Lato', 'Segoe UI', Arial, sans-serif; font-size:10.5pt; }"
     "h1, h2, h3 { margin:0; }";
 
 // Une facture (une par service). 'saut' = nouvelle page avant la facture.
@@ -2183,8 +2286,8 @@ static QString htmlFacture(const Service &s, bool saut)
     const auto esc = [](const QString &t) { return t.isEmpty() ? QString("—") : t.toHtmlEscaped(); };
     const double solde = s.tarif - s.acompte;
     const bool solde0 = solde <= 0.0001;
-    const QString beige = "#F5EFE4", papier = "#FFFDF8", bordeaux = "#8B1E2D", marine = "#1F3A4D",
-                  trait = "#E2D9C6", gris = "#6B7A88";
+    const QString beige = "#F6EDE4", papier = "#FFFDF9", bordeaux = "#8B1E2D", marine = "#1F3A4D",
+                  trait = "#EADFD0", gris = "#5F707D";
 
     QString h;
     if (saut) h += "<div style='page-break-before:always;'>&nbsp;</div>";
@@ -2195,9 +2298,9 @@ static QString htmlFacture(const Service &s, bool saut)
     // ---- bandeau d'en-tête ----
     h += QString("<table width='100%' cellspacing='0' cellpadding='14' bgcolor='%1'><tr>"
                  "<td valign='middle'><span style='color:white; font-size:18pt; font-weight:bold;'>Atelier Vintage Couture</span><br>"
-                 "<span style='color:#EAD9B8; font-size:9pt; letter-spacing:2px;'>ÉLÉGANCE &amp; TRADITION</span></td>"
+                 "<span style='color:#DCCFB0; font-size:9pt; letter-spacing:2px;'>ÉLÉGANCE &amp; TRADITION</span></td>"
                  "<td align='right' valign='middle'><span style='color:white; font-size:20pt; font-weight:bold; letter-spacing:3px;'>FACTURE</span><br>"
-                 "<span style='color:#EAD9B8;'>N° %2</span></td></tr></table>")
+                 "<span style='color:#DCCFB0;'>N° %2</span></td></tr></table>")
              .arg(bordeaux, esc(refService(s)));
 
     h += "<br>";
@@ -2278,7 +2381,7 @@ void MainWindow::exportPdf()
     // ---- fenêtre d'aperçu (fond beige comme l'interface) ----
     QDialog dlg(this);
     dlg.setWindowTitle("Aperçu — factures des services");
-    dlg.setStyleSheet("QDialog{background:#F5EFE4;}");
+    dlg.setStyleSheet("QDialog{background:#F5F1E8;}");
     dlg.resize(860, 760);
     auto *lay = new QVBoxLayout(&dlg);
     lay->setContentsMargins(14, 14, 14, 14);
@@ -2286,22 +2389,19 @@ void MainWindow::exportPdf()
 
     auto *vue = new QTextBrowser(&dlg);
     vue->setFrameShape(QFrame::NoFrame);
-    vue->setStyleSheet("QTextBrowser{background:#F5EFE4; color:#1F3A4D; border:1px solid #D9CFB8; border-radius:8px;}");
+    vue->setStyleSheet("QTextBrowser{background:#F6EDE4; color:#1F3A4D; border:1px solid #DCCFB0; border-radius:8px;}");
     vue->document()->setDefaultStyleSheet(kStyleFacture);
     vue->setHtml(html);
     lay->addWidget(vue, 1);
 
     auto *bas = new QHBoxLayout;
     bas->addStretch(1);
-    auto *btnSave  = new QPushButton("📄  Enregistrer en PDF", &dlg);
+    auto *btnSave  = new QPushButton("Enregistrer en PDF", &dlg);
     auto *btnClose = new QPushButton("Fermer", &dlg);
     btnSave->setCursor(Qt::PointingHandCursor);
     btnClose->setCursor(Qt::PointingHandCursor);
-    btnSave->setStyleSheet("QPushButton{background:#8B1E2D; color:white; font-weight:bold; border:none; border-radius:8px; padding:9px 22px;}"
-                           "QPushButton:hover{background:#A02636;}");
-    btnClose->setStyleSheet("QPushButton{background:white; color:#1F3A4D; font-weight:bold; border:2px solid #1F3A4D;"
-                            "            border-radius:8px; padding:7px 22px;}"
-                            "QPushButton:hover{background:#F6EFE0;}");
+    btnSave->setStyleSheet(QString::fromUtf8(kBtnPlein));
+    btnClose->setStyleSheet(QString::fromUtf8(kBtnContour));
     bas->addWidget(btnSave);
     bas->addWidget(btnClose);
     lay->addLayout(bas);
@@ -2364,7 +2464,7 @@ void MainWindow::genererRecu()
     QTextDocument doc;
     doc.setHtml(html);
     doc.print(&w);
-    txtAlertes->append("● Reçu généré pour " + refService(s));
+    txtAlertes->append("Reçu généré pour " + refService(s));
 }
 
 void MainWindow::envoyerRappels()
@@ -2399,7 +2499,7 @@ void MainWindow::envoyerRappels()
         Service::composerMail(s, ModeleMail::Retard, nom, sujet, corps);
         if (SmtpClient::envoyer(cfg, email, sujet, corps, erreur)) {
             Service::noterMailPrepare(s.reference, ModeleMail::Retard);
-            txtAlertes->append(QString("● Rappel envoyé à %1 (%2) — %3 en retard.").arg(nom, email, refService(s)));
+            txtAlertes->append(QString("Rappel envoyé à %1 (%2) — %3 en retard.").arg(nom, email, refService(s)));
             ++envoyes;
         } else {
             echecs << refService(s) + " : " + erreur;
@@ -2584,7 +2684,8 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
     if (estGerant) {
         ui->SMEmpl->setCurrentIndex(0);
         ui->labelTitreEmpl->setText("Gestion des employés");
-        ui->labelTitreEmpl->setVisible(false);   // le titre est deja dans la carte "Gestion des employés"
+        if (auto *sous = ui->PEmpl->findChild<QLabel *>("sousTitreEmpl"))
+            sous->setText("Personnel de l'atelier, présence, postes de travail et statistiques");
         return;
     }
 
@@ -2597,6 +2698,8 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
     ui->navMatieresEmpl->hide();
     ui->SMEmpl->setCurrentIndex(1);
     ui->labelTitreEmpl->setText("Mon espace — " + poste);
+    if (auto *sous = ui->PEmpl->findChild<QLabel *>("sousTitreEmpl"))
+        sous->setText("Votre profil, vos documents RH et vos statistiques");
 
     // "Mon profil" : affichage en lecture seule des infos de l'employe connecte. On
     // s'assure que son poste exact est bien dans la liste du combo avant de le
@@ -3029,7 +3132,7 @@ static QFrame *creerCarteSection(const QString &titre, QWidget *contenu, bool co
         auto *pastille = new QLabel();
         pastille->setFixedSize(30, 30);
         pastille->setAlignment(Qt::AlignCenter);
-        pastille->setPixmap(pixmapIcone(*icone, QColor("#8B1E2F"), 18));
+        pastille->setPixmap(pixmapIcone(*icone, QColor("#8B1E2D"), 18));
         pastille->setStyleSheet("background-color: #F6EDE4; border: none; border-radius: 15px;");
         entete->setSpacing(10);
         entete->addWidget(pastille);
@@ -3078,8 +3181,27 @@ void MainWindow::adapterMiseEnPageEmploye()
     auto *droite = new QVBoxLayout(zoneDroite);
     droite->setContentsMargins(28, 22, 28, 18);
     droite->setSpacing(10);
-    ui->labelTitreEmpl->setMinimumHeight(44);
-    droite->addWidget(ui->labelTitreEmpl);
+    // titre de page : carte crème (titre + sous-titre), comme dans Clients, Événements et Articles
+    auto *carteTitre = new QFrame;
+    carteTitre->setObjectName("carteTitreEmpl");
+    carteTitre->setStyleSheet("QFrame#carteTitreEmpl { background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px; }"
+                              "QFrame#carteTitreEmpl QLabel { background:transparent; border:none; }");
+    auto *blocTitre = new QVBoxLayout(carteTitre);
+    blocTitre->setContentsMargins(18, 8, 18, 8);
+    blocTitre->setSpacing(0);
+    ui->labelTitreEmpl->setMinimumHeight(0);
+    ui->labelTitreEmpl->setStyleSheet("font-family:'Playfair Display'; font-size:20pt; font-weight:bold;"
+                                      " color:#1F3A4D; background:transparent; border:none;");
+    auto *sousTitre = new QLabel;
+    sousTitre->setObjectName("sousTitreEmpl");
+    sousTitre->setStyleSheet("color:#5F707D; font-weight:bold; font-size:9pt; background:transparent; border:none;");
+    blocTitre->addWidget(ui->labelTitreEmpl);
+    blocTitre->addWidget(sousTitre);
+    auto *ligneTitre = new QHBoxLayout;
+    ligneTitre->setContentsMargins(0, 0, 0, 0);
+    ligneTitre->addWidget(carteTitre, 0, Qt::AlignTop);
+    ligneTitre->addStretch();
+    droite->addLayout(ligneTitre);
     droite->addWidget(ui->SMEmpl, 1);
     principal->addWidget(ui->sidebarEmpl);
     principal->addWidget(zoneDroite, 1);
@@ -3131,7 +3253,7 @@ void MainWindow::adapterMiseEnPageEmploye()
     });
     ui->tableEmployes->setMinimumHeight(170);
     ui->tableEmployes->verticalHeader()->setDefaultSectionSize(34);
-    QFrame *carteEmployes = creerCarteSection("Gestion des employés", contenuEmployes);
+    QFrame *carteEmployes = creerCarteSection("Liste des employés", contenuEmployes);
 
     // carte 2 : repartition par poste (a la place de l'ancien histogramme)
     m_repartition = new RepartitionPostes();
@@ -3593,7 +3715,7 @@ void MainWindow::initialiserModuleClient()
     m_styleMenuNormalClient =
         "QPushButton { background:transparent; color:#FFFFFF; border:none; border-radius:8px;"
         "  padding:0 14px; text-align:left; font-size:14px; font-weight:bold; }"
-        "QPushButton:hover { background:#2F4060; }";
+        "QPushButton:hover { background:#2B4F68; }";
     for (QPushButton *bm : m_boutonsMenuClient)
         if (bm->text().trimmed().toLower() == "client")
             activerMenuClient(bm);
@@ -4609,10 +4731,11 @@ void MainWindow::exporterListeClientsPdf()
     QDesktopServices::openUrl(QUrl::fromLocalFile(fichier));
 }
 
-void MainWindow::activerMenuClient(QPushButton *actif)
+void MainWindow::activerMenuClient(QPushButton *)
 {
-    for (QPushButton *b : m_boutonsMenuClient)
-        b->setStyleSheet(b == actif ? m_styleMenuActifClient : m_styleMenuNormalClient);
+    // Le menu latéral est le menu commun à tous les modules (appliquerSidebarAtelier) : le bouton actif est
+    // fixé à la construction. On ne le restylise plus ici, sinon la surbrillance restait sur le dernier
+    // bouton cliqué au lieu de « Clients » quand on revenait sur la page.
 }
 
 void MainWindow::collecterGeometriesClient(QWidget *parent)
@@ -4741,7 +4864,11 @@ void MainWindow::ouvrirModuleMatiere()
 {
     if (!m_materialsStandaloneWindow) {
         m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this, true);
-        ui->contentLayoutMat->addWidget(m_materialsStandaloneWindow->embeddedView());
+        // même photo de fond que les autres modules (la fenêtre du module ne dessine plus la sienne)
+        QWidget *vueMatiere = m_materialsStandaloneWindow->embeddedView();
+        vueMatiere->setProperty("fondExterne", true);
+        new FondImage(vueMatiere, chargerFondService(), 45, 3, 30);
+        ui->contentLayoutMat->addWidget(vueMatiere);
         connect(m_materialsStandaloneWindow, &MaterialsStandaloneWindow::notificationActivated, this, [this] {
             ui->SWSmartStitch->setCurrentIndex(PageMatiere);
             QTimer::singleShot(0, this, [this] {
@@ -4818,23 +4945,23 @@ QString remplacerHexEvenement(const QString &value, const QHash<QString, QString
 QString styleSombreEvenement(const QString &clair)
 {
     static const QHash<QString, QString> bg = {
-        { "#f5f3ef", "#111823" }, { "#ffffff", "#1a2433" }, { "#faf8f5", "#1e2a3a" },
-        { "#eef1f5", "#263447" }, { "#eef3f9", "#243349" }, { "#dce9f7", "#2b4468" },
-        { "#fdecea", "#3a2226" }, { "#c9c4bb", "#44546a" },
-        { "#d4f0dc", "#1f4d33" }, { "#d6e8fb", "#1f3f66" }, { "#fdf0c4", "#5a4a14" },
-        { "#fbd9c3", "#5e3a22" }, { "#e1e4e8", "#3a4452" }, { "#fbdcdc", "#4a2326" } };
+        { "#f5f1e8", "#111823" }, { "#ffffff", "#1a2433" }, { "#fffdf9", "#1a2433" }, { "#fbf8f1", "#1e2a3a" },
+        { "#efe6d6", "#263447" }, { "#eef1f4", "#243349" }, { "#dde3e9", "#2b4468" },
+        { "#f4dfe2", "#2b4468" }, { "#fbeeef", "#3a2226" }, { "#c9bfa8", "#44546a" },
+        { "#e6dfcc", "#263447" },
+        { "#dcebdd", "#1f4d33" }, { "#dde5ec", "#1f3f66" }, { "#f3e8cf", "#5a4a14" },
+        { "#f6dfcb", "#5e3a22" }, { "#e9e5da", "#3a4452" }, { "#f8e0dd", "#4a2326" } };
     static const QHash<QString, QString> selBg = {
-        { "#dce9f7", "#2b4468" }, { "#17375e", "#2f5f9a" } };
+        { "#f4dfe2", "#2b4468" }, { "#1f3a4d", "#2f5f9a" } };
     static const QHash<QString, QString> text = {
-        { "#17375e", "#8fb8e8" }, { "#1c2b3a", "#e3e9f0" }, { "#4a5a6b", "#aab6c4" },
-        { "#6b7785", "#8a97a6" }, { "#4b5563", "#cbd2da" }, { "#1e7e3e", "#7fd9a0" },
-        { "#1f5fa8", "#8fc0f5" }, { "#a07a00", "#f0cf6a" }, { "#b4531a", "#f5b184" },
-        { "#b5bcc5", "#5b6776" }, { "#c0392b", "#ff7a6b" }, { "#b42318", "#ff8a80" } };
+        { "#1f3a4d", "#8fb8e8" }, { "#1f2933", "#e3e9f0" }, { "#5f707d", "#8a97a6" },
+        { "#2e7d32", "#7fd9a0" }, { "#7a5f1e", "#f0cf6a" }, { "#a5521a", "#f5b184" },
+        { "#8a8375", "#5b6776" }, { "#c0392b", "#ff7a6b" }, { "#8b1e2d", "#ff7a6b" } };
     static const QHash<QString, QString> selText = {
-        { "#17375e", "#e3e9f0" }, { "#1c2b3a", "#e3e9f0" } };
+        { "#1f3a4d", "#e3e9f0" }, { "#1f2933", "#e3e9f0" } };
     static const QHash<QString, QString> border = {
-        { "#17375e", "#5f8fc9" }, { "#c0392b", "#e0584a" }, { "#c9c4bb", "#44546a" },
-        { "#d9d5ce", "#344258" }, { "#e3e0da", "#2a3647" }, { "#f0ede8", "#243041" } };
+        { "#1f3a4d", "#5f8fc9" }, { "#cdbf9f", "#344258" }, { "#eadfd0", "#2a3647" },
+        { "#dccfb0", "#2a3647" }, { "#ece4d0", "#243041" }, { "#e6dfcc", "#2a3647" } };
 
     static const QRegularExpression decl(QStringLiteral("(?<![\\w-])([a-z-]+)(\\s*:\\s*)([^;{}]*)"));
     QString out;
@@ -4863,50 +4990,13 @@ QString styleSombreEvenement(const QString &clair)
         "\nQCalendarWidget QAbstractItemView { alternate-background-color: #1e2a3a; }"
         "\nQScrollArea#scrollRightEvt, QScrollArea#scrollRightEvt > QWidget, QWidget#scrollContentsEvt { background: transparent; }"
         "\nQToolTip { background: #1a2433; color: #e3e9f0; border: 1px solid #344258; }"
-        "\nQProgressBar::chunk { background: #4f8fd6; border-radius: 4px; }\n");
+        "\nQProgressBar::chunk { background: #4f8fd6; border-radius: 4px; }"
+        "\nQPushButton#btnSupprimerEvt, QPushButton#btnSupprimerClientEvt { border: 1px solid #e0584a; }"
+        "\nQPushButton#btnSupprimerEvt:hover, QPushButton#btnSupprimerClientEvt:hover { background: #3a2226; }"
+        "\nQFrame#cardAVenirEvt { border-left: 4px solid #d0495b; }"
+        "\nQFrame#cardProgrammeEvt { border-left: 4px solid #6fb184; }"
+        "\nQFrame#cardPlanifieEvt { border-left: 4px solid #d9b36b; }\n");
     return out;
-}
-
-// Icône « PDF » dessinée (page blanche + bandeau rouge) pour les boutons « Exporter PDF »
-QIcon iconePdfEvenement()
-{
-    const int px = 24;
-    QPixmap pm(px * 2, px * 2);
-    pm.setDevicePixelRatio(2.0);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setRenderHint(QPainter::TextAntialiasing);
-    QPainterPath page;                                      // page avec coin plié
-    page.moveTo(5, 1.5);
-    page.lineTo(15.5, 1.5);
-    page.lineTo(20, 6);
-    page.lineTo(20, 21.5);
-    page.quadTo(20, 22.5, 19, 22.5);
-    page.lineTo(5, 22.5);
-    page.quadTo(4, 22.5, 4, 21.5);
-    page.lineTo(4, 2.5);
-    page.quadTo(4, 1.5, 5, 1.5);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#ffffff"));
-    p.drawPath(page);
-    p.setBrush(QColor("#d9d5ce"));                          // pli
-    QPainterPath fold;
-    fold.moveTo(15.5, 1.5);
-    fold.lineTo(15.5, 6);
-    fold.lineTo(20, 6);
-    fold.closeSubpath();
-    p.drawPath(fold);
-    p.setBrush(QColor("#c0392b"));                          // bandeau « PDF »
-    p.drawRoundedRect(QRectF(2, 11, 17, 8), 1.5, 1.5);
-    QFont f;
-    f.setPixelSize(7);
-    f.setBold(true);
-    p.setFont(f);
-    p.setPen(QColor("#ffffff"));
-    p.drawText(QRectF(2, 11, 17, 8), Qt::AlignCenter, QStringLiteral("PDF"));
-    p.end();
-    return QIcon(pm);
 }
 
 // nom de fichier sûr : lettres / chiffres, le reste devient « _ »
@@ -5006,6 +5096,18 @@ void MainWindow::initialiserModuleEvenement()
         actionsEvenement->addWidget(ui->btnCalendrierEvt);
     }
 
+    // Présentation commune à tous les modules (modèle : Employés) : titre de page dans une carte crème,
+    // panneaux avec « titre + filet », tableaux dans une carte. Le style vient de styleFondEvenement().
+    for (const char *nomLayout : {"layout4Evt", "layout36Evt", "parTypeLayoutTitlesEvt",
+                                  "parLieuLayoutTitlesEvt", "clientsTitlesEvt"})
+        if (auto *l = ui->PEvenement->findChild<QBoxLayout *>(nomLayout))
+            Charte::regrouperEnCarte(l, "carteTitreEvt");
+    for (QLabel *titre : {ui->lblFicheTitleEvt, ui->lblCalTitleEvt, ui->lblJourTitleEvt,
+                          ui->lblChartTypeTitleEvt, ui->lblLieuxTitleEvt})
+        Charte::ajouterFilet(titre, false, "filetEvt");
+    Charte::envelopperDansCarte(ui->tableEventsEvt, "Liste des événements", false, "filetEvt");
+    Charte::envelopperDansCarte(ui->tableClientsEvt, "Liste des clients", false, "filetEvt");
+
     const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
     const QString role = m_employeConnecte.poste();
     appliquerSidebarAtelier(ui->sidebarEvt, ui->lblLogoEvt, ui->lblUserNameEvt, ui->lblUserRoleEvt,
@@ -5070,10 +5172,6 @@ void MainWindow::initialiserModuleEvenement()
     connect(ui->btnOuvrirFicheEvt,       &QPushButton::clicked,           this, &MainWindow::ouvrirEvenementDuJour);
 
     // Exports PDF : bon de reservation (evenement selectionne / client selectionne) et liste des clients
-    for (QPushButton *b : { ui->btnExportPdfEvt, ui->btnExportPdfEventsEvt }) {
-        b->setIcon(iconePdfEvenement());
-        b->setIconSize(QSize(20, 20));
-    }
     connect(ui->btnExportPdfEventsEvt, &QPushButton::clicked, this, &MainWindow::exporterBonReservationEvenement);
     connect(ui->btnExportPdfEvt,       &QPushButton::clicked, this, &MainWindow::exporterBonReservationClient);
     connect(ui->btnTousClientsEvt,     &QPushButton::clicked, this, &MainWindow::onTousLesClientsEvenement);
@@ -5100,12 +5198,12 @@ void MainWindow::initialiserModuleEvenement()
         QSettings().setValue("evenements/themeSombre", sombre);
     });
 
-    // Liaison client : colonne EVENEMENT.ID_CLIENT (creee si besoin) ; sinon la liste est desactivee
+    // Le modele relationnel valide n'a pas de relation Evenement - Client (pas de colonne EVENEMENT.ID_CLIENT) :
+    // le choix d'un client dans la fiche d'evenement n'est donc pas propose.
     if (!Evenement::liaisonClientDisponible()) {
-        ui->comboClientFormEvt->setEnabled(false);
-        ui->btnNouveauClientEvt->setEnabled(false);
-        ui->comboClientFormEvt->setToolTip("Liaison client indisponible : exécutez le script "
-                                           "Evenements/ajout_client_evenement.sql dans la base Oracle.");
+        ui->lblFClientEvt->hide();
+        ui->comboClientFormEvt->hide();
+        ui->btnNouveauClientEvt->hide();
     }
 
     // A chaque retour sur cette page : menu lateral sur "Evenements", tableau de bord, et donnees
@@ -5410,7 +5508,7 @@ void MainWindow::majLieuxEvenement()
     std::stable_sort(order.begin(), order.end(), [&](const QString &a, const QString &b) { return n[a] > n[b]; });
     ui->listLieuxEvt->clear();
     for (const QString &l : order)
-        ui->listLieuxEvt->addItem(QString("📍  %1   ·   %2 événement%3").arg(l).arg(n[l]).arg(n[l] > 1 ? "s" : ""));
+        ui->listLieuxEvt->addItem(QString("%1   ·   %2 événement%3").arg(l).arg(n[l]).arg(n[l] > 1 ? "s" : ""));
 }
 
 QDate MainWindow::dateInitialeCalendrierEvenement() const
@@ -5431,8 +5529,8 @@ void MainWindow::majMarquesCalendrierEvenement()
 {
     ui->calendarEvt->setDateTextFormat(QDate(), QTextCharFormat());   // efface tout
     QTextCharFormat fmt;
-    fmt.setBackground(QColor(m_themeSombreEvenement ? "#2b4468" : "#dce9f7"));
-    fmt.setForeground(QColor(m_themeSombreEvenement ? "#cfe3fa" : "#17375e"));
+    fmt.setBackground(QColor(m_themeSombreEvenement ? "#2b4468" : "#F4DFE2"));
+    fmt.setForeground(QColor(m_themeSombreEvenement ? "#cfe3fa" : "#1F3A4D"));
     fmt.setFontWeight(QFont::Bold);
     for (const Evenement &e : m_evenements) {
         const QDate d = e.date();
@@ -5455,37 +5553,52 @@ QString MainWindow::styleFondEvenement() const
         "\nQScrollArea#scrollEvenement > QWidget { background: transparent; }"
         "\nQScrollArea#scrollRightEvt, QScrollArea#scrollRightEvt > QWidget, QScrollArea#scrollRightEvt > QWidget > QWidget,"
         " QWidget#scrollContentsEvt { background: transparent; }");
-    const QString titres = QStringLiteral(
+    // titres de page : posés dans une carte (carteTitreEvt, voir initialiserModuleEvenement)
+    const QString titresPage = QStringLiteral(
         "QLabel#lblTitleEvt, QLabel#lblClientsPageTitleEvt, QLabel#lblCalPageTitleEvt, QLabel#lblTypePageTitleEvt,"
-        " QLabel#lblLieuPageTitleEvt, QLabel#lblSubtitleEvt, QLabel#lblCalPageSubtitleEvt, QLabel#lblTypePageSubtitleEvt,"
-        " QLabel#lblLieuPageSubtitleEvt, QLabel#lblClientsPageSubtitleEvt, QLabel#lblTriEvt, QLabel#lblNbClientsEvt");
-    const QString sousTitres = QStringLiteral(
+        " QLabel#lblLieuPageTitleEvt");
+    const QString sousTitresPage = QStringLiteral(
         "QLabel#lblSubtitleEvt, QLabel#lblCalPageSubtitleEvt, QLabel#lblTypePageSubtitleEvt, QLabel#lblLieuPageSubtitleEvt,"
-        " QLabel#lblClientsPageSubtitleEvt, QLabel#lblTriEvt, QLabel#lblNbClientsEvt");
+        " QLabel#lblClientsPageSubtitleEvt");
+    // petites étiquettes posées directement sur la photo (« Trier par », nombre de clients)
+    const QString puces = QStringLiteral("QLabel#lblTriEvt, QLabel#lblNbClientsEvt");
+    // titre de page : identique à celui de tous les autres modules (carte crème, Playfair Display gras 20 pt marine,
+    // sous-titre Lato gras 9 pt gris-bleu), quel que soit le thème clair / sombre de la page
+    const QString styleTitreCharte =
+        "\nQFrame#carteTitreEvt { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }\n"
+        + titresPage + " { background: transparent; color: #1F3A4D; font-family: \"Playfair Display\";"
+                       " font-size: 20pt; font-weight: 700; }\n"
+        + sousTitresPage + " { background: transparent; color: #5F707D; font-family: \"Lato\";"
+                           " font-size: 9pt; font-weight: 700; }";
     if (m_themeSombreEvenement) {
-        qss += "\nQFrame#sidebarEvt { background: rgba(17, 24, 35, 175); }\n" + titres
-             + " { background: rgba(17, 24, 35, 190); color: #e3e9f0; border-radius: 8px; padding: 2px 10px; }";
+        qss += "\nQFrame#sidebarEvt { background: rgba(17, 24, 35, 175); }"
+               "\nQFrame#filetEvt { background: #3A4A5E; border: none; min-height: 1px; max-height: 1px; }"
+             + styleTitreCharte + "\n"
+             + puces + " { background: rgba(17, 24, 35, 190); color: #e3e9f0; border-radius: 8px; padding: 2px 10px; }";
         return qss + QLatin1Char('\n');
     }
     qss += "\nQFrame#sidebarEvt { background: rgba(23, 55, 94, 185); }"
-           // titres et sous-titres posés sur la photo : pastille crème translucide pour rester lisibles
-           "\n" + titres + " { background: rgba(255, 252, 247, 215); border-radius: 8px; padding: 2px 10px; }"
-           // textes posés directement sur la photo : plus foncés et plus gras pour rester lisibles
-           "\n" + sousTitres + " { color: #1c2b3a; font-weight: 700; }"
-           // cartes : crème légèrement translucide
-           "\nQFrame[cssClass=\"card\"] { background: rgba(255, 252, 247, 235); }"
-           // fiche (panneau de droite) : vitre claire, bordure fine, étiquettes en gras
-           "\nQFrame#frameFicheEvt { background: rgba(255, 252, 247, 225); border: 1px solid rgba(255, 255, 255, 200); }"
-           "\nQLabel#lblFicheTitleEvt, QLabel#lblFNomEvt, QLabel#lblFTypeEvt, QLabel#lblFStatutEvt, QLabel#lblFDateEvt,"
+           // titre + sous-titre de la page : carte crème (comme les cartes du module Employés)
+           + styleTitreCharte +
+           // filet qui suit le titre d'une carte
+           "\nQFrame#filetEvt { background: #E2D5BF; border: none; min-height: 1px; max-height: 1px; }"
+           // petites étiquettes posées sur la photo : pastille crème pour rester lisibles
+           "\n" + puces + " { background: rgba(255, 252, 247, 215); border-radius: 8px; padding: 2px 10px;"
+           " color: #1F2933; font-weight: 700; }"
+           // cartes : crème plein, comme les cartes d'Employés
+           "\nQFrame[cssClass=\"card\"] { background: #FFFDF9; }"
+           // fiche (panneau de droite)
+           "\nQFrame#frameFicheEvt { background: #FFFDF9; border: 1px solid #EADFD0; }"
+           "\nQLabel#lblFNomEvt, QLabel#lblFTypeEvt, QLabel#lblFStatutEvt, QLabel#lblFDateEvt,"
            " QLabel#lblFHeureEvt, QLabel#lblFLieuEvt, QLabel#lblFCapaciteEvt, QLabel#lblFClientEvt, QLabel#lblFDescEvt,"
-           " QLabel#lblFImageEvt, QLabel#lblFAfficheEvt { color: #1c2b3a; font-weight: 700; }"
+           " QLabel#lblFImageEvt, QLabel#lblFAfficheEvt { color: #5F707D; font-weight: 700; }"
            // champs : crème
            "\nQLineEdit, QComboBox, QDateEdit, QTimeEdit, QSpinBox#spinCapaciteEvt, QPlainTextEdit { background: rgba(253, 249, 243, 240); }"
            // tableaux : corps transparent (la photo se voit sous les lignes), lignes crème
            "\nQTableWidget { background: transparent; alternate-background-color: rgba(250, 244, 236, 235); }"
            "\nQTableWidget::item { background: rgba(255, 252, 247, 235); }"
            "\nQTableWidget::item:alternate { background: rgba(250, 244, 236, 235); }"
-           "\nQTableWidget::item:selected { background: #dce9f7; color: #1c2b3a; }";
+           "\nQTableWidget::item:selected { background: #F4DFE2; color: #1F2933; }";
     return qss + QLatin1Char('\n');
 }
 
@@ -5552,7 +5665,7 @@ void MainWindow::viderFicheEvenement()
     ui->comboClientFormEvt->setCurrentIndex(0);
     ui->textDescriptionEvt->clear();
     definirApercuEvenement(QString());
-    ui->lblFicheTitleEvt->setText("📅  Fiche événement");
+    ui->lblFicheTitleEvt->setText("Fiche événement");
     majAfficheEvenementUi();
 }
 
@@ -5571,7 +5684,7 @@ void MainWindow::remplirFicheEvenement(const Evenement &e)
     ui->textDescriptionEvt->setPlainText(e.description());
     m_imageEvenementCourante = e.imageAffiche();
     definirApercuEvenement(m_imageEvenementCourante);
-    ui->lblFicheTitleEvt->setText(QString("📅  Fiche événement  #%1").arg(e.id()));
+    ui->lblFicheTitleEvt->setText(QString("Fiche événement  #%1").arg(e.id()));
     if (d.isValid())
         ui->calendarEvt->setSelectedDate(d);
     majAfficheEvenementUi();
@@ -5603,7 +5716,7 @@ void MainWindow::definirApercuEvenement(const QString &path)
         ui->btnChoisirImageEvt->setText(QFileInfo(path).fileName());
     } else {
         ui->lblImagePreviewEvt->setPixmap(QPixmap());
-        ui->lblImagePreviewEvt->setText("🖼");
+        ui->lblImagePreviewEvt->setText("Photo");
         ui->btnChoisirImageEvt->setText("Choisir une image…");
     }
 }
@@ -5692,7 +5805,7 @@ void MainWindow::majListeJourEvenement()
 
     ui->listJourEvt->clear();
     for (const Evenement &e : day) {
-        auto *it = new QListWidgetItem(QString("%1  ·  %2\n📍 %3   —   %4").arg(e.heure(), e.nom(), e.lieu(), e.statut()));
+        auto *it = new QListWidgetItem(QString("%1  ·  %2\n%3   —   %4").arg(e.heure(), e.nom(), e.lieu(), e.statut()));
         it->setData(Qt::UserRole, e.id());
         ui->listJourEvt->addItem(it);
     }
@@ -5746,7 +5859,7 @@ void MainWindow::onAjouterEvenementClicked()
 {
     ui->tableEventsEvt->clearSelection();
     viderFicheEvenement();
-    ui->lblFicheTitleEvt->setText("📅  Nouvel événement");
+    ui->lblFicheTitleEvt->setText("Nouvel événement");
     ui->lineNomEvt->setFocus();
 }
 
@@ -5776,7 +5889,7 @@ void MainWindow::modifierEvenement()
         QMessageBox::information(ui->PEvenement, "Modifier", "Sélectionnez d'abord un événement dans le tableau.");
         return;
     }
-    ui->lblFicheTitleEvt->setText(QString("✏️  Modification  #%1").arg(m_idEvenementCourant));
+    ui->lblFicheTitleEvt->setText(QString("Modification  #%1").arg(m_idEvenementCourant));
 }
 
 void MainWindow::supprimerEvenement()
@@ -5861,7 +5974,7 @@ bool MainWindow::sauvegarderFicheEvenement(bool silencieux)
     m_idEvenementCourant = e.id();
     chargerEvenements();
     rafraichirEvenements(e.id());
-    ui->lblFicheTitleEvt->setText(QString("📅  Fiche événement  #%1").arg(e.id()));
+    ui->lblFicheTitleEvt->setText(QString("Fiche événement  #%1").arg(e.id()));
     if (silencieux)
         return true;
     QMessageBox::information(ui->PEvenement, "Enregistré", "L'événement a été enregistré avec succès.");
@@ -6301,7 +6414,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
         pages.push_back({ start, r });
     }
 
-    const QColor navy("#17375e"), ink("#1c2b3a"), grey("#6b7785"), line("#e3e0da"), alt("#faf8f5");
+    const QColor navy("#1F3A4D"), ink("#1F2933"), grey("#5F707D"), line("#EADFD0"), alt("#FBF8F1");
     const QString stamp = QDateTime::currentDateTime().toString("dd/MM/yyyy 'à' HH:mm");
 
     for (int pg = 0; pg < pages.size(); ++pg) {
@@ -6311,7 +6424,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
         p.setPen(Qt::NoPen);                                  // --- bandeau de titre ---
         p.setBrush(navy);
         p.drawRect(QRectF(0, 0, pageW, mm(22)));
-        p.setBrush(QColor("#9b2335"));
+        p.setBrush(QColor("#8B1E2D"));
         p.drawRect(QRectF(0, mm(22), pageW, mm(1.2)));
         QFont tf = base; tf.setPointSizeF(20); tf.setBold(true);
         p.setFont(tf);
@@ -6320,7 +6433,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
                    "Liste de tous les clients");
         QFont sf = base; sf.setPointSizeF(10);
         p.setFont(sf);
-        p.setPen(QColor("#b7c6d9"));
+        p.setPen(QColor("#D9CFB8"));
         p.drawText(QRectF(margin, 0, tableW, mm(22)), Qt::AlignVCenter | Qt::AlignRight,
                    "SmartStitch — Gestion des événements");
 
@@ -6367,7 +6480,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
                 p.drawPixmap(ph.topLeft() - QPointF((px.width() - ph.width()) / 2, (px.height() - ph.height()) / 2), px);
             } else {
                 p.setPen(Qt::NoPen);
-                p.setBrush(QColor("#dce9f7"));
+                p.setBrush(QColor("#F4DFE2"));
                 p.drawPath(circle);
                 QString ini;
                 for (const QString &w : c.nom.split(' ', Qt::SkipEmptyParts))
@@ -6503,15 +6616,15 @@ bool MainWindow::ecrireBonReservationPdf(const QString &path, const QVector<Even
         return f;
     };
 
-    const QColor navy("#17375e"), red("#9b2335"), ink("#1c2b3a"), grey("#6b7785"),
-                 line("#e3e0da"), cream("#faf8f5");
+    const QColor navy("#1F3A4D"), red("#8B1E2D"), ink("#1F2933"), grey("#5F707D"),
+                 line("#EADFD0"), cream("#FBF8F1");
     const QLocale fr(QLocale::French, QLocale::France);
-    const QPixmap logo(QStringLiteral(":/evenements/logo_evenements.png"));
+    const QPixmap logo(QStringLiteral(":/matieres/images/logo_atelier.png"));
     const QString issued = QDateTime::currentDateTime().toString("dd/MM/yyyy");
 
     static const QHash<QString, QColor> statutColor = {
-        { "Programmé", QColor("#2f6fb0") }, { "Planifié", QColor("#7a4fb5") },
-        { "Terminé", QColor("#6b7785") },   { "Annulé", QColor("#b42318") }
+        { "Programmé", QColor("#4F7857") }, { "Planifié", QColor("#C9A66B") },
+        { "Terminé", QColor("#8A8375") },   { "Annulé", QColor("#C0392B") }
     };
 
     const QStringList conditions = {
@@ -6572,7 +6685,7 @@ bool MainWindow::ecrireBonReservationPdf(const QString &path, const QVector<Even
         p.setPen(Qt::white);
         p.drawText(QRectF(margin, mm(9), cw, mm(14)), Qt::AlignVCenter | Qt::AlignRight, "BON DE RÉSERVATION");
         p.setFont(font(11));
-        p.setPen(QColor("#b7c6d9"));
+        p.setPen(QColor("#D9CFB8"));
         p.drawText(QRectF(margin, mm(24), cw, mm(8)), Qt::AlignVCenter | Qt::AlignRight, "N° " + ref);
 
         // ---------- sous-en-tête ----------
@@ -6608,7 +6721,7 @@ bool MainWindow::ecrireBonReservationPdf(const QString &path, const QVector<Even
             p.drawPixmap(ph.topLeft() - QPointF((px.width() - ph.width()) / 2, (px.height() - ph.height()) / 2), px);
         } else {
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor("#dce9f7"));
+            p.setBrush(QColor("#F4DFE2"));
             p.drawPath(circle);
             QString ini;
             for (const QString &w : client.split(' ', Qt::SkipEmptyParts))
@@ -6679,7 +6792,7 @@ bool MainWindow::ecrireBonReservationPdf(const QString &path, const QVector<Even
                 p.setFont(font(10, true));
                 const qreal bw = QFontMetricsF(p.font(), &pdf).horizontalAdvance(s) + mm(8), bh = mm(6.5);
                 p.setPen(Qt::NoPen);
-                p.setBrush(statutColor.value(e.statut(), QColor("#6b7785")));
+                p.setBrush(statutColor.value(e.statut(), QColor("#8A8375")));
                 const QRectF br(vr.left(), yy + (rowH - bh) / 2, bw, bh);
                 p.drawRoundedRect(br, bh / 2, bh / 2);
                 p.setPen(Qt::white);
@@ -6880,7 +6993,7 @@ void MainWindow::onAfficheEvenementTerminee(int idEvenement, const QImage &affic
         QMessageBox::warning(ui->PEvenement, "Affiche par IA",
                              QString("L'IA n'a pas pu générer le visuel :\n%1\n\n"
                                      "Une version locale (sans IA) a été créée à la place. "
-                                     "Vérifiez les paramètres de l'IA (bouton ⚙) puis cliquez sur « Régénérer ».")
+                                     "Vérifiez les paramètres de l'IA (bouton « Réglages IA ») puis cliquez sur « Régénérer ».")
                                  .arg(message));
     }
     if (const Evenement *e = trouverEvenementParId(idEvenement))
@@ -6895,8 +7008,8 @@ void MainWindow::montrerAfficheEvenement(const Evenement &e)
         return;
     const bool ia = QSettings().value(QString("evenements/affiches/%1/mode").arg(e.id())).toString() == QLatin1String("ia");
     const QString modeText = ia
-        ? "✨  Affiche générée par l'IA à partir des informations de l'événement."
-        : "Version locale (sans IA). Configurez la clé API (bouton ⚙) pour utiliser l'IA.";
+        ? "Affiche générée par l'IA à partir des informations de l'événement."
+        : "Version locale (sans IA). Configurez la clé API (bouton « Réglages IA ») pour utiliser l'IA.";
     PosterViewerDialog dlg(img, e.nom(), modeText, ui->PEvenement);
     const int id = e.id();
     connect(&dlg, &PosterViewerDialog::regenerateRequested, this, [this, id]() {
@@ -6939,10 +7052,10 @@ void MainWindow::majAfficheEvenementUi()
             QPixmap(path).scaled(56, 84, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
     } else {
         ui->lblAffichePreviewEvt->setPixmap(QPixmap());
-        ui->lblAffichePreviewEvt->setText("🖼");
+        ui->lblAffichePreviewEvt->setText("Affiche");
     }
-    ui->btnGenererAfficheEvt->setText(enCours ? "✖  Annuler la génération"
-                                              : (existe ? "✨  Régénérer l'affiche" : "✨  Générer l'affiche"));
+    ui->btnGenererAfficheEvt->setText(enCours ? "Annuler la génération"
+                                              : (existe ? "Régénérer l'affiche" : "Générer l'affiche"));
     ui->btnVoirAfficheEvt->setEnabled(existe);
 
     QString status;

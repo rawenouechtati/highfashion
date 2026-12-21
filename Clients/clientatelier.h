@@ -23,7 +23,7 @@ public:
     static bool afficher(QSqlQuery &q);
     static QString genererCode();                    // code d'accès aléatoire (6 chiffres, unique)
     static bool codeExiste(const QString &code);
-    static void preparerBase();                      // colonne code_acces + codes manquants
+    static void preparerBase();                      // donne un code d acces aux clients qui n en ont pas
 
     QString derniereErreur() const { return erreur; }
 

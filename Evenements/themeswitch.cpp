@@ -125,8 +125,8 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
 
     // --- cadre (mêmes couleurs que les boutons voisins, selon le thème) ---
     const QColor surface = mix(QColor("#ffffff"), QColor("#1a2433"), t);
-    const QColor border  = mix(QColor("#17375e"), QColor("#5f8fc9"), t);
-    const QColor text    = mix(QColor("#17375e"), QColor("#e3e9f0"), t);
+    const QColor border  = mix(QColor("#1F3A4D"), QColor("#5f8fc9"), t);
+    const QColor text    = mix(QColor("#1F3A4D"), QColor("#e3e9f0"), t);
     p.setPen(QPen(border, 1));
     p.setBrush(surface);
     p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);

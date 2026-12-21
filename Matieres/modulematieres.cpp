@@ -140,15 +140,7 @@ void ModuleMatieres::construirePages()
     auto *dashboard = new ::DashboardPage(db_);
     materials_ = new ::MaterialsPage(db_);
     movements_ = new ::MovementsPage(db_);
-    auto *categories = new ::CategoriesPage(db_);
-    auto *suppliers = new ::SuppliersPage(db_);
     auto *notifications = new ::NotificationsPage(db_);
-
-    referencePage_ = new QWidget;
-    auto *referenceLayout = new QVBoxLayout(referencePage_);
-    referenceLayout->setContentsMargins(0, 0, 0, 0);
-    referenceLayout->addWidget(categories, 1);
-    referenceLayout->addWidget(suppliers, 1);
 
     tabs_ = new QTabWidget;
     tabs_->setObjectName("sections");
@@ -156,11 +148,9 @@ void ModuleMatieres::construirePages()
     tabs_->addTab(dashboard, tr("Tableau de bord"));
     tabs_->addTab(materials_, tr("Matières premières"));
     tabs_->addTab(movements_, tr("Mouvements de stock"));
-    tabs_->addTab(referencePage_, tr("Catégories et fournisseurs"));
 
     for (PageBase *page : {static_cast<PageBase *>(dashboard), static_cast<PageBase *>(materials_),
-                            static_cast<PageBase *>(movements_), static_cast<PageBase *>(categories),
-                            static_cast<PageBase *>(suppliers), static_cast<PageBase *>(notifications)}) {
+                            static_cast<PageBase *>(movements_), static_cast<PageBase *>(notifications)}) {
         connectPage(page);
     }
 
@@ -194,7 +184,7 @@ void ModuleMatieres::showPage(int index)
         showNotifications();
         return;
     }
-    if (index >= PgDashboard && index <= PgReference) {
+    if (index >= PgDashboard && index <= PgMovements) {
         tabs_->setCurrentIndex(index);
         stack_->setCurrentWidget(tabs_);
     }

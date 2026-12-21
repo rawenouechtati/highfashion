@@ -146,68 +146,16 @@ QVector<Article> Article::tous(QString *erreur)
 
 bool Article::tableAccessible(QString *erreur)
 {
-    // Compatibilite avec les anciennes installations Oracle : on complete uniquement les
-    // colonnes du modele article identifiees comme manquantes. Les autres erreurs restent visibles.
-    const QList<QPair<QString, QString>> colonnesCompatibles = {
-        {"DATE_ARTICLE", "DATE"},
-        {"ID_SERVICE", "NUMBER"},
-        {"STATUT", "VARCHAR2(20) DEFAULT 'Disponible'"},
-        {"CATEGORIE", "VARCHAR2(50)"},
-        {"ORIGINE", "VARCHAR2(500)"}
-    };
-
-    for (int tentative = 0; tentative <= colonnesCompatibles.size(); ++tentative) {
-        QSqlQuery q;
-        if (q.exec("SELECT " LISTE_COLONNES " FROM ARTICLE WHERE 1 = 0")) return true;
-
-        const QString selectError = q.lastError().text();
-        if (!selectError.contains("ORA-00904", Qt::CaseInsensitive)) {
-            if (erreur) *erreur = selectError;
-            return false;
-        }
-
-        QString colonneAbsente;
-        QString typeColonne;
-        for (const auto &colonne : colonnesCompatibles) {
-            if (selectError.contains(colonne.first, Qt::CaseInsensitive)) {
-                colonneAbsente = colonne.first;
-                typeColonne = colonne.second;
-                break;
-            }
-        }
-        if (colonneAbsente.isEmpty()) {
-            if (erreur) *erreur = selectError;
-            return false;
-        }
-
-        QSqlQuery existe;
-        existe.prepare("SELECT COUNT(*) FROM USER_TAB_COLUMNS "
-                       "WHERE TABLE_NAME = 'ARTICLE' AND COLUMN_NAME = :columnName");
-        existe.bindValue(":columnName", colonneAbsente);
-        if (!existe.exec() || !existe.next()) {
-            if (erreur) *erreur = existe.lastError().text();
-            return false;
-        }
-
-        if (existe.value(0).toInt() == 0) {
-            QSqlQuery alter;
-            const QString sql = QString("ALTER TABLE ARTICLE ADD (%1 %2)")
-                                    .arg(colonneAbsente, typeColonne);
-            if (!alter.exec(sql)) {
-                if (erreur) *erreur = alter.lastError().text();
-                return false;
-            }
-        } else {
-            // La colonne existe dans le dictionnaire : l'erreur ne correspond pas à une
-            // colonne manquante dans le schéma visible par cette connexion.
-            if (erreur) *erreur = selectError;
-            return false;
-        }
-    }
-
+    // La table ARTICLE est creee par le script SQL de l'equipe (modele relationnel valide). Le programme
+    // ne modifie jamais la structure des tables (aucun ALTER TABLE) : on verifie seulement qu'elle est lisible.
     QSqlQuery q;
     if (q.exec("SELECT " LISTE_COLONNES " FROM ARTICLE WHERE 1 = 0")) return true;
-    if (erreur) *erreur = q.lastError().text();
+    if (erreur) {
+        *erreur = q.lastError().text();
+        if (erreur->contains("ORA-00904", Qt::CaseInsensitive) || erreur->contains("ORA-00942", Qt::CaseInsensitive))
+            *erreur += "\n\nLa table ARTICLE de la base ne correspond pas au script SQL de l'equipe : "
+                       "recreez la base avec le dernier script (smartstitch_base_v7.sql).";
+    }
     return false;
 }
 

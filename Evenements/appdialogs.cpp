@@ -111,7 +111,7 @@ ClientDialog::ClientDialog(const QString &title, QWidget *parent)
     lay->addWidget(fieldLabel(QStringLiteral("Photo (facultatif, conservée sur ce PC)"), this));
     auto *row = new QHBoxLayout;
     row->setSpacing(8);
-    m_preview = new QLabel(QStringLiteral("🖼"), this);
+    m_preview = new QLabel(QStringLiteral("Photo"), this);
     m_preview->setProperty("cssClass", "imagePreview");
     m_preview->setAlignment(Qt::AlignCenter);
     m_preview->setFixedSize(56, 56);
@@ -128,8 +128,8 @@ ClientDialog::ClientDialog(const QString &title, QWidget *parent)
     lay->addSpacing(8);
     auto *btns = new QHBoxLayout;
     btns->setSpacing(10);
-    auto *ok = primaryButton(QStringLiteral("💾  Enregistrer"), this);
-    auto *cancel = plainButton(QStringLiteral("✖  Annuler"), this);
+    auto *ok = primaryButton(QStringLiteral("Enregistrer"), this);
+    auto *cancel = plainButton(QStringLiteral("Annuler"), this);
     btns->addWidget(ok);
     btns->addWidget(cancel);
     lay->addLayout(btns);
@@ -166,7 +166,7 @@ void ClientDialog::updatePreview()
         m_btnRetirer->setEnabled(true);
     } else {
         m_preview->setPixmap(QPixmap());
-        m_preview->setText(QStringLiteral("🖼"));
+        m_preview->setText(QStringLiteral("Photo"));
         m_btnPhoto->setText(QStringLiteral("Choisir une photo…"));
         m_btnRetirer->setEnabled(false);
     }
@@ -227,8 +227,8 @@ PosterViewerDialog::PosterViewerDialog(const QImage &poster, const QString &even
 
     auto *btns = new QHBoxLayout;
     btns->setSpacing(10);
-    auto *save = primaryButton(QStringLiteral("💾  Enregistrer sous…"), this);
-    auto *regen = plainButton(QStringLiteral("🔄  Régénérer"), this);
+    auto *save = primaryButton(QStringLiteral("Enregistrer sous…"), this);
+    auto *regen = plainButton(QStringLiteral("Régénérer"), this);
     auto *close = plainButton(QStringLiteral("OK"), this);
     btns->addWidget(save);
     btns->addWidget(regen);
@@ -308,8 +308,8 @@ AiSettingsDialog::AiSettingsDialog(QWidget *parent)
     lay->addSpacing(8);
     auto *btns = new QHBoxLayout;
     btns->setSpacing(10);
-    auto *ok = primaryButton(QStringLiteral("💾  Enregistrer"), this);
-    auto *cancel = plainButton(QStringLiteral("✖  Annuler"), this);
+    auto *ok = primaryButton(QStringLiteral("Enregistrer"), this);
+    auto *cancel = plainButton(QStringLiteral("Annuler"), this);
     btns->addWidget(ok);
     btns->addWidget(cancel);
     lay->addLayout(btns);

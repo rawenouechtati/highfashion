@@ -23,7 +23,7 @@
 namespace {
 
 const char *kMarine = "#1F3A4D";
-const char *kBordeaux = "#8B1E2F";
+const char *kBordeaux = "#8B1E2D";
 const char *kVert = "#4F7857";
 const char *kGris = "#8A8375";
 
@@ -416,7 +416,19 @@ QColor Atelier3D::couleurAccent(int poste) const
 // ------------------------------------------------------------------------------------
 QRectF Atelier3D::zoneScene() const
 {
-    return QRectF(0, 0, width(), qMax(60, height() - kHauteurBandeau - 8));
+    const int reserve = m_bandeauExterne ? 0 : kHauteurBandeau + 8;   // bandeau au-dessus : toute la hauteur au plan
+    return QRectF(0, 0, width(), qMax(60, height() - reserve));
+}
+
+QFrame *Atelier3D::extraireBandeau()
+{
+    if (layout())
+        layout()->removeWidget(m_bandeau);
+    m_bandeau->setParent(nullptr);        // l'appelant le replace aussitôt dans sa propre mise en page
+    m_bandeauExterne = true;
+    m_distance = distanceAjustee(m_yaw, m_pitch, zoneScene()) / m_zoom;
+    update();
+    return m_bandeau;
 }
 
 void Atelier3D::preparerCamera(Camera &cam, qreal yaw, qreal pitch, qreal distance, const QRectF &zone,

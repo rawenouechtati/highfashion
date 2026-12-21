@@ -22,6 +22,13 @@ double valueOf(const Material &m);          // quantité x prix unitaire
 // --- unités
 QStringList defaultUnits();
 bool isIntUnit(const QString &unit);        // pièce, bobine... : quantités entières
+// La table MATIERE_PREMIERE enregistre l'unité sans accent (contrainte CK_MP_UNITE : metre, piece, boite...).
+QString unitToDb(const QString &unit);      // « mètre » -> « metre »
+QString unitFromDb(const QString &unit);    // « metre » -> « mètre »
+
+// --- identifiant : la clé primaire de la table est numérique (ID) ; l'écran affiche « MP-001 ».
+QString idLabel(qlonglong number);          // 7 -> « MP-007 »
+bool idNumber(const QString &label, qlonglong *out);   // « MP-007 » (ou « 7 ») -> 7 ; false si invalide
 
 // --- formatage (espaces comme séparateurs de milliers, virgule décimale)
 QString fmtNum(double n);
@@ -34,8 +41,9 @@ bool parseNum(const QString &text, double *out);   // accepte la virgule
 struct RawMaterial {
     QString id, nom, categorie, fournisseur, quantite, unite, seuil, prix;
 };
-Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idAlreadyUsed,
-                        const QStringList &categories, const QStringList &suppliers, Material *out);
+// La catégorie et le fournisseur sont de simples attributs de la matière (pas de table) : ils sont saisis
+// librement dans la fiche (lettres seulement), on ne les compare donc pas à une liste fermée.
+Errors validateMaterial(const RawMaterial &raw, bool isNew, bool idAlreadyUsed, Material *out);
 QString validateCategory(const QString &name, const QStringList &existing, const QString &ignore);
 Errors validateSupplier(const Supplier &s, const QStringList &existingNames, const QString &ignoreName);
 
