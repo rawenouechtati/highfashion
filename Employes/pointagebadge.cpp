@@ -326,6 +326,15 @@ void PointageBadge::sonderPorte(const QString &port)
 #endif
 }
 
+void PointageBadge::libererPort(const QString &port)
+{
+    m_portsRefuses.clear();                          // les autres cartes libres seront retestees
+    if (m_arduino->estConnecte() && Arduino::memePort(m_arduino->portUtilise(), port))
+        m_arduino->deconnecter();                    // arrete aussi un test en cours (signal etatChange)
+    if (m_lecteur->estConnecte() && Arduino::memePort(m_lecteur->portUtilise(), port))
+        m_lecteur->deconnecter();
+}
+
 void PointageBadge::poserQuestion()
 {
     m_sonde = Sonde::Question;
@@ -436,6 +445,8 @@ void PointageBadge::update_label()
     while (!(data = m_lecteur->read_from_arduino()).isEmpty()) {
         if (data == "READY")
             afficherEtatLecteur("Lecteur : prêt (" + m_lecteur->portUtilise() + ")", true);
+        else if (data == "PASSAGE")
+            emit borneDetectee(m_lecteur->portUtilise());
         else
             onLigneLecteur(QString::fromLatin1(data));
     }

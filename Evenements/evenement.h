@@ -28,6 +28,7 @@ struct ClientEvenement
 {
     int     id = 0;
     QString nom, prenom, email, telephone, niveau, statut;
+    QString codeAcces;                 // CLIENT.CODE_ACCES (genere par le module Clients) ; vide s'il n'existe pas encore
     QString nomComplet() const { return (prenom + QLatin1Char(' ') + nom).simplified(); }
 };
 

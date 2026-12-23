@@ -24,6 +24,7 @@ public:
     static QString genererCode();                    // code d'accès aléatoire (6 chiffres, unique)
     static bool codeExiste(const QString &code);
     static void preparerBase();                      // donne un code d acces aux clients qui n en ont pas
+    static QString codePourClient(int idClient);     // code d'accès du client ; généré et enregistré s'il n'en a pas encore
 
     QString derniereErreur() const { return erreur; }
 

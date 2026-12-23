@@ -4120,10 +4120,10 @@ QScrollArea#scrollEvenement { border: none; }
              <item>
               <widget class="QPushButton" name="btnExportPdfEventsEvt">
                <property name="text">
-                <string>Exporter PDF</string>
+                <string>Invitation PDF</string>
                </property>
                <property name="toolTip">
-                <string>Générer en PDF le bon de réservation du client invité à l'événement sélectionné</string>
+                <string>Générer l'invitation PDF de l'événement sélectionné : coordonnées du client choisi, informations de l'événement et code d'accès</string>
                </property>
                <property name="cursor">
                 <cursorShape>PointingHandCursor</cursorShape>
@@ -5103,6 +5103,20 @@ QScrollArea#scrollEvenement { border: none; }
  </widget>
 </item>
 <item row="11" column="0" rowspan="1" colspan="2">
+ <widget class="QLabel" name="lblBorneEvt">
+  <property name="text"><string>Borne : aucun événement sélectionné</string></property>
+  <property name="toolTip"><string>Entrées comptées par le capteur de la borne Arduino (maximum : la capacité de l'événement)</string></property>
+  <property name="wordWrap"><bool>true</bool></property>
+ </widget>
+</item>
+<item row="12" column="0" rowspan="1" colspan="2">
+ <widget class="QPushButton" name="btnBorneEvt">
+  <property name="text"><string>Connecter la borne…</string></property>
+  <property name="toolTip"><string>Choisir le port de la borne Arduino. Il est mémorisé pour les prochains lancements.</string></property>
+  <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+ </widget>
+</item>
+<item row="13" column="0" rowspan="1" colspan="2">
                      <widget class="QLabel" name="lblFClientEvt">
                       <property name="text">
                        <string>Client</string>
@@ -5112,7 +5126,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </property>
                      </widget>
                     </item>
-                    <item row="12" column="0" rowspan="1" colspan="2">
+                    <item row="14" column="0" rowspan="1" colspan="2">
                      <layout class="QHBoxLayout" name="layoutClientFormEvt" stretch="1,0">
                       <property name="spacing">
                        <number>8</number>
@@ -5151,7 +5165,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </item>
                      </layout>
                     </item>
-                    <item row="13" column="0" rowspan="1" colspan="2">
+                    <item row="15" column="0" rowspan="1" colspan="2">
                      <widget class="QLabel" name="lblFDescEvt">
                       <property name="text">
                        <string>Description</string>
@@ -5161,7 +5175,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </property>
                      </widget>
                     </item>
-                    <item row="14" column="0" rowspan="1" colspan="2">
+                    <item row="16" column="0" rowspan="1" colspan="2">
                      <widget class="QPlainTextEdit" name="textDescriptionEvt">
                       <property name="placeholderText">
                        <string>Description de l'événement…</string>
@@ -5177,7 +5191,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </property>
                      </widget>
                     </item>
-                    <item row="15" column="0" rowspan="1" colspan="2">
+                    <item row="17" column="0" rowspan="1" colspan="2">
                      <widget class="QLabel" name="lblFImageEvt">
                       <property name="text">
                        <string>Image / Affiche</string>
@@ -5187,7 +5201,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </property>
                      </widget>
                     </item>
-                    <item row="16" column="0" rowspan="1" colspan="2">
+                    <item row="18" column="0" rowspan="1" colspan="2">
                      <layout class="QHBoxLayout" name="layout34Evt" stretch="0,1">
                       <property name="spacing">
                        <number>8</number>
@@ -5241,7 +5255,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </item>
                      </layout>
                     </item>
-                    <item row="17" column="0" rowspan="1" colspan="2">
+                    <item row="19" column="0" rowspan="1" colspan="2">
                      <widget class="QLabel" name="lblFAfficheEvt">
                       <property name="text">
                        <string>Affiche (générée par l'IA)</string>
@@ -5251,7 +5265,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </property>
                      </widget>
                     </item>
-                    <item row="18" column="0" rowspan="1" colspan="2">
+                    <item row="20" column="0" rowspan="1" colspan="2">
                      <layout class="QHBoxLayout" name="layoutAfficheEvt" stretch="0,1">
                       <property name="spacing">
                        <number>10</number>
@@ -5358,7 +5372,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </item>
                      </layout>
                     </item>
-                    <item row="19" column="0" rowspan="1" colspan="1">
+                    <item row="21" column="0" rowspan="1" colspan="1">
                      <widget class="QPushButton" name="btnEnregistrerEvt">
                       <property name="text">
                        <string>Enregistrer</string>
@@ -5368,7 +5382,7 @@ QScrollArea#scrollEvenement { border: none; }
                       </property>
                      </widget>
                     </item>
-                    <item row="19" column="1" rowspan="1" colspan="1">
+                    <item row="21" column="1" rowspan="1" colspan="1">
                      <widget class="QPushButton" name="btnAnnulerEvt">
                       <property name="text">
                        <string>Annuler</string>
@@ -6378,7 +6392,7 @@ QScrollArea#scrollEvenement { border: none; }
                <item>
                 <widget class="QLabel" name="lblClientsPageSubtitleEvt">
                  <property name="text">
-                  <string>Tous les clients enregistrés avec leurs événements</string>
+                  <string>Tous les clients enregistrés, avec le code d'accès imprimé sur leur invitation</string>
                  </property>
                 </widget>
                </item>
@@ -6407,7 +6421,7 @@ QScrollArea#scrollEvenement { border: none; }
              <item>
               <widget class="QLineEdit" name="lineSearchClientsEvt">
                <property name="placeholderText">
-                <string>Rechercher un client, un type ou un lieu…</string>
+                <string>Rechercher un client, un e-mail ou un code d'accès…</string>
                </property>
                <property name="clearButtonEnabled">
                 <bool>true</bool>
@@ -6440,7 +6454,7 @@ QScrollArea#scrollEvenement { border: none; }
                 <string>Modifier</string>
                </property>
                <property name="toolTip">
-                <string>Modifier le client sélectionné (son nom est mis à jour dans ses événements)</string>
+                <string>Modifier le client sélectionné</string>
                </property>
                <property name="cursor">
                 <cursorShape>PointingHandCursor</cursorShape>
@@ -6453,7 +6467,7 @@ QScrollArea#scrollEvenement { border: none; }
                 <string>Supprimer</string>
                </property>
                <property name="toolTip">
-                <string>Supprimer le client sélectionné (impossible s'il est invité à un événement)</string>
+                <string>Supprimer le client sélectionné</string>
                </property>
                <property name="cursor">
                 <cursorShape>PointingHandCursor</cursorShape>
@@ -6473,10 +6487,10 @@ QScrollArea#scrollEvenement { border: none; }
              <item>
               <widget class="QPushButton" name="btnExportPdfEvt">
                <property name="text">
-                <string>Exporter PDF</string>
+                <string>Invitation PDF</string>
                </property>
                <property name="toolTip">
-                <string>Générer en PDF le bon de réservation du client sélectionné</string>
+                <string>Générer l'invitation PDF du client sélectionné pour l'événement de votre choix (code d'accès inclus)</string>
                </property>
                <property name="cursor">
                 <cursorShape>PointingHandCursor</cursorShape>
@@ -6536,27 +6550,27 @@ QScrollArea#scrollEvenement { border: none; }
                  </column>
                  <column>
                   <property name="text">
-                   <string>Événements</string>
+                   <string>E-mail</string>
                   </property>
                  </column>
                  <column>
                   <property name="text">
-                   <string>Types</string>
+                   <string>Téléphone</string>
                   </property>
                  </column>
                  <column>
                   <property name="text">
-                   <string>Lieux</string>
+                   <string>Niveau</string>
                   </property>
                  </column>
                  <column>
                   <property name="text">
-                   <string>Premier événement</string>
+                   <string>Code d'accès</string>
                   </property>
                  </column>
                  <column>
                   <property name="text">
-                   <string>Dernier événement</string>
+                   <string>Statut</string>
                   </property>
                  </column>
             </widget>

@@ -338,9 +338,14 @@ QVector<ClientEvenement> Evenement::listerClients()
     g_erreur.clear();
     QVector<ClientEvenement> liste;
     QSqlQuery q;
-    if (!q.exec("SELECT ID, NOM, PRENOM, EMAIL, TELEPHONE, NIVEAU, STATUT FROM CLIENT ORDER BY NOM, PRENOM")) {
-        memoriser(q);
-        return liste;
+    // CODE_ACCES : colonne de la table CLIENT (extension validee par l'equipe) ; si elle manque, on lit le reste.
+    bool avecCode = true;
+    if (!q.exec("SELECT ID, NOM, PRENOM, EMAIL, TELEPHONE, NIVEAU, STATUT, CODE_ACCES FROM CLIENT ORDER BY NOM, PRENOM")) {
+        avecCode = false;
+        if (!q.exec("SELECT ID, NOM, PRENOM, EMAIL, TELEPHONE, NIVEAU, STATUT FROM CLIENT ORDER BY NOM, PRENOM")) {
+            memoriser(q);
+            return liste;
+        }
     }
     while (q.next()) {
         ClientEvenement c;
@@ -351,6 +356,8 @@ QVector<ClientEvenement> Evenement::listerClients()
         c.telephone = q.value(4).toString().trimmed();
         c.niveau = q.value(5).toString();
         c.statut = q.value(6).toString();
+        if (avecCode)
+            c.codeAcces = q.value(7).toString().trimmed();
         liste.push_back(c);
     }
     return liste;

@@ -5,6 +5,7 @@
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
+#include <QMap>
 
 class QSerialPort;                               // declaree ici : getserial() existe meme sans le module
 #ifdef SMARTSTITCH_WITH_SERIALPORT
@@ -46,6 +47,13 @@ public:
     static QStringList portsDisponibles();
     // Remplace la detection par une liste fixe de ports (tests avec de fausses cartes). Vide = normal.
     static void imposerPorts(const QStringList &ports);
+
+    // ---- Borne de comptage du module Evenements ----
+    // Port reserve a la borne : portsDisponibles() ne le propose plus au lecteur, a la porte ni au clavier.
+    static void reserverPort(const QString &nomPort);           // vide = plus de reservation
+    // Tous les ports serie du PC, meme deja ouverts par l'application : nom -> description.
+    static QMap<QString, QString> tousLesPorts();
+    static bool memePort(const QString &a, const QString &b);   // "COM5" et "\\\\.\\COM5" : meme port
 
     bool envoyer(const QString &ligne);          // ajoute '\n' automatiquement
 

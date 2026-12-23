@@ -1,0 +1,55 @@
+BORNE DE COMPTAGE DES ENTREES (ARDUINO) - Atelier Vintage Couture - module Evenements
+=====================================================================================
+
+LE SCENARIO
+  Un capteur de mouvement compte les personnes qui entrent a un evenement. A chaque passage la carte envoie
+  PASSAGE a l'application Qt ; l'application ajoute une entree et le maximum est la CAPACITE de l'evenement
+  (table EVENEMENT). Quand le maximum est atteint, la carte emet un signal sonore long ; ensuite les passages
+  sont refuses (deux bips graves). L'ecran LCD affiche le nom de l'evenement et « Entres 12/40 ».
+  Le nombre d'entrees n'a pas de colonne dans la base (pas de table de plus) : il est garde dans les reglages
+  de l'ordinateur qui fait tourner l'application.
+
+PROTOCOLE SERIE (9600 bauds, une ligne par message, terminee par '\n')
+  Arduino -> PC : READY          la carte vient de demarrer
+                  PASSAGE        une personne est passee devant le capteur
+  PC -> Arduino : EVENT:Nom      evenement selectionne (sans accents)
+                  COUNT:12/40    entres / capacite (0/0 = aucun evenement)
+                  RES:OK         entree comptee              -> bip court
+                  RES:MAX        capacite atteinte           -> signal sonore long (3 sons)
+                  RES:FULL       refuse, evenement complet   -> deux bips graves
+                  RES:NOEVENT    aucun evenement selectionne -> un bip grave
+  Toute autre ligne recue est ignoree (la carte ne repond jamais OK : ce mot appartient a la porte du pointage).
+
+MATERIEL
+  - 1 Arduino UNO + cable USB
+  - 1 capteur de mouvement PIR HC-SR501
+  - 1 buzzer (passif, ou actif : voir BUZZER_PASSIF dans le sketch)
+  - 1 ecran LCD 16x2 avec module I2C (facultatif : UTILISER_LCD 0 dans le sketch pour s'en passer)
+  - fils de connexion
+
+CABLAGE (debrancher l'USB pendant le cablage)
+     PIR    VCC -> 5V      GND -> GND      OUT -> D2
+     Buzzer  +  -> D8      -  -> GND
+     LCD I2C VCC -> 5V      GND -> GND      SDA -> A4      SCL -> A5
+  Sur le PIR, regler au minimum le potentiometre de duree (« Tx ») pour que le capteur retombe vite.
+
+TELEVERSER ET TESTER
+  1. IDE Arduino : Outils > Gerer les bibliotheques > installer « LiquidCrystal I2C » (Frank de Brabander)
+     si l'ecran est utilise.
+  2. Fichier > Ouvrir > arduino_sketch/borne_evenement/borne_evenement.ino
+     (le dossier et le fichier portent le meme nom). Adresse de l'ecran : ADRESSE_LCD (0x27 ou 0x3F).
+  3. Outils > Type de carte > Arduino Uno ; Outils > Port > le port COM de la carte. Televerser.
+  4. Moniteur serie : 9600 bauds, « Nouvelle ligne ». La carte affiche READY. Passer la main devant le capteur :
+     la ligne PASSAGE apparait. Taper a la main RES:OK, RES:MAX, RES:FULL ou RES:NOEVENT pour entendre les sons,
+     ou COUNT:12/40 pour voir l'ecran changer.
+  5. FERMER le moniteur serie et l'IDE avant de lancer l'application (un seul programme par port).
+
+DANS L'APPLICATION QT (Gerant > Evenements)
+  - Choisir un evenement dans le tableau, puis « Connecter la borne… » dans la fiche : choisir le port de la carte.
+  - Chaque passage ajoute une entree ; une notification s'affiche dans la fiche (« Client entre : 12 / 40 »).
+  - Le maximum est la capacite de l'evenement : la modifier dans la fiche met a jour la borne.
+
+LIMITES
+  Un capteur PIR detecte un mouvement, pas une personne : deux personnes qui passent ensemble comptent une fois,
+  et un mouvement a cote est compte. Les deux reglages INTERVALLE_MIN_MS et STABILISATION_MS du sketch servent a
+  limiter les doubles comptages.

@@ -32,6 +32,18 @@ QStringList &portsImposes()
     return ports;
 }
 
+// Port de la borne de comptage (module Evenements), ecarte de la detection automatique
+QString &portReserve()
+{
+    static QString port;
+    return port;
+}
+
+bool estReserve(const QString &nom)
+{
+    return !portReserve().isEmpty() && Arduino::memePort(nom, portReserve());
+}
+
 // Ports a utiliser a la place de la detection : liste imposee (tests) ou variable d'environnement
 // SMARTSTITCH_PORTS="COM10,COM12" (essai avec une fausse carte).
 QStringList portsForces()
@@ -63,13 +75,13 @@ QStringList Arduino::portsDisponibles()
     const QStringList forces = portsForces();
     if (!forces.isEmpty()) {
         for (const QString &nom : forces)
-            if (!portsOuverts().contains(nomCourt(nom)))
+            if (!portsOuverts().contains(nomCourt(nom)) && !estReserve(nom))
                 trouves << nom;
         return trouves;
     }
     const auto ports = QSerialPortInfo::availablePorts();
     for (const QSerialPortInfo &p : ports) {
-        if (portsOuverts().contains(p.portName()))
+        if (portsOuverts().contains(p.portName()) || estReserve(p.portName()))
             continue;
         if (p.hasVendorIdentifier()) {
             const quint16 v = p.vendorIdentifier();
@@ -95,6 +107,40 @@ void Arduino::imposerPorts(const QStringList &ports)
     portsImposes() = ports;
 #else
     Q_UNUSED(ports);
+#endif
+}
+
+void Arduino::reserverPort(const QString &nomPort)
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    portReserve() = nomPort;
+#else
+    Q_UNUSED(nomPort);
+#endif
+}
+
+QMap<QString, QString> Arduino::tousLesPorts()
+{
+    QMap<QString, QString> ports;
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    const QStringList forces = portsForces();
+    for (const QString &nom : forces)
+        ports.insert(nom, QString());
+    if (forces.isEmpty()) {
+        const auto infos = QSerialPortInfo::availablePorts();
+        for (const QSerialPortInfo &p : infos)
+            ports.insert(p.portName(), p.description());
+    }
+#endif
+    return ports;
+}
+
+bool Arduino::memePort(const QString &a, const QString &b)
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    return nomCourt(a).compare(nomCourt(b), Qt::CaseInsensitive) == 0;
+#else
+    return a.compare(b, Qt::CaseInsensitive) == 0;
 #endif
 }
 

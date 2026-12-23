@@ -18,6 +18,7 @@
 #include "evenement.h"      // module Evenement
 
 namespace Mat { class ModuleMatieres; }   // module Matieres premieres (dossier Matieres/)
+class Arduino;                             // liaison serie (arduino.h)
 class PosterService;                       // module Evenement : affiche generee par IA (Evenements/)
 namespace Art { class ModuleArticles; }   // module Articles (dossier Articles/)
 namespace Cli { class ModuleClients; }    // module Clients (dossier Clients/)
@@ -71,8 +72,7 @@ private:
 struct ClientInviteEvenement
 {
     int     id = 0;
-    QString nom, image, types, lieux, premier, dernier;
-    int     nbEvenements = 0;
+    QString nom, image, email, telephone, niveau, statut, codeAcces;   // table CLIENT (code généré par le module Clients)
 };
 
 class MainWindow : public QMainWindow
@@ -359,10 +359,10 @@ private slots:
     void ouvrirEvenementDuJour();
     void onJourEvenementActivated(QListWidgetItem *item);
 
-    // page "Clients invites" : liste, PDF, bons de reservation
+    // page "Clients" : liste, PDF, invitations
     void onTousLesClientsEvenement();
-    void exporterBonReservationClient();      // bon(s) du client selectionne dans la page Clients invites
-    void exporterBonReservationEvenement();   // bon du client invite a l'evenement selectionne
+    void exporterInvitationClient();          // invitation du client selectionne (page Clients) : evenement au choix
+    void exporterInvitationEvenement();       // invitation a l'evenement selectionne (page Evenements) : client au choix
 
     // clients partages avec le module Clients (table CLIENT)
     void ajouterClientEvenement();
@@ -376,6 +376,13 @@ private slots:
     void parametresIAEvenement();
     void onAfficheEvenementTerminee(int idEvenement, const QImage &affiche, const QString &mode,
                                     const QString &message);
+
+    // borne Arduino (capteur + LCD) : comptage des entrees, limite = capacite de l'evenement
+    void onBoutonBorneEvenement();                       // connecter (choix du port) / deconnecter
+    void reconnecterBorneEvenement();                    // port memorise : (re)connexion automatique
+    void onBorneDetectee(const QString &port);           // reconnue par le pointage a son message PASSAGE
+    void traiterMessageBorne(const QString &ligne);      // READY / PASSAGE
+    void afficherCompteurEvenement();                    // bandeau de la fiche
 
 private:
     void initialiserModuleEvenement();      // ex-constructeur de la fenetre GEvents : connexions, chargement
@@ -425,15 +432,16 @@ private:
     bool enregistrerClientEvenement(ClientEvenement &c, bool nouveau);
     QString photoClientEvenement(int idClient) const;
     void definirPhotoClientEvenement(int idClient, const QString &photo);
-    QVector<Evenement> evenementsDuClient(int idClient) const;
 
     // exports PDF
     void telechargerPdfClientsEvenement(const QVector<ClientInviteEvenement> &lignes, const QString &nomBase,
                                         const QString &filtre);
     bool ecrirePdfClientsEvenement(const QString &path, const QVector<ClientInviteEvenement> &lignes,
                                    const QString &filtre) const;
-    void telechargerBonReservation(const QVector<Evenement> &evs, const QString &nomBase);
-    bool ecrireBonReservationPdf(const QString &path, const QVector<Evenement> &evs) const;
+    // invitation : coordonnees du client + evenement + code d'acces (CLIENT.CODE_ACCES) ; aucune table de plus
+    void telechargerInvitation(const Evenement &e, const ClientEvenement &c);
+    bool ecrireInvitationPdf(const QString &path, const Evenement &e, const ClientEvenement &c,
+                             const QString &codeAcces) const;
 
     // affiche IA (fichier affiches/affiche_<id>.png + empreinte dans les reglages)
     QString dossierAffichesEvenement() const;
@@ -442,6 +450,20 @@ private:
     void lancerAfficheEvenement(const Evenement &e, bool forcerLocal);
     void montrerAfficheEvenement(const Evenement &e);
     void majAfficheEvenementUi();
+
+    // borne Arduino
+    void initialiserBorneEvenement();
+    void attribuerPortBorne(const QString &port);        // reserve + memorise le port, puis connecte
+    void notifierBorne(const QString &texte, const QString &type);   // type : ok / max / refus / info
+    void envoyerEtatBorne();                             // EVENT:Nom + COUNT:12/40 vers le LCD
+    void actualiserComptageEvenement();                  // bandeau + LCD (evenement ou capacite change)
+    void onPassageBorne();                               // une personne est passee devant le capteur
+    int  clientsEntresEvenement(int id) const;           // compteur conserve dans les reglages de ce PC
+    Arduino *m_borne = nullptr;
+    QTimer  *m_timerNotifBorne = nullptr;                // la notification reste 5 s, puis le compteur revient
+    QTimer  *m_timerBorne = nullptr;                     // reconnexion automatique
+    bool     m_borneArretee = false;                     // deconnectee a la main : pas de reprise automatique
+    QString  m_portBorne;                                // port attribue a la borne (vide = aucun)
 
     QVector<Evenement> m_evenements;          // toutes les donnees
     QVector<Evenement> m_evenementsVisibles;  // lignes affichees (apres filtres + tri)

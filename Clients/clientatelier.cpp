@@ -93,6 +93,28 @@ QString Client::genererCode()
     return code;
 }
 
+// Utilisé par le module Événements pour l'invitation : le code imprimé est celui que le clavier d'accès vérifie.
+QString Client::codePourClient(int idClient)
+{
+    QSqlQuery q;
+    q.prepare("SELECT code_acces FROM client WHERE id = :id");
+    q.bindValue(":id", idClient);
+    if (!q.exec() || !q.next())
+        return QString();
+    const QString existant = q.value(0).toString().trimmed();
+    if (!existant.isEmpty())
+        return existant;
+
+    const QString code = genererCode();
+    QSqlQuery up;
+    up.prepare("UPDATE client SET code_acces = :c WHERE id = :id AND code_acces IS NULL");
+    up.bindValue(":c", code);
+    up.bindValue(":id", idClient);
+    if (!up.exec())
+        return QString();
+    return code;
+}
+
 void Client::preparerBase()
 {
     static bool fait = false;

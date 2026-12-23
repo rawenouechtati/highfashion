@@ -36,6 +36,9 @@ public:
     // Ecrit une ligne de retour sous le champ ; erreur = true l'affiche en rouge.
     void afficherMessage(const QString &texte, bool erreur);
 
+    // Rend le port s'il est utilise par le lecteur ou la porte (il va servir a la borne du module Evenements).
+    void libererPort(const QString &port);
+
 public slots:
     // Un badge vient d'etre lu (numero hexadecimal, ex. 04A31B2C ; les ':' et espaces sont ignores).
     Employe::ResultatPointage traiterBadge(const QString &numero);
@@ -46,6 +49,8 @@ signals:
                           const QString &message);
     // "Attribuer a l'employe selectionne" : la Vue sait quel employe est selectionne.
     void attributionDemandee(const QString &badge);
+    // La carte prise pour le lecteur a envoye "PASSAGE" : c'est la borne de comptage (module Evenements).
+    void borneDetectee(const QString &port);
 
 protected:
     void showEvent(QShowEvent *event) override;
