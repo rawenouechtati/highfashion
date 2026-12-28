@@ -10,6 +10,7 @@
 #include "connection.h"
 #include "employe.h"
 #include "themeclair.h"
+#include "themeglobal.h"
 
 int main(int argc, char *argv[])
 {
@@ -55,6 +56,9 @@ int main(int argc, char *argv[])
         a.setStyleSheet(fichierStyle.readAll());
         fichierStyle.close();
     }
+    // Theme jour / nuit commun a tous les modules (choix memorise) + cartes legerement transparentes :
+    // apres le chargement de la feuille de style, avant la creation des fenetres.
+    ThemeGlobal::installer(a);
 
     const QStringList polices = {
         ":/fonts/PlayfairDisplay-Regular.ttf",
@@ -76,9 +80,13 @@ int main(int argc, char *argv[])
     // Boucle connexion -> fenetre principale : "Deconnexion" ferme la fenetre et rouvre l'ecran
     // de connexion ; fermer la fenetre autrement quitte l'application.
     while (true) {
+        // l'ecran de connexion garde toujours sa presentation claire ; le theme choisi par l'utilisateur
+        // (jour / nuit) s'applique a partir de la fenetre principale
+        ThemeGlobal::instance().forcerClair(true);
         Connexion fenetreConnexion;
         if (fenetreConnexion.exec() != QDialog::Accepted)
             return 0;
+        ThemeGlobal::instance().forcerClair(false);
 
         // On transmet l'employe connecte : la page Employes affiche la gestion complete pour un
         // Gerant, ou "Mon espace" pour les autres postes.

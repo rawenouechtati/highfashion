@@ -442,23 +442,6 @@ color: rgb(255, 255, 255);</string>
         <string>+ajouter </string>
        </property>
       </widget>
-      <widget class="QPushButton" name="pushButton_5">
-       <property name="geometry">
-        <rect>
-         <x>590</x>
-         <y>10</y>
-         <width>80</width>
-         <height>21</height>
-        </rect>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">background-color: rgb(31, 58, 77);
-color: rgb(255, 255, 255);</string>
-       </property>
-       <property name="text">
-        <string>⎙ export pdf </string>
-       </property>
-      </widget>
       <widget class="QPushButton" name="pushButton_4">
        <property name="geometry">
         <rect>
@@ -1290,7 +1273,6 @@ background-color: rgb(255, 255, 255);</string>
   <tabstop>lineEditRecherche</tabstop>
   <tabstop>comboBox</tabstop>
   <tabstop>pushButton_2</tabstop>
-  <tabstop>pushButton_5</tabstop>
   <tabstop>pushButton_4</tabstop>
   <tabstop>pushButton_3</tabstop>
   <tabstop>pushButton_10</tabstop>

@@ -36,12 +36,64 @@ TELEVERSER ET TESTER
 DANS L'APPLICATION QT (connexion Gerant > Employes)
   - Base : les colonnes ID_BADGE, PRESENCE et DERNIER_POINTAGE doivent exister dans EMPLOYE
     (script SQL de l'equipe, jamais sur GitHub).
-  - « Connecter la porte » : choisir le port de la carte de la porte (ou Detection automatique).
-  - « Connecter le lecteur » : choisir le port de la carte du lecteur. Une carte ne prend jamais
-    le port deja utilise par l'autre.
+  - Connexion AUTOMATIQUE : brancher les cartes suffit, rien n'est affiche. Toutes les 2,5 s l'application
+    teste une carte libre en lui envoyant FERMER : celle qui repond OK est la porte, toute autre carte est le
+    lecteur. Debranchee puis rebranchee, la carte est retrouvee toute seule.
+  - Depannage : Ctrl+Maj+A affiche les ports et les boutons « Connecter la porte / le lecteur ».
   - Attribuer un badge : selectionner un employe, taper le numero (hexadecimal, 8 a 20 caracteres,
     ex. 04A31B2C), « Attribuer a l'employe selectionne ».
   - « Passer le badge » : la colonne Presence change, la porte s'ouvre ; badge inconnu ou employe
     inactif : la porte tremble et rien ne change dans la base.
   - Sans le module Qt Serial Port, l'application compile et la base se met a jour, mais les deux
     cartes sont desactivees (voir BUILDING.md).
+
+COMME DANS L'ATELIER ARDUINO (classe Arduino, arduino.h / arduino.cpp)
+  int  connect_arduino()            0 = carte trouvee et connectee, 1 = trouvee mais pas connectee, -1 = absente
+  int  close_arduino()              0 = fermee, 1 = rien a fermer
+  void write_to_arduino(QByteArray) envoyer vers la carte (la porte attend OUVRIR\n, REFUSER\n, FERMER\n)
+  QByteArray read_from_arduino()    prochaine ligne recue (READY, OK...)
+  QSerialPort* getserial()          pour brancher le signal readyRead() sur un slot
+  QString getarduino_port_name()    port de la carte
+  Slots de Employes/pointagebadge.cpp : update_label() (lecteur) et update_label_porte() (porte),
+  appeles par readyRead() comme update_label() de l'atelier.
+  Difference avec l'atelier : la communication est faite de lignes de texte (OUVRIR, BADGE:...)
+  et non d'un seul caractere, parce que le lecteur doit envoyer un numero de badge entier.
+
+TESTER SANS CARTE : voir outils_test/fausse_porte/LISEZ-MOI.txt
+  Simulateur en ligne du servo : arduino_porte_badge/wokwi/diagram.json (non teste).
+
+
+LE SERVO NE BOUGE PAS QUAND ON PASSE LE BADGE : A VERIFIER DANS CET ORDRE
+  1. Page Employes, ligne grise sous le champ « Badge simule » : doit afficher « Porte : connectee (COMx) ».
+     - « non connectee » : l'application n'a pas retenu la carte comme porte. Ctrl+Maj+A, choisir le port COM de
+       la carte, « Connecter la porte » (c'est le mode manuel, sans test automatique).
+     - Le message « COMx est reserve a la borne du module Evenements » veut dire que la carte a ete memorisee comme
+       borne de comptage : module Evenements > « Deconnecter la borne », puis la porte se connecte seule.
+  2. Ctrl+Maj+A puis « Tester la porte (ouvrir) » : envoie OUVRIR sans passer par la base. Si le servo bouge,
+     le cablage et la liaison sont bons et le probleme vient du badge (pas attribue, employe inactif, colonnes
+     ID_BADGE / PRESENCE absentes). Si le servo ne bouge pas : cablage (marron GND, rouge 5V, orange D9).
+  3. Qt Creator, « Sortie de l'application » : les lignes « [porte] ... » montrent la reconnaissance :
+        [porte] reçu : READY    [porte] test de la carte ... : FERMER, essai 1    [porte] reçu : OK
+        [porte] la carte ... a repondu OK : c'est la porte
+     Si READY revient plusieurs fois, la carte redemarre quand le servo bouge (appel de courant sur le port USB) :
+     ajouter un condensateur de 470 uF entre 5V et GND pres du servo, ou utiliser un port USB directement sur
+     le PC (pas un hub) ou une alimentation 5V externe pour le servo (GND commun avec la carte).
+  4. Le moniteur serie de l'IDE Arduino doit etre FERME : il occupe le port.
+  5. Badge saisi a la main : 8 a 20 caracteres 0-9 A-F (exemple 04A31B2C) et attribue a un employe Actif.
+     Un badge inconnu fait trembler la porte (REFUSER) : si meme cela ne bouge pas, voir les points 1 a 3.
+
+« LA CARTE NE REPOND PAS » (ligne grise de la page Employes) : TEST EN 2 MINUTES, SANS QT
+  L'application reconnait la porte parce qu'elle repond « READY » au demarrage puis « OK » a chaque commande.
+  Si la ligne grise dit « la carte ne repond pas », c'est que la carte n'a pas le sketch de la porte (ou un
+  ancien). Les commandes sont tout de meme envoyees, mais on ne sait pas si elle les comprend.
+  1. Arduino IDE : ouvrir arduino_porte_badge/arduino_sketch/porte_badge_maysam/porte_badge_maysam.ino,
+     choisir la carte (Outils > Type de carte > Arduino Uno) et le port, puis « Televerser ». Attendre « Termine ».
+  2. Outils > Moniteur serie, en bas a droite : 9600 bauds et « Nouvelle ligne » (pas « Both NL & CR »).
+     - Au demarrage ou apres un appui sur Reset : le moniteur doit afficher READY. Rien ou des symboles etranges :
+       mauvais debit (9600), mauvais port, ou le televersement a echoue.
+     - Taper OUVRIR puis Entree : le servo tourne de 90 degres, la LED « L » s'allume 3 s, le moniteur affiche OK.
+       READY et OK s'affichent mais le servo ne bouge pas : cablage (marron GND, rouge 5V, orange D9) ou alimentation.
+  3. FERMER le moniteur serie (il occupe le port), debrancher puis rebrancher la carte, relancer l'application.
+  Dans Qt Creator, « Sortie de l'application » : les lignes « [porte] ... » racontent les echanges. Dans l'application,
+  Ctrl+Maj+A ouvre le journal des echanges (→ envoye, ← recu).
+

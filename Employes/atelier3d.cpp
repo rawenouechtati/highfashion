@@ -1,3 +1,4 @@
+#include "themeglobal.h"
 #include "atelier3d.h"
 #include "pictogrammes.h"
 #include "posteTravail.h"
@@ -509,8 +510,8 @@ qreal Atelier3D::distanceAjustee(qreal yaw, qreal pitch, const QRectF &zone) con
 void Atelier3D::dessinerFond(QPainter &p, const QRectF &zone) const
 {
     QLinearGradient degrade(zone.topLeft(), zone.bottomLeft());
-    degrade.setColorAt(0, QColor("#FCF8F1"));
-    degrade.setColorAt(1, QColor("#F0E6D6"));
+    degrade.setColorAt(0, ThemeGlobal::choisir(QColor("#FCF8F1"), QColor("#1E2A3A")));
+    degrade.setColorAt(1, ThemeGlobal::choisir(QColor("#F0E6D6"), QColor("#131C2A")));
     p.fillRect(zone, degrade);
 }
 
@@ -546,7 +547,7 @@ void Atelier3D::dessinerSol(QPainter &p)
 {
     const float hx = float(m_demiLargeur), hz = float(m_demiProfondeur);
     // dalle : tranche visible + dessus
-    dessinerSolide(p, boite(0, 0, 2 * hx, 2 * hz, -0.35f, 0, QColor("#CDBFA8")), -1, 1, 0);
+    dessinerSolide(p, boite(0, 0, 2 * hx, 2 * hz, -0.35f, 0, ThemeGlobal::choisir(QColor("#CDBFA8"), QColor("#3A4A5E"))), -1, 1, 0);
     // carrelage en damier (carreaux de 2 unites ; trait de meme couleur pour cacher les raccords)
     const int nx = int(std::ceil(hx)), nz = int(std::ceil(hz));
     for (int ix = 0; ix < nx; ++ix) {
@@ -559,7 +560,8 @@ void Atelier3D::dessinerSol(QPainter &p)
             if (!projeter(m_camera, V(x0, 0, z0), &a) || !projeter(m_camera, V(x1, 0, z0), &b)
                 || !projeter(m_camera, V(x1, 0, z1), &c) || !projeter(m_camera, V(x0, 0, z1), &d))
                 continue;
-            const QColor couleur = ((ix + iz) % 2 == 0) ? QColor("#EEE5D6") : QColor("#E7DBC8");
+            const QColor couleur = ThemeGlobal::sombre() ? (((ix + iz) % 2 == 0) ? QColor("#2A3647") : QColor("#243349"))
+                                                     : (((ix + iz) % 2 == 0) ? QColor("#EEE5D6") : QColor("#E7DBC8"));
             p.setBrush(couleur);
             p.setPen(QPen(couleur, 0.8));
             QPolygonF q;
@@ -588,7 +590,8 @@ void Atelier3D::dessinerSol(QPainter &p)
         // tapis du poste : vert = libre, bordeaux = occupe, marine = mon poste
         const bool occupe = m_occupants.contains(m_postes[i]);
         const bool moi = !m_monPoste.isEmpty() && m_postes[i] == m_monPoste;
-        QColor tapis = moi ? QColor("#C5D6E2") : (occupe ? QColor("#EBC9CE") : QColor("#CFE3D3"));
+        QColor tapis = ThemeGlobal::sombre() ? (moi ? QColor("#2C4A63") : (occupe ? QColor("#5A2F38") : QColor("#2F5A45")))
+                                             : (moi ? QColor("#C5D6E2") : (occupe ? QColor("#EBC9CE") : QColor("#CFE3D3")));
         const qreal respiration = occupe ? 0 : 0.035 * std::sin(m_temps * 2.4 + i);
         dessinerSolide(p, boite(c.x(), c.z(), kLargeurPad, kProfondeurPad, 0, kEpaisseurPad, tapis), i, 1,
                        etat.survol * 0.10 + respiration);

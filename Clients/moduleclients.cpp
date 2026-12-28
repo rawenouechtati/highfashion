@@ -1,3 +1,4 @@
+#include "themeglobal.h"
 #include "moduleclients.h"
 #include <QStatusBar>
 #include <QMenuBar>
@@ -134,16 +135,18 @@ protected:
                                              Qt::SmoothTransformation);
             p.drawPixmap((width() - img.width()) / 2, (height() - img.height()) / 2, img);
         } else {
-            p.fillRect(rect(), QColor("#F5F1E8"));
+            p.fillRect(rect(), ThemeGlobal::choisir(QColor("#F5F1E8"), QColor("#111823")));
         }
-        p.fillRect(rect(), QColor(245, 241, 232, 70));   // voile crème pour garder la lisibilité
+        // voile pour garder la lisibilité : crème le jour, bleu nuit la nuit
+        p.fillRect(rect(), ThemeGlobal::sombre() ? QColor(17, 24, 35, 195) : QColor(245, 241, 232, 70));
     }
 
 private:
     QPixmap m_img;
 };
 
-static QList<ClientInfo> lireClients(QTableWidget *t);   // définie plus bas
+static QList<ClientInfo> lireClients(QTableWidget *t);   // définies plus bas
+static ClientInfo lireClient(QTableWidget *t, int r);
 
 ModuleClients::ModuleClients(QWidget *parent, bool integre)
     : QMainWindow(parent)
@@ -204,9 +207,6 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     connect(ui->pushButton_3, &QPushButton::clicked,
             this, &ModuleClients::onModifierClicked);
 
-    connect(ui->pushButton_5, &QPushButton::clicked,
-            this, &ModuleClients::onExporterPdfClicked);
-
     // date et heure automatiques
     ui->dateTimeEdit->setDisplayFormat("dd.MM.yyyy HH:mm");
     ui->dateTimeEdit->setDateTime(QDateTime::currentDateTime());
@@ -227,7 +227,7 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     diagramme->show();
 
     connect(ui->tableWidget, &QTableWidget::currentCellChanged,
-            this, [this](int, int, int, int){ majDiagramme(); });
+            this, [this](int, int, int, int){ majDiagramme(); majRecommandations(); });
     chargerClients();
 
     // =====================================================================
@@ -536,17 +536,14 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
     ui->pushButton_2->setText("+ Ajouter");
     ui->pushButton_3->setText("Modifier");
     ui->pushButton_4->setText("Supprimer");
-    ui->pushButton_5->setText("Export PDF");
     ui->pushButton_2->setStyleSheet(btnPlein);
     ui->pushButton_3->setStyleSheet(btnMarine);
     ui->pushButton_4->setStyleSheet(btnRouge);
-    ui->pushButton_5->setStyleSheet(btnPlein);
     lb->addWidget(ui->lineEditRecherche, 1);
     lb->addWidget(ui->comboBox);
     lb->addWidget(ui->pushButton_2);
     lb->addWidget(ui->pushButton_3);
     lb->addWidget(ui->pushButton_4);
-    lb->addWidget(ui->pushButton_5);
     gauche->addWidget(barre);
 
     // tableau
@@ -590,49 +587,15 @@ ModuleClients::ModuleClients(QWidget *parent, bool integre)
 
     QGroupBox *reco = new QGroupBox;
     reco->setStyleSheet(styleGroupe);
-    QGridLayout *lr = new QGridLayout(reco);
-    lr->setContentsMargins(20, 16, 20, 14);
-    lr->setHorizontalSpacing(10);
-    lr->setVerticalSpacing(2);
-    lr->setColumnStretch(0, 1);
-    lr->addLayout(Charte::enteteCarte(new QLabel("Recommandations : Sarra ben ali")), 0, 0, 1, 3);
-    lr->setRowMinimumHeight(1, 6);
-    struct Reco { QString nom, detail, taux; };
-    const Reco recos[] = {
-        {"Robe cocktail « New Look »", "Dior 1950 · 3 200 DT", "96 %"},
-        {"Robe du soir",               "Givenchy 1950 · 2 600 DT", "91 %"},
-        {"Robe corolle",               "Balmain 1950 · 1 950 DT", "84 %"},
-        {"Ensemble jupe-veste",        "Dior 1950 · 2 800 DT", "78 %"}
-    };
-    int ligne = 2;
-    for (const Reco &r : recos) {
-        QLabel *n = new QLabel(r.nom);
-        n->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
-        QLabel *d = new QLabel(r.detail);
-        d->setStyleSheet("color:#5F707D; background:transparent;");
-        QPushButton *demo = new QPushButton("Démonstration");
-        demo->setStyleSheet(
-            "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #1F3A4D;"
-            "  border-radius:7px; padding:5px 12px; font-weight:bold; }"
-            "QPushButton:hover { background:#EEF1F4; }");
-        const int idxArticle = ligne / 2;
-        const int tauxInt = r.taux.section(' ', 0, 0).toInt();
-        demo->setCursor(Qt::PointingHandCursor);
-        connect(demo, &QPushButton::clicked, this, [this, idxArticle, tauxInt]() {
-            Demo3DDialog *d = new Demo3DDialog(idxArticle, tauxInt, this);
-            d->show();                      // démonstration 3D de l'article
-        });
-        QLabel *p = new QLabel(r.taux);
-        p->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
-        lr->addWidget(n, ligne, 0);
-        lr->addWidget(d, ligne + 1, 0);
-        lr->addWidget(demo, ligne, 1, 2, 1, Qt::AlignVCenter);
-        lr->addWidget(p, ligne, 2, 2, 1, Qt::AlignVCenter);
-        ligne += 2;
-    }
-    QLabel *lblStyle = new QLabel("Style : années 50 · budget : 4 000 DT");
-    lblStyle->setStyleSheet("color:#5F707D; font-size:8pt; background:transparent;");
-    lr->addWidget(lblStyle, ligne, 0, 1, 3);
+    layReco = new QVBoxLayout(reco);
+    layReco->setContentsMargins(20, 16, 20, 14);
+    layReco->setSpacing(6);
+    lblRecoTitre = new QLabel("Recommandations");
+    layReco->addLayout(Charte::enteteCarte(lblRecoTitre));
+    recoCorps = new QWidget;                    // contenu reconstruit à chaque changement de client
+    layReco->addWidget(recoCorps);
+    layReco->addStretch(1);
+    majRecommandations();
     bas->addWidget(reco, 1);
 
     gauche->addLayout(bas, 2);
@@ -1178,150 +1141,115 @@ void ModuleClients::onModifierClicked()
     ui->lineEditNom->setFocus();
 }
 
-void ModuleClients::onExporterPdfClicked()
+// lit un client du tableau (ligne r)
+static ClientInfo lireClient(QTableWidget *t, int r)
 {
-    // clients affichés dans le tableau (la recherche et le tri sont respectés)
-    QList<int> lignes;
-    for (int r = 0; r < ui->tableWidget->rowCount(); ++r)
-        if (!ui->tableWidget->isRowHidden(r))
-            lignes.append(r);
-
-    if (lignes.isEmpty()) {
-        QMessageBox::warning(this, "Export PDF", "Aucun client à exporter.");
-        return;
-    }
-
-    const QString fichier = QFileDialog::getSaveFileName(
-        this, "Exporter la liste des clients",
-        "clients_" + QDate::currentDate().toString("yyyyMMdd") + ".pdf",
-        "Fichiers PDF (*.pdf)");
-    if (fichier.isEmpty())
-        return;
-
-    QPdfWriter pdf(fichier);
-    pdf.setPageSize(QPageSize(QPageSize::A4));
-    pdf.setPageOrientation(QPageLayout::Landscape);
-    pdf.setPageMargins(QMarginsF(0, 0, 0, 0));
-    pdf.setResolution(96);
-
-    const int premierePage = 13;     // lignes sur la 1re page (avec l'en-tête)
-    const int autresPages  = 17;     // lignes sur les pages suivantes
-    int nbPages = 1;
-    if (lignes.size() > premierePage)
-        nbPages += (lignes.size() - premierePage + autresPages - 1) / autresPages;
-
-    auto cellule = [this](int r, int c) {
-        QTableWidgetItem *it = ui->tableWidget->item(r, c);
-        return it ? it->text().toHtmlEscaped() : QString();
+    auto txt = [&](int c) {
+        QTableWidgetItem *it = t->item(r, c);
+        return it ? it->text().trimmed() : QString();
     };
-
-    const QString dateJour = QDate::currentDate().toString("dd/MM/yyyy");
-
-    QPainter painter(&pdf);
-    int debut = 0;
-    for (int page = 0; page < nbPages; ++page) {
-        const int nb  = (page == 0) ? premierePage : autresPages;
-        const int fin = qMin(debut + nb, int(lignes.size()));
-
-        QString html = "<body style=\"font-family:'Lato','Arial',sans-serif; color:#1F3A4D; font-size:10pt;\">";
-
-        if (page == 0) {
-            html += QString(
-                "<table width=\"100%\" cellpadding=\"16\" cellspacing=\"0\" bgcolor=\"#1F3A4D\"><tr>"
-                "<td width=\"68%\" bgcolor=\"#1F3A4D\">"
-                "<span style=\"font-size:20pt; font-weight:bold; color:#F5F1E8;\">ATELIER VINTAGE COUTURE</span><br>"
-                "<span style=\"font-size:9pt; color:#B39B6A;\">ÉLÉGANCE &amp; TRADITION — GESTION DES CLIENTS</span>"
-                "</td>"
-                "<td width=\"32%\" align=\"right\" bgcolor=\"#1F3A4D\">"
-                "<table cellpadding=\"8\" cellspacing=\"0\"><tr><td bgcolor=\"#8B1E2D\" align=\"center\">"
-                "<span style=\"font-size:11pt; font-weight:bold; color:#F5F1E8;\">LISTE DES CLIENTS</span>"
-                "</td></tr></table></td></tr></table>"
-                "<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td bgcolor=\"#B39B6A\" height=\"4\"></td></tr></table>"
-                "<p style=\"margin:10px 4px 8px 4px; color:#5F707D;\">Exporté le <b>%1</b> — <b>%2</b> client(s)</p>")
-                .arg(dateJour).arg(lignes.size());
-        } else {
-            html += "<p style=\"margin:14px 4px 8px 4px; color:#8B1E2D; font-size:12pt;\"><b>Liste des clients (suite)</b></p>";
-        }
-
-        html += "<table width=\"100%\" cellpadding=\"7\" cellspacing=\"0\" style=\"border:1px solid #DCCFB0;\">"
-                "<tr bgcolor=\"#1F3A4D\">"
-                "<td width=\"8%\"><span style=\"color:#FFFFFF;\"><b>ID</b></span></td>"
-                "<td width=\"22%\"><span style=\"color:#FFFFFF;\"><b>Nom et prénom</b></span></td>"
-                "<td width=\"27%\"><span style=\"color:#FFFFFF;\"><b>Email</b></span></td>"
-                "<td width=\"15%\"><span style=\"color:#FFFFFF;\"><b>Téléphone</b></span></td>"
-                "<td width=\"12%\"><span style=\"color:#FFFFFF;\"><b>CIN</b></span></td>"
-                "<td width=\"8%\" align=\"right\"><span style=\"color:#FFFFFF;\"><b>Points</b></span></td>"
-                "<td width=\"8%\" align=\"center\"><span style=\"color:#FFFFFF;\"><b>Niveau</b></span></td>"
-                "</tr>";
-
-        for (int i = debut; i < fin; ++i) {
-            const int r = lignes.at(i);
-            const QString niv = ui->tableWidget->item(r, 6) ? ui->tableWidget->item(r, 6)->text().trimmed().toLower() : QString();
-            QString fond = "#F4D9C2", texte = "#8A4B1F";                       // bronze
-            if (niv == "or")          { fond = "#F7E3A1"; texte = "#8A6D1F"; }
-            else if (niv == "argent") { fond = "#E4E7EB"; texte = "#33414D"; }
-            const QString ligneFond = (i % 2 == 0) ? "#FFFFFF" : "#FBF8F1";
-
-            html += QString("<tr bgcolor=\"%1\">"
-                            "<td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td>"
-                            "<td align=\"right\">%7</td>"
-                            "<td align=\"center\" bgcolor=\"%8\"><span style=\"color:%9;\"><b>%10</b></span></td>"
-                            "</tr>")
-                        .arg(ligneFond, cellule(r, 0), (cellule(r, 8) + " " + cellule(r, 1)).trimmed(), cellule(r, 2),
-                             cellule(r, 3), cellule(r, 4), cellule(r, 5),
-                             fond, texte)
-                        .arg(cellule(r, 6));
-        }
-        html += "</table>";
-        html += QString("<p align=\"center\" style=\"font-size:8pt; color:#B39B6A; margin-top:10px;\">"
-                        "Atelier Vintage Couture — page %1 / %2</p></body>")
-                    .arg(page + 1).arg(nbPages);
-
-        QTextDocument doc;
-        doc.setHtml(html);
-        doc.setPageSize(QSizeF(pdf.width(), pdf.height()));
-        QTextFrameFormat ff = doc.rootFrame()->frameFormat();
-        ff.setMargin(24);
-        doc.rootFrame()->setFrameFormat(ff);
-
-        if (page > 0)
-            pdf.newPage();
-        painter.fillRect(QRectF(0, 0, pdf.width(), pdf.height()), QColor("#F5F1E8"));
-        doc.drawContents(&painter);
-
-        debut = fin;
-    }
-    painter.end();
-
-    QDesktopServices::openUrl(QUrl::fromLocalFile(fichier));
+    ClientInfo ci;
+    ci.connu    = true;
+    ci.id       = txt(0).mid(1).toInt();
+    ci.prenom   = txt(8);
+    ci.famille  = txt(1);
+    ci.nom      = (ci.prenom + " " + ci.famille).trimmed();
+    ci.email    = txt(2);
+    ci.tel      = txt(3);
+    ci.cin      = txt(4);
+    ci.points   = txt(5).toInt();
+    ci.niveau   = txt(6);
+    ci.code     = txt(9);
+    QTableWidgetItem *dn = t->item(r, 7);
+    ci.naissance = dn ? dn->data(Qt::UserRole).toDate() : QDate();
+    return ci;
 }
 
 // lit les clients affichés dans le tableau
 static QList<ClientInfo> lireClients(QTableWidget *t)
 {
     QList<ClientInfo> liste;
-    for (int r = 0; r < t->rowCount(); ++r) {
-        auto txt = [&](int c) {
-            QTableWidgetItem *it = t->item(r, c);
-            return it ? it->text().trimmed() : QString();
-        };
-        ClientInfo ci;
-        ci.connu   = true;
-        ci.id      = txt(0).mid(1).toInt();
-        {
-            const QString pre = txt(8);
-            ci.nom = pre.isEmpty() ? txt(1) : pre + " " + txt(1);
-        }
-        ci.email   = txt(2);
-        ci.tel     = txt(3);
-        ci.cin     = txt(4);
-        ci.points  = txt(5).toInt();
-        ci.niveau  = txt(6);
-        QTableWidgetItem *dn = t->item(r, 7);
-        ci.naissance = dn ? dn->data(Qt::UserRole).toDate() : QDate();
-        liste.append(ci);
-    }
+    for (int r = 0; r < t->rowCount(); ++r)
+        liste.append(lireClient(t, r));
     return liste;
+}
+
+// Bloc « Recommandations » : nom du client sélectionné + les 4 modèles classés pour son profil
+// (niveau, points, âge ; calcul dans AssistantIA::recommander, le même que celui de l'assistant).
+void ModuleClients::majRecommandations()
+{
+    if (!recoCorps || !lblRecoTitre || !layReco)
+        return;
+
+    const int row = ui->tableWidget->currentRow();
+    QString cle = "aucun";
+    ClientInfo c;
+    if (row >= 0 && row < ui->tableWidget->rowCount()) {
+        c = lireClient(ui->tableWidget, row);
+        cle = QString("%1|%2|%3|%4").arg(c.id).arg(c.points).arg(c.niveau, c.naissance.toString(Qt::ISODate));
+    }
+    if (cle == recoCle)
+        return;                                    // même client, mêmes données : rien à refaire
+    recoCle = cle;
+
+    QWidget *corps = new QWidget;
+    QGridLayout *g = new QGridLayout(corps);
+    g->setContentsMargins(0, 0, 0, 0);
+    g->setHorizontalSpacing(10);
+    g->setVerticalSpacing(2);
+    g->setColumnStretch(0, 1);
+
+    if (!c.connu) {
+        lblRecoTitre->setText("Recommandations");
+        QLabel *vide = new QLabel("Sélectionnez un client dans le tableau : les modèles les mieux adaptés à son niveau, "
+                                  "à ses points et à son âge s'afficheront ici.");
+        vide->setWordWrap(true);
+        vide->setStyleSheet("color:#5F707D; background:transparent;");
+        g->addWidget(vide, 0, 0, 1, 3);
+    } else {
+        lblRecoTitre->setText("Recommandations : " + c.nom);
+        const QString profil = AssistantIA::profil(c);
+        int ligne = 0;
+        for (const AssistantIA::Recommandation &r : AssistantIA::recommander(c)) {
+            QLabel *n = new QLabel(r.nom);
+            n->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+            QString prix = QString::number(r.prix);
+            if (prix.size() > 3)
+                prix.insert(prix.size() - 3, ' ');                 // 3200 -> « 3 200 »
+            QLabel *d = new QLabel(QString("%1 · %2 DT · %3").arg(r.maison, prix, r.raison));
+            d->setStyleSheet("color:#5F707D; background:transparent;");
+            QPushButton *demo = new QPushButton("Démonstration");
+            demo->setStyleSheet(
+                "QPushButton { background:#FFFFFF; color:#1F3A4D; border:1px solid #1F3A4D;"
+                "  border-radius:7px; padding:5px 12px; font-weight:bold; }"
+                "QPushButton:hover { background:#EEF1F4; }");
+            demo->setCursor(Qt::PointingHandCursor);
+            const int modele = r.modele;
+            const int taux = r.taux;
+            const QString nomClient = c.nom;
+            connect(demo, &QPushButton::clicked, this, [this, modele, taux, nomClient, profil]() {
+                Demo3DDialog *dlg = new Demo3DDialog(modele, taux, this, nomClient, profil);
+                dlg->show();                          // démonstration 3D du modèle, pour ce client
+            });
+            QLabel *p = new QLabel(QString::number(r.taux) + " %");
+            p->setStyleSheet("color:#1F3A4D; font-weight:bold; background:transparent;");
+            n->setContentsMargins(0, ligne > 0 ? 6 : 0, 0, 0);          // un peu d'air entre deux modèles
+            g->addWidget(n, ligne, 0);
+            g->addWidget(d, ligne + 1, 0);
+            g->addWidget(demo, ligne, 1, 2, 1, Qt::AlignVCenter);
+            g->addWidget(p, ligne, 2, 2, 1, Qt::AlignVCenter);
+            ligne += 2;
+        }
+        QLabel *lblProfil = new QLabel("Profil : " + profil);
+        lblProfil->setStyleSheet("color:#5F707D; font-size:8pt; background:transparent;");
+        g->addWidget(lblProfil, ligne, 0, 1, 3);
+    }
+
+    layReco->replaceWidget(recoCorps, corps);
+    recoCorps->hide();
+    recoCorps->deleteLater();
+    recoCorps = corps;
+    corps->show();
 }
 
 void ModuleClients::ouvrirChatbot()
@@ -1342,12 +1270,12 @@ void ModuleClients::afficherNotificationAnniversaire(const ClientInfo &c)
     l->setContentsMargins(16, 12, 16, 12);
     l->setSpacing(6);
 
-    QLabel *titre = new QLabel("Joyeux anniversaire !");
+    QLabel *titre = new QLabel("Anniversaire d'un client");
     titre->setStyleSheet("color:#8B1E2D; font-family:'Playfair Display'; font-size:14pt; font-weight:bold;");
     l->addWidget(titre);
 
     QLabel *ligne = new QLabel(
-        QString("<b>%1</b> — réduction de <b>%2 %</b> sur le prochain achat<br>"
+        QString("<b>%1</b> fête son anniversaire : proposer <b>%2 %</b> de réduction sur son prochain achat<br>"
                 "<span style='color:#5F707D;'>Code : %3 · valable 7 jours</span>")
             .arg(c.nom.toHtmlEscaped())
             .arg(AssistantIA::reductionAnniversaire(c.niveau))
@@ -1649,14 +1577,14 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
                      height() - margeH - margeB);
 
     // lignes de repère
-    p.setPen(QColor("#DCCFB0"));
+    p.setPen(ThemeGlobal::trait("#DCCFB0"));
     for (int i = 0; i <= 4; ++i) {
         const int y = zone.bottom() - i * zone.height() / 4;
         p.drawLine(zone.left(), y, zone.right(), y);
-        p.setPen(QColor("#1F3A4D"));
+        p.setPen(ThemeGlobal::texte("#1F3A4D"));
         p.drawText(0, y - 8, margeG - 5, 16, Qt::AlignRight | Qt::AlignVCenter,
                    QString::number(i * maxVal / 4));
-        p.setPen(QColor("#DCCFB0"));
+        p.setPen(ThemeGlobal::trait("#DCCFB0"));
     }
 
     // barres
@@ -1669,10 +1597,10 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
         const QRect barre(zone.left() + i * largeurCase + (largeurCase - largeurBarre) / 2,
                           zone.bottom() - h, largeurBarre, h);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(i == trancheSel ? "#8B1E2D" : "#1F3A4D"));
+        p.setBrush(ThemeGlobal::texte(i == trancheSel ? "#8B1E2D" : "#1F3A4D"));
         p.drawRoundedRect(barre, 3, 3);
 
-        p.setPen(QColor("#1F3A4D"));
+        p.setPen(ThemeGlobal::texte("#1F3A4D"));
         p.drawText(barre.left() - 10, barre.top() - 16, largeurBarre + 20, 14,
                    Qt::AlignCenter, QString::number(comptes[i]));
         p.drawText(zone.left() + i * largeurCase, zone.bottom() + 4, largeurCase, 16,
@@ -1710,6 +1638,14 @@ void ModuleClients::trierClients()
 void ModuleClients::chargerClients()
 {
     iaAJour = false;                 // la page Assistant IA relira la liste des clients
+
+    // le client sélectionné le reste après le rechargement (points / niveau mis à jour, recommandations relues)
+    int idSelection = -1;
+    {
+        const int r = ui->tableWidget->currentRow();
+        if (r >= 0 && ui->tableWidget->item(r, 0))
+            idSelection = ui->tableWidget->item(r, 0)->text().mid(1).toInt();
+    }
     ui->tableWidget->setRowCount(0);
 
     QSqlQuery q;
@@ -1749,7 +1685,17 @@ void ModuleClients::chargerClients()
     colorerNiveaux(ui->tableWidget);
     const int total = ui->tableWidget->rowCount();
     ui->lblCount->setText(QString("%1 clients affichés sur %2").arg(total).arg(total));
+    if (idSelection > 0) {
+        for (int r = 0; r < total; ++r) {
+            if (ui->tableWidget->item(r, 0) && ui->tableWidget->item(r, 0)->text().mid(1).toInt() == idSelection) {
+                ui->tableWidget->setCurrentCell(r, 1);
+                break;
+            }
+        }
+    }
     majDiagramme();
+    recoCle.clear();
+    majRecommandations();
 }
 
 }  // namespace Cli

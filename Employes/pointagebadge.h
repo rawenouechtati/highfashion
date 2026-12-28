@@ -11,6 +11,7 @@ class QPushButton;
 class QLabel;
 class QComboBox;
 class QTimer;
+class QPlainTextEdit;
 class Arduino;
 
 // Pointage par badge : scenario Arduino "porte a badge" (Employes + Services).
@@ -64,15 +65,27 @@ private slots:
     void update_label();                            // lecteur : donnees recues (readyRead), comme dans l'atelier
     void update_label_porte();                      // porte : reponses de la carte (readyRead)
     void scruterCartes();                           // connexion automatique des deux cartes
+    void onTesterPorte();                           // depannage : ouvre la porte sans passer par la base
 
 private:
     bool commanderPorte(const QString &commande);   // envoie OUVRIR / REFUSER ; false si carte absente
     void sonderPorte(const QString &port);          // ouvre le port et demande FERMER : OK = la porte
     static void journaliserConnexion(int ret, Arduino *carte);   // messages de l'atelier (0 / 1 / -1)
     void poserQuestion();
-    void conclureSonde(bool estPorte);
+    // estPorte : la carte a repondu OK. Sinon, silencieuse = aucun message reconnaissable : la carte est gardee
+    // comme porte « non confirmee » (les commandes lui sont envoyees quand meme) ; non silencieuse = c'est un lecteur.
+    void conclureSonde(bool estPorte, bool silencieuse = false);
+    // La carte gardee comme porte envoie des badges (ou PASSAGE) : c'etait en fait le lecteur (ou la borne).
+    void echangerEnLecteur(const QByteArray &premiereLigne);
+    void traiterLigneLecteur(const QByteArray &data);
+    // Les deux cartes echangent leur role (celle prise pour le lecteur est la porte, et inversement).
+    void permuterCartes(bool porteConfirmee);
+    void journaliser(const QString &sens, const QString &port, const QByteArray &texte);
+    void ecrirePorte(const QByteArray &ligne);       // ecrit sur la carte de la porte (+ journal)
     void afficherEtatPorte(const QString &texte, bool ok);
     void afficherEtatLecteur(const QString &texte, bool ok);
+    void majEtat();                                 // ligne d'etat toujours visible : porte / lecteur
+    void traiterBadgeLecteur(const QString &brut);  // badge envoye par la carte du lecteur
     void remplirPorts(QComboBox *combo);
     static QString connecterCarte(Arduino *carte, const Arduino *autre, const QComboBox *combo,
                                   const QString &nom, bool *ok);
@@ -90,6 +103,8 @@ private:
     QLabel      *m_lblPorte = nullptr;
     QComboBox   *m_comboPort = nullptr;
     QPushButton *m_btnPorte = nullptr;
+    QPushButton *m_btnTesterPorte = nullptr;
+    QLabel      *m_lblEtat = nullptr;               // « Porte : connectee (COM3) · Lecteur : non connecte »
     Arduino     *m_lecteur = nullptr;               // carte du lecteur RFID
     Arduino     *m_arduino = nullptr;               // carte de la porte (servo)
 
@@ -97,9 +112,15 @@ private:
     enum class Sonde { Aucune, Attente, Question };
     Sonde        m_sonde = Sonde::Aucune;
     QString      m_portSonde;
+    int          m_essaisSonde = 0;                 // FERMER envoyes a la carte testee (3 essais avant de conclure)
+    QString      m_portLecteurAttendu;              // carte reconnue comme lecteur dont l'ouverture est a reessayer
+    QString      m_dernierBadge;                    // dernier numero recu du lecteur (ligne d'etat)
     QSet<QString> m_portsRefuses;                   // cartes deja testees : on ne les reteste pas
     QTimer      *m_minuterieCartes = nullptr;       // relance la recherche toutes les 2,5 s
     QTimer      *m_delaiSonde = nullptr;            // delai de reponse de la carte testee
+    bool         m_porteNonConfirmee = false;       // carte gardee comme porte alors qu'elle n'a jamais repondu OK
+    QByteArray   m_dernierRecuPorte;                // derniere ligne recue de cette carte (aide au diagnostic)
+    QPlainTextEdit *m_journal = nullptr;            // echanges avec les cartes (zone de depannage)
     bool         m_automatique = true;              // faux apres un clic sur un bouton manuel
 };
 

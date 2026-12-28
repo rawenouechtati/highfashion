@@ -154,7 +154,7 @@ bool Database::getMaterial(const QString &id, Material *out) const
     if (!Stock::idNumber(id, &n)) return false;
     QSqlQuery q(db_);
     q.prepare(QString("SELECT %1 FROM MATIERE_PREMIERE WHERE ID=?").arg(kMaterialColumns));
-    q.addBindValue(n);
+    q.addBindValue(Stock::dbId(n));
     if (!run(q) || !q.next()) return false;
     if (out) *out = readMaterial(q);
     return true;
@@ -274,7 +274,7 @@ Stock::Errors Database::recordMovement(const QString &materialId, const QString 
     Stock::idNumber(m.id, &id);
     const double newQty = round3(type == "Entrée" ? m.quantite + q : m.quantite - q);
     if (!exec("UPDATE MATIERE_PREMIERE SET QUANTITE=?, STATUT=? WHERE ID=?",
-              {newQty, Stock::statusOf(newQty, m.seuil), id})) {
+              {newQty, Stock::statusOf(newQty, m.seuil), Stock::dbId(id)})) {
         e["quantite"] = "Erreur de base de données.";
         return e;
     }
@@ -300,7 +300,7 @@ double Database::consumedSum(const QString &materialId, int windowDays) const
     QSqlQuery q(db_);
     q.prepare("SELECT COALESCE(SUM(u.QUANTITE_UTILISEE),0) FROM UTILISER u JOIN SERVICE s ON s.ID=u.ID_SERVICE "
               "WHERE u.ID_MATIERE=? AND s.DATE_DEBUT>=? AND s.DATE_DEBUT<=?");
-    q.addBindValue(id);
+    q.addBindValue(Stock::dbId(id));
     q.addBindValue(today.addDays(-(windowDays - 1)));
     q.addBindValue(today);
     return (run(q) && q.next()) ? round3(q.value(0).toDouble()) : 0.0;

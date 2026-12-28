@@ -13,6 +13,7 @@
 
 
 class QDateEdit;
+class QLabel;
 class QLineEdit;
 class QStackedWidget;
 class QVBoxLayout;
@@ -68,7 +69,6 @@ private slots:
     void onAjouterClicked();
     void onModifierClicked();
     void onAchatClicked();                     // achat d'un article : points + niveau
-    void onExporterPdfClicked();               // bouton "Export PDF"
     void ouvrirChatbot();                      // assistant virtuel (fenêtre de discussion)
     void afficherNotificationAnniversaire(const ClientInfo &c);   // petite notification : anniversaire + réduction
 
@@ -103,6 +103,13 @@ private:
     bool            iaAJour = false;
     void afficherPageIA();
     void afficherOnglet(int i);
+
+    // bloc « Recommandations » : suit le client sélectionné dans le tableau (nom + modèles adaptés à son profil)
+    QLabel      *lblRecoTitre = nullptr;
+    QWidget     *recoCorps = nullptr;
+    QVBoxLayout *layReco = nullptr;
+    QString      recoCle;                       // client affiché (évite de reconstruire le bloc pour rien)
+    void majRecommandations();
     void rafraichirStatistiques();
 
     QList<QPushButton*> boutonsMenu;
@@ -115,4 +122,4 @@ private:
 
 }  // namespace Cli
 
-#endif // MODULECLIENTS_H
+#endif // MODULECLIENTS_H

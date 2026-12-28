@@ -1,4 +1,5 @@
 #include "repartitionpostes.h"
+#include "themeglobal.h"
 
 #include <QFontMetricsF>
 #include <QMouseEvent>
@@ -10,16 +11,19 @@
 
 namespace {
 
-const QColor kMarine("#1F3A4D");
-const QColor kGris("#8A8375");
-const QColor kPiste("#EFE6D6");        // fond de l'anneau et des barres
+// couleurs du mode courant (jour / nuit) : relues a chaque dessin
+QColor marine() { return ThemeGlobal::choisir(QColor("#1F3A4D"), QColor("#8FB8E8")); }
+QColor gris()   { return ThemeGlobal::choisir(QColor("#8A8375"), QColor("#8A97A6")); }
+QColor piste()  { return ThemeGlobal::choisir(QColor("#DDD0B5"), QColor("#2F3D52")); }   // fond de l'anneau et des barres
 
 // une couleur par poste, dans l'ordre
 const QList<QColor> &couleursSegments()
 {
-    static const QList<QColor> couleurs = {
+    static const QList<QColor> jour = {
         QColor("#1F3A4D"), QColor("#8B1E2D"), QColor("#C9A66B"), QColor("#4F7857"), QColor("#B9A98A")};
-    return couleurs;
+    static const QList<QColor> nuit = {
+        QColor("#5F8FC9"), QColor("#C8485A"), QColor("#C9A66B"), QColor("#5FA075"), QColor("#8C9AB0")};
+    return ThemeGlobal::sombre() ? nuit : jour;
 }
 
 QColor couleurPoste(int i)
@@ -146,8 +150,8 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
 
     // --- anneau : piste de fond puis un arc par poste (departs en haut, sens horaire) ---
     const QRectF cadre = g.anneau.adjusted(g.epaisseur / 2, g.epaisseur / 2, -g.epaisseur / 2, -g.epaisseur / 2);
-    QPen piste(kPiste, g.epaisseur, Qt::SolidLine, Qt::FlatCap);
-    p.setPen(piste);
+    QPen stylePiste(piste(), g.epaisseur, Qt::SolidLine, Qt::FlatCap);
+    p.setPen(stylePiste);
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(cadre);
 
@@ -183,10 +187,10 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
     const QPointF c = g.anneau.center();
     const qreal haut = c.y() - (hNombre + hSous - 4) / 2.0;
     p.setFont(fonteNombre);
-    p.setPen(kMarine);
+    p.setPen(marine());
     p.drawText(QRectF(c.x() - 50, haut, 100, hNombre), Qt::AlignCenter, QString::number(t));
     p.setFont(fonteSous);
-    p.setPen(kGris);
+    p.setPen(gris());
     p.drawText(QRectF(c.x() - 50, haut + hNombre - 4, 100, hSous), Qt::AlignCenter,
                t > 1 ? QString::fromUtf8("employés") : QString::fromUtf8("employé"));
 
@@ -213,18 +217,18 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
 
         if (actif) {
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor("#F6EFDF"));
+            p.setBrush(ThemeGlobal::choisir(QColor("#F6EFDF"), QColor("#263447")));
             p.drawRoundedRect(ligne.adjusted(-6, 1, 4, -1), 7, 7);
         }
 
         // pastille
         p.setPen(Qt::NoPen);
-        p.setBrush(vide ? QColor("#D9CDB6") : couleurPoste(i));
+        p.setBrush(vide ? ThemeGlobal::choisir(QColor("#D9CDB6"), QColor("#44546A")) : couleurPoste(i));
         p.drawEllipse(QRectF(ligne.left() + 2, ligne.center().y() - 5, 10, 10));
 
         // nom du poste
         p.setFont(fonteNom);
-        p.setPen(vide ? kGris : kMarine);
+        p.setPen(vide ? gris() : marine());
         const qreal xNom = ligne.left() + 20;
         p.drawText(QRectF(xNom, ligne.top(), largeurNom + 6, ligne.height()), Qt::AlignLeft | Qt::AlignVCenter, m_parts[i].first);
 
@@ -233,10 +237,10 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
         const QRectF zonePct(ligne.right() - largeurPct, ligne.top(), largeurPct, ligne.height());
         const QRectF zoneN(zonePct.left() - largeurN, ligne.top(), largeurN, ligne.height());
         p.setFont(fontePct);
-        p.setPen(kGris);
+        p.setPen(gris());
         p.drawText(zonePct, Qt::AlignRight | Qt::AlignVCenter, QString("%1 %").arg(pct));
         p.setFont(fonteNombreLigne);
-        p.setPen(vide ? kGris : kMarine);
+        p.setPen(vide ? gris() : marine());
         p.drawText(zoneN, Qt::AlignRight | Qt::AlignVCenter, QString::number(n));
 
         // barre de part : entre le nom et le nombre, si la place le permet
@@ -245,7 +249,7 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
         if (largeurBarre > 26) {
             const QRectF piste2(xBarre, ligne.center().y() - 3, largeurBarre, 6);
             p.setPen(Qt::NoPen);
-            p.setBrush(kPiste);
+            p.setBrush(piste());
             p.drawRoundedRect(piste2, 3, 3);
             if (n > 0 && t > 0) {
                 p.setBrush(couleurPoste(i));

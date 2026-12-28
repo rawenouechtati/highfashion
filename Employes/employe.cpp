@@ -362,7 +362,7 @@ bool Employe::attribuerBadge(const QString &badge, QString *erreur)
     // Meme pre-controle d'unicite que posteDejaOccupe() : message precis avant d'ecrire.
     if (!numero.isEmpty()) {
         QSqlQuery autre;
-        autre.prepare("SELECT PRENOM, NOM FROM EMPLOYE WHERE ID_BADGE = :badge AND ID != :monId");
+        autre.prepare("SELECT PRENOM, NOM FROM EMPLOYE WHERE REPLACE(REPLACE(REPLACE(UPPER(ID_BADGE), ' ', ''), ':', ''), '-', '') = :badge AND ID != :monId");
         autre.bindValue(":badge", numero);
         autre.bindValue(":monId", m_id);
         if (!autre.exec()) {
@@ -406,7 +406,7 @@ Employe::ResultatPointage Employe::pointerBadge(const QString &badge, Employe *e
 
     QSqlQuery recherche;
     recherche.prepare("SELECT ID, NOM, PRENOM, POSTE, STATUT, PRESENCE, ID_SERVICE FROM EMPLOYE "
-                      "WHERE ID_BADGE = :badge");
+                      "WHERE REPLACE(REPLACE(REPLACE(UPPER(ID_BADGE), ' ', ''), ':', ''), '-', '') = :badge");
     recherche.bindValue(":badge", numero);
     if (!recherche.exec()) {
         dire(erreurLisible(recherche.lastError()));

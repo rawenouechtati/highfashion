@@ -119,6 +119,15 @@ void Arduino::reserverPort(const QString &nomPort)
 #endif
 }
 
+QString Arduino::portReserveActuel()
+{
+#ifdef SMARTSTITCH_WITH_SERIALPORT
+    return ::portReserve();
+#else
+    return QString();
+#endif
+}
+
 QMap<QString, QString> Arduino::tousLesPorts()
 {
     QMap<QString, QString> ports;

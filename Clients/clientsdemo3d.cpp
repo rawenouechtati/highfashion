@@ -561,7 +561,8 @@ const Tissu TISSUS[] = {
 // =====================================================================
 //  Fenêtre de démonstration
 // =====================================================================
-Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
+Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent,
+                           const QString &client, const QString &profil)
     : QDialog(parent)
 {
     setAttribute(Qt::WA_DeleteOnClose);
@@ -606,7 +607,8 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     lp->addWidget(nom);
     lp->addWidget(detail);
 
-    QLabel *corr = new QLabel(QString("Correspondance avec votre style : <b>%1 %</b>").arg(correspondance));
+    const QString qui = client.isEmpty() ? QString("du client") : QString("de <b>%1</b>").arg(client.toHtmlEscaped());
+    QLabel *corr = new QLabel(QString("Correspondance avec le profil %1 : <b>%2 %</b>").arg(qui).arg(correspondance));
     corr->setStyleSheet("color:#8B1E2D;");
     QProgressBar *barre = new QProgressBar;
     barre->setRange(0, 100);
@@ -621,7 +623,8 @@ Demo3DDialog::Demo3DDialog(int article, int correspondance, QWidget *parent)
     QLabel *desc = new QLabel(mo.description);
     desc->setWordWrap(true);
     desc->setStyleSheet("color:#1F3A4D;");
-    QLabel *style = new QLabel("Style : années 50 · budget : 4 000 DT");
+    QLabel *style = new QLabel(profil.isEmpty() ? QString("Style : années 50") : profil);
+    style->setWordWrap(true);
     style->setStyleSheet("color:#8A8375; font-size:9pt;");
     lp->addSpacing(4);
     lp->addWidget(desc);

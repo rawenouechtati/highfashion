@@ -1,0 +1,52 @@
+LECTEUR RFID/NFC (ARDUINO) - contrat avec l'application Qt - moitie de Rawen
+==============================================================================
+
+Le sketch du lecteur est celui de Rawen (a ajouter dans ce dossier avec ses propres commits).
+Pour que les deux demi-scenarios s'assemblent sans rien changer cote Qt, la carte du lecteur doit respecter :
+
+  LIAISON     USB, 9600 bauds, 8N1. Un message = une ligne terminee par '\n'.
+  ENVOI       a chaque badge lu : BADGE:<numero en hexadecimal>
+                  exemple  BADGE:04A31B2C
+              majuscules, sans espace (8 a 20 caracteres 0-9 A-F, comme CK_EMPLOYE_ID_BADGE).
+  RECEPTION   l'application repond par une ligne :
+                  OK;ENTREE   badge reconnu, l'employe vient d'entrer   (LED verte, bip court...)
+                  OK;SORTIE   badge reconnu, l'employe vient de sortir
+                  INCONNU     badge inconnu, employe inactif ou erreur  (LED rouge, bip long...)
+  AU DEMARRAGE  une ligne READY est bienvenue (facultatif).
+  A NE PAS FAIRE  repondre OK a une ligne FERMER : c'est la question que l'application pose a une
+              carte inconnue pour savoir si c'est la porte. Une carte qui repond OK a FERMER est prise pour
+              la porte. Le sketch du lecteur n'a qu'a ignorer toute ligne qu'il ne connait pas.
+
+Cote application (rien a configurer) : les deux cartes se connectent seules. La carte qui repond OK a FERMER
+est la porte, l'autre carte branchee est le lecteur. Dans le code, le lecteur est traite par
+PointageBadge::update_label(), qui lit les lignes avec Arduino::read_from_arduino() comme dans l'atelier.
+
+Base de donnees : la colonne du badge s'appelle EMPLOYE.ID_BADGE
+    ALTER TABLE EMPLOYE RENAME COLUMN UID_BADGE TO ID_BADGE;
+(script SQL a garder dans l'equipe, pas sur GitHub).
+Une seule autre carte Arduino ne doit pas etre branchee en meme temps (le clavier d'Isra serait pris pour
+le lecteur).
+
+
+CE QUE LE SKETCH DOIT RESPECTER (si le badge n'est pas reconnu, verifier ces points un par un)
+  1. 9600 bauds, et chaque message se termine par un retour a la ligne : utiliser Serial.println(...).
+  2. Le message commence par BADGE: (sans espace avant le numero ou avec un espace : les deux passent).
+  3. Chaque octet de l'identifiant est ecrit sur DEUX chiffres : 04 et non 4. Avec Serial.print(octet, HEX)
+     seul, un octet inferieur a 0x10 perd son zero : le numero est trop court (« A31B2C » au lieu de « 04A31B2C »)
+     et l'application le refuse. L'exemple lecteur_badge_rc522.ino ajoute ce zero.
+  4. 8 a 20 caracteres 0-9 A-F : une puce MIFARE 4 octets donne 8 caracteres, 7 octets donne 14.
+     Pas d'ecriture decimale (Serial.print(octet) sans HEX) : le numero ne correspondrait pas a celui de la base.
+  5. Apres chaque lecture, appeler PICC_HaltA() et PCD_StopCrypto1(), sinon le badge suivant (ou le meme) n'est plus lu.
+  6. Ne jamais repondre OK a la ligne FERMER (voir plus haut) : ignorer toute ligne inconnue.
+  7. Le meme numero doit etre enregistre dans EMPLOYE.ID_BADGE : le plus simple est de passer le badge sur le lecteur,
+     le numero recu s'affiche alors dans le champ de la page Employes ; selectionner l'employe puis cliquer
+     « Attribuer a l'employe selectionne ».
+
+COMMENT VOIR CE QUE LE LECTEUR ENVOIE
+  - Page Employes : la ligne grise sous le champ de saisie indique « Lecteur : connecte (COMx) » et « dernier badge lu : ... ».
+  - Qt Creator, onglet « Sortie de l'application » : chaque ligne recue est ecrite sous la forme
+        [lecteur] reçu : BADGE:04A31B2C        [lecteur] badge reçu : 04A31B2C -> numéro 04A31B2C
+    Si rien n'apparait quand le badge est passe, le probleme est dans le sketch ou le cablage (le moniteur serie de
+    l'IDE montre la meme chose ; le fermer ensuite, un seul programme par port).
+  - Badge inconnu : le numero recu est ecrit dans le champ de saisie, il ne reste qu'a l'attribuer.
+  - Base : les colonnes ID_BADGE, PRESENCE, DERNIER_POINTAGE doivent exister (script correctif SQL de l'equipe).

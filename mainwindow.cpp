@@ -141,6 +141,7 @@
 #include "posterservice.h"   // module Evenement : affiche generee par IA
 #include "appdialogs.h"      // module Evenement : fiche client, visionneuse d'affiche, parametres IA
 #include "themeswitch.h"     // module Evenement : interrupteur clair / sombre
+#include "themeglobal.h"      // theme jour / nuit commun a tous les modules + cartes legerement transparentes
 #include <climits>
 
 // ====================================================================================
@@ -433,9 +434,15 @@ protected:
             const QSizeF s = QSizeF(m_cache.size()) / dpr;
             p.drawPixmap(QPointF((w->width() - s.width()) / 2.0,
                                  (w->height() - s.height()) / 2.0), m_cache);
-            if (m_alpha > 0)
-                p.fillRect(w->rect(), QColor(m_couleurVoile.red(), m_couleurVoile.green(),
-                                             m_couleurVoile.blue(), m_alpha));
+            if (m_alpha > 0) {
+                QColor voile = m_couleurVoile;
+                int alpha = m_alpha;
+                if (ThemeGlobal::sombre()) {     // mode nuit : voile sombre (contenu) ou plus profond (menu lateral)
+                    if (voile.lightness() > 128) { voile = QColor(17, 24, 35); alpha = qMax(alpha, 195); }
+                    else                         { voile = QColor(9, 15, 25);  alpha = qMin(255, alpha + 35); }
+                }
+                p.fillRect(w->rect(), QColor(voile.red(), voile.green(), voile.blue(), alpha));
+            }
         }
         return false;   // le widget se dessine ensuite normalement
     }
@@ -649,6 +656,12 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
         layout->addWidget(button);
     }
     layout->addStretch(1);
+
+    // Interrupteur jour / nuit : present dans le menu lateral de chaque module, tous synchronises
+    auto *interrupteurTheme = new ThemeSwitch(sidebar);
+    ThemeGlobal::instance().lier(interrupteurTheme);
+    layout->addWidget(interrupteurTheme, 0, Qt::AlignHCenter);
+    layout->addSpacing(16);
 
     if (userName && userRole) {
         userName->setText(name);
@@ -3088,6 +3101,8 @@ void MainWindow::remplirComboPostesTravail()
 
     const int index = ui->comboPosteTravail->findData(selection);
     ui->comboPosteTravail->setCurrentIndex(index >= 0 ? index : 0);
+    // le champ garde la meme largeur que les autres ; la liste deroulante, elle, s'elargit pour montrer le libelle en entier
+    ui->comboPosteTravail->view()->setMinimumWidth(ui->comboPosteTravail->view()->sizeHintForColumn(0) + 36);
 }
 
 void MainWindow::rafraichirPostesTravail()
@@ -3113,6 +3128,7 @@ static QWidget *creerCellule(QLabel *libelle, QWidget *champ)
     auto *v = new QVBoxLayout(cellule);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(4);
+    libelle->setSizePolicy(libelle->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);   // seul le champ s'etire
     v->addWidget(libelle);
     v->addWidget(champ);
     return cellule;
@@ -3273,13 +3289,27 @@ void MainWindow::adapterMiseEnPageEmploye()
 
     // carte 3 : fiche employe sur deux colonnes. Chaque champ est range avec son libelle dans
     // une cellule ; le message de validation vient se glisser sous le champ, dans la cellule.
+    // Le libelle garde sa hauteur (jamais etire) et le champ reste colle en dessous ; l'espace libre de la
+    // ligne est en bas de la cellule. Ainsi les champs d'une meme ligne sont toujours alignes, meme quand
+    // un message de validation apparait sous l'un d'eux, et l'ecart libelle / champ est le meme partout.
     auto cellule = [](QLabel *libelle, QWidget *champ) {
         auto *c = new QWidget();
         auto *v = new QVBoxLayout(c);
         v->setContentsMargins(0, 0, 0, 0);
         v->setSpacing(4);
+        libelle->setSizePolicy(libelle->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
+        champ->setSizePolicy(champ->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
+        // La largeur d'une cellule ne depend jamais de son contenu : sinon un libelle long dans une liste
+        // (« Poste de couture 1 (occupe : prenom nom) ») elargit toute la colonne et les deux colonnes
+        // deviennent inegales. Les deux colonnes se partagent la largeur a parts egales (setColumnStretch).
+        c->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        if (auto *liste = qobject_cast<QComboBox *>(champ)) {
+            liste->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            liste->setMinimumContentsLength(6);
+        }
         v->addWidget(libelle);
         v->addWidget(champ);
+        v->addStretch(1);
         return c;
     };
     delete ui->groupFiche->layout();   // l'ancienne pile verticale ; les widgets restent dans le groupe
@@ -3289,6 +3319,8 @@ void MainWindow::adapterMiseEnPageEmploye()
     fiche->setContentsMargins(0, 0, 0, 0);
     fiche->setHorizontalSpacing(14);
     fiche->setVerticalSpacing(12);
+    fiche->setColumnStretch(0, 1);
+    fiche->setColumnStretch(1, 1);
     fiche->addWidget(cellule(ui->labelNomEmpl, ui->champNom), 0, 0);
     fiche->addWidget(cellule(ui->labelPrenomEmpl, ui->champPrenom), 0, 1);
     fiche->addWidget(cellule(ui->labelPosteEmpl, ui->comboPoste), 1, 0);
@@ -4532,14 +4564,14 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
                      height() - margeH - margeB);
 
     // lignes de repère
-    p.setPen(QColor("#D9CFB8"));
+    p.setPen(ThemeGlobal::trait("#D9CFB8"));
     for (int i = 0; i <= 4; ++i) {
         const int y = zone.bottom() - i * zone.height() / 4;
         p.drawLine(zone.left(), y, zone.right(), y);
-        p.setPen(QColor("#1F3A4D"));
+        p.setPen(ThemeGlobal::texte("#1F3A4D"));
         p.drawText(0, y - 8, margeG - 5, 16, Qt::AlignRight | Qt::AlignVCenter,
                    QString::number(i * maxVal / 4));
-        p.setPen(QColor("#D9CFB8"));
+        p.setPen(ThemeGlobal::trait("#D9CFB8"));
     }
 
     // barres
@@ -4552,10 +4584,10 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
         const QRect barre(zone.left() + i * largeurCase + (largeurCase - largeurBarre) / 2,
                           zone.bottom() - h, largeurBarre, h);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(i == trancheSel ? "#8B1E2D" : "#1F3A4D"));
+        p.setBrush(ThemeGlobal::texte(i == trancheSel ? "#8B1E2D" : "#1F3A4D"));
         p.drawRoundedRect(barre, 3, 3);
 
-        p.setPen(QColor("#1F3A4D"));
+        p.setPen(ThemeGlobal::texte("#1F3A4D"));
         p.drawText(barre.left() - 10, barre.top() - 16, largeurBarre + 20, 14,
                    Qt::AlignCenter, QString::number(comptes[i]));
         p.drawText(zone.left() + i * largeurCase, zone.bottom() + 4, largeurCase, 16,
@@ -5087,7 +5119,8 @@ private:
 void MainWindow::initialiserModuleEvenement()
 {
     // Feuille de style claire d'origine (page PEvenement du .ui) : base du theme clair / sombre
-    m_qssClairEvenement = ui->PEvenement->styleSheet();
+    m_qssClairEvenement = ThemeGlobal::feuilleOriginale(ui->PEvenement);
+    ui->PEvenement->setProperty("themeGeree", true);   // cette page fait sa propre conversion clair / sombre
 
     // Fond atelier : photo derriere le contenu, avec le voile gere par le theme clair/sombre.
     ui->scrollEvenement->viewport()->setAutoFillBackground(false);
@@ -5202,10 +5235,11 @@ void MainWindow::initialiserModuleEvenement()
     connect(ui->btnVoirAfficheEvt,    &QPushButton::clicked, this, &MainWindow::voirAfficheEvenement);
     connect(ui->btnParamIAEvt,        &QPushButton::clicked, this, &MainWindow::parametresIAEvenement);
 
-    // Interrupteur Light / Dark (coche = mode sombre) : ne concerne que la page Evenements
-    connect(ui->btnThemeEvt, &QAbstractButton::toggled, this, [this](bool sombre) {
+    // Le theme jour / nuit est desormais commun a toute l'application : l'interrupteur est dans le menu lateral
+    // de chaque module (ThemeGlobal) ; celui de la barre d'outils est masque et la page suit le theme global.
+    ui->btnThemeEvt->hide();
+    connect(&ThemeGlobal::instance(), &ThemeGlobal::changed, this, [this](bool sombre) {
         appliquerThemeEvenement(sombre);
-        QSettings().setValue("evenements/themeSombre", sombre);
     });
 
     // Le modele relationnel valide n'a pas de relation Evenement - Client (pas de colonne EVENEMENT.ID_CLIENT) :
@@ -5242,7 +5276,7 @@ void MainWindow::initialiserModuleEvenement()
         ui->tableEventsEvt->selectRow(0);
 
     // theme enregistre (clair par defaut) : applique aussi la feuille de style du fond
-    appliquerThemeEvenement(QSettings().value("evenements/themeSombre", false).toBool());
+    appliquerThemeEvenement(ThemeGlobal::sombre());
 }
 
 // ======================================================================
@@ -5581,11 +5615,13 @@ QString MainWindow::styleFondEvenement() const
     // titre de page : identique à celui de tous les autres modules (carte crème, Playfair Display gras 20 pt marine,
     // sous-titre Lato gras 9 pt gris-bleu), quel que soit le thème clair / sombre de la page
     const QString styleTitreCharte =
-        "\nQFrame#carteTitreEvt { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }\n"
-        + titresPage + " { background: transparent; color: #1F3A4D; font-family: \"Playfair Display\";"
-                       " font-size: 20pt; font-weight: 700; }\n"
-        + sousTitresPage + " { background: transparent; color: #5F707D; font-family: \"Lato\";"
-                           " font-size: 9pt; font-weight: 700; }";
+        QString(m_themeSombreEvenement
+                    ? "\nQFrame#carteTitreEvt { background: rgba(26,36,51,226); border: 1px solid #2A3647; border-radius: 14px; }\n"
+                    : "\nQFrame#carteTitreEvt { background: rgba(255,253,249,226); border: 1px solid #EADFD0; border-radius: 14px; }\n")
+        + titresPage + QString(" { background: transparent; color: %1; font-family: \"Playfair Display\";"
+                               " font-size: 20pt; font-weight: 700; }\n").arg(m_themeSombreEvenement ? "#8FB8E8" : "#1F3A4D")
+        + sousTitresPage + QString(" { background: transparent; color: %1; font-family: \"Lato\";"
+                                   " font-size: 9pt; font-weight: 700; }").arg(m_themeSombreEvenement ? "#9AA8B8" : "#5F707D");
     if (m_themeSombreEvenement) {
         qss += "\nQFrame#sidebarEvt { background: rgba(17, 24, 35, 175); }"
                "\nQFrame#filetEvt { background: #3A4A5E; border: none; min-height: 1px; max-height: 1px; }"
@@ -5602,9 +5638,9 @@ QString MainWindow::styleFondEvenement() const
            "\n" + puces + " { background: rgba(255, 252, 247, 215); border-radius: 8px; padding: 2px 10px;"
            " color: #1F2933; font-weight: 700; }"
            // cartes : crème plein, comme les cartes d'Employés
-           "\nQFrame[cssClass=\"card\"] { background: #FFFDF9; }"
+           "\nQFrame[cssClass=\"card\"] { background: rgba(255,253,249,226); }"
            // fiche (panneau de droite)
-           "\nQFrame#frameFicheEvt { background: #FFFDF9; border: 1px solid #EADFD0; }"
+           "\nQFrame#frameFicheEvt { background: rgba(255,253,249,226); border: 1px solid #EADFD0; }"
            "\nQLabel#lblFNomEvt, QLabel#lblFTypeEvt, QLabel#lblFStatutEvt, QLabel#lblFDateEvt,"
            " QLabel#lblFHeureEvt, QLabel#lblFLieuEvt, QLabel#lblFCapaciteEvt, QLabel#lblFClientEvt, QLabel#lblFDescEvt,"
            " QLabel#lblFImageEvt, QLabel#lblFAfficheEvt { color: #5F707D; font-weight: 700; }"

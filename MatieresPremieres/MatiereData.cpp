@@ -50,7 +50,7 @@ bool Matiere::existe(const QString &i) const
     if (!db_ || !Stock::idNumber(i, &n)) return false;
     QSqlQuery query(db_->connection());
     query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE WHERE ID = ?");
-    query.addBindValue(n);
+    query.addBindValue(Stock::dbId(n));
     return query.exec() && query.next() && query.value(0).toInt() > 0;
 }
 
@@ -73,7 +73,7 @@ bool Matiere::doublon(qlonglong ignorerId) const
     query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE WHERE NOM = ? AND FOURNISSEUR = ? AND ID <> ?");
     query.addBindValue(nom.trimmed());
     query.addBindValue(fournisseur.trimmed());
-    query.addBindValue(ignorerId);
+    query.addBindValue(Stock::dbId(ignorerId));
     return query.exec() && query.next() && query.value(0).toInt() > 0;
 }
 
@@ -84,7 +84,7 @@ int Matiere::nbServices(const QString &i) const
     if (!db_ || !Stock::idNumber(i, &n)) return 0;
     QSqlQuery query(db_->connection());
     query.prepare("SELECT COUNT(DISTINCT ID_SERVICE) FROM UTILISER WHERE ID_MATIERE = ?");
-    query.addBindValue(n);
+    query.addBindValue(Stock::dbId(n));
     return (query.exec() && query.next()) ? query.value(0).toInt() : 0;
 }
 
@@ -146,7 +146,7 @@ bool Matiere::modifier()
         valeurs << s.contact << s.telephone << s.email;
     }
     sql += " WHERE ID = ?";
-    valeurs << n;
+    valeurs << Stock::dbId(n);
     const bool ok = executer(sql, valeurs);
     if (ok) db_->notifyChanged();
     return ok;
@@ -165,7 +165,7 @@ bool Matiere::supprimer(const QString &i)
         erreur_ = QString("Cette matière est utilisée par %1 service(s) : suppression impossible.").arg(services);
         return false;
     }
-    const bool ok = executer("DELETE FROM MATIERE_PREMIERE WHERE ID = ?", {n});
+    const bool ok = executer("DELETE FROM MATIERE_PREMIERE WHERE ID = ?", {Stock::dbId(n)});
     if (ok) db_->notifyChanged();
     return ok;
 }

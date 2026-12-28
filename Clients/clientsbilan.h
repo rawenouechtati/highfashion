@@ -43,13 +43,18 @@ class BilanPage : public QWidget
 
 public:
     explicit BilanPage(QWidget *parent = nullptr);
-    void rafraichir();                 // relit SERVICE, UTILISER et MATIERE_PREMIERE dans Oracle
+    // Relit SERVICE, PASSER/CLIENT, EMPLOYE, UTILISER et MATIERE_PREMIERE dans Oracle.
+    // Requetes volontairement simples (une table ou une jointure interne, pas de sous-requete dans un JOIN) :
+    // Oracle 11g refuse un LEFT JOIN dont la condition contient une sous-requete (ORA-01799). Les liens
+    // service -> client / employe / achats sont recomposes ici, et chaque etape signale sa propre erreur.
+    void rafraichir();
 
 private slots:
     void exporter();                   // fichier .csv ouvrable dans Excel
 
 private:
     struct LigneService {
+        int id = 0;
         QString reference, client, type, employe;
         QDate date;
         double tarif = 0, acompte = 0, cout = 0;

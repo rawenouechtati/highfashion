@@ -51,6 +51,7 @@ public:
     // ---- Borne de comptage du module Evenements ----
     // Port reserve a la borne : portsDisponibles() ne le propose plus au lecteur, a la porte ni au clavier.
     static void reserverPort(const QString &nomPort);           // vide = plus de reservation
+    static QString portReserveActuel();                            // port actuellement reserve a la borne (vide = aucun)
     // Tous les ports serie du PC, meme deja ouverts par l'application : nom -> description.
     static QMap<QString, QString> tousLesPorts();
     static bool memePort(const QString &a, const QString &b);   // "COM5" et "\\\\.\\COM5" : meme port

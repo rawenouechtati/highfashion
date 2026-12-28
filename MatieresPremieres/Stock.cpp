@@ -1,3 +1,4 @@
+#include "themeglobal.h"
 #include "Stock.h"
 #include <QRegularExpression>
 #include <cmath>
@@ -19,11 +20,15 @@ int statusRank(const Material &m)
 
 QString statusColor(const QString &s)
 {
+    if (ThemeGlobal::sombre())      // mode nuit : couleurs claires, lisibles sur fond sombre
+        return s == Rupture ? "#FF7A6B" : (s == StockFaible ? "#F0CF6A" : "#7FD9A0");
     return s == Rupture ? "#8B1E2D" : (s == StockFaible ? "#7A5E1A" : "#4F7857");
 }
 
 QString statusTint(const QString &s)
 {
+    if (ThemeGlobal::sombre())
+        return s == Rupture ? "#4A2326" : (s == StockFaible ? "#5A4A14" : "#1F4D33");
     return s == Rupture ? "#F4DFE2" : (s == StockFaible ? "#F5EBD5" : "#E1ECE4");
 }
 
@@ -50,6 +55,12 @@ QString unitFromDb(const QString &u)
 {
     static const QMap<QString, QString> map = {{"metre", "mètre"}, {"piece", "pièce"}, {"boite", "boîte"}};
     return map.value(u, u);
+}
+
+QVariant dbId(qlonglong n)
+{
+    if (n >= -2147483647LL && n <= 2147483647LL) return QVariant(int(n));
+    return QVariant(QString::number(n));   // très grand identifiant : texte, converti par Oracle
 }
 
 QString idLabel(qlonglong n) { return QString("MP-%1").arg(n, 3, 10, QChar('0')); }

@@ -1,4 +1,5 @@
 // Pages.cpp — implémentation de toutes les pages, du graphique en barres et de l'export PDF.
+#include "themeglobal.h"
 #include "Pages.h"
 #include "Stock.h"
 #include <QButtonGroup>
@@ -62,7 +63,7 @@ void PieChart::paintEvent(QPaintEvent *)
         if (it.value > 0) ++shown;
     }
     if (items_.isEmpty() || total <= 0) {
-        p.setPen(QColor("#5F707D"));
+        p.setPen(ThemeGlobal::texte("#5F707D"));
         p.drawText(rect().adjusted(10, 0, -10, 0), Qt::AlignCenter | Qt::TextWordWrap, empty_);
         return;
     }
@@ -70,7 +71,7 @@ void PieChart::paintEvent(QPaintEvent *)
     const int d = std::min(height() - 16, 150);
     const int ring = std::max(12, d / 6);
     const QRectF box(12 + ring / 2.0, (height() - d) / 2.0 + ring / 2.0, d - ring, d - ring);
-    QPen track(QColor("#EFE6D6"), ring);
+    QPen track(ThemeGlobal::fond("#EFE6D6"), ring);
     track.setCapStyle(Qt::FlatCap);
     p.setPen(track);
     p.drawEllipse(box);
@@ -79,7 +80,7 @@ void PieChart::paintEvent(QPaintEvent *)
     for (const BarItem &it : items_) {
         if (it.value <= 0) continue;
         const double full = -360.0 * 16 * (it.value / total);
-        QPen pen(it.color.isValid() ? it.color : QColor("#1f3a4d"), ring);
+        QPen pen(ThemeGlobal::adapter(it.color.isValid() ? it.color : QColor("#1f3a4d")), ring);
         pen.setCapStyle(Qt::FlatCap);
         p.setPen(pen);
         p.drawArc(box, int(start - gap / 2), int(full + gap));
@@ -93,7 +94,7 @@ void PieChart::paintEvent(QPaintEvent *)
     while (big.pointSizeF() > 6 && QFontMetrics(big).horizontalAdvance(centerTop_) > inner.width() - 2)
         big.setPointSizeF(big.pointSizeF() - 0.5);
     p.setFont(big);
-    p.setPen(QColor("#1f3a4d"));
+    p.setPen(ThemeGlobal::texte("#1f3a4d"));
     const double topShare = centerSub_.isEmpty() ? 1.0 : 0.58;
     p.drawText(QRectF(inner.left(), inner.top(), inner.width(), inner.height() * topShare),
                Qt::AlignHCenter | Qt::AlignBottom, centerTop_);
@@ -103,7 +104,7 @@ void PieChart::paintEvent(QPaintEvent *)
         while (small.pointSizeF() > 5 && QFontMetrics(small).horizontalAdvance(centerSub_) > inner.width() - 2)
             small.setPointSizeF(small.pointSizeF() - 0.5);
         p.setFont(small);
-        p.setPen(QColor("#5F707D"));
+        p.setPen(ThemeGlobal::texte("#5F707D"));
         p.drawText(QRectF(inner.left(), inner.top() + inner.height() * topShare, inner.width(), inner.height() * (1 - topShare)),
                    Qt::AlignHCenter | Qt::AlignTop, centerSub_);
     }
@@ -117,16 +118,16 @@ void PieChart::paintEvent(QPaintEvent *)
     const QFontMetrics fmBold(bold), fm(font());
     for (const BarItem &it : items_) {
         p.setPen(Qt::NoPen);
-        p.setBrush(it.color.isValid() ? it.color : QColor("#1f3a4d"));
+        p.setBrush(ThemeGlobal::adapter(it.color.isValid() ? it.color : QColor("#1f3a4d")));
         p.drawEllipse(QRectF(lx, y + rowH / 2.0 - 5, 10, 10));
         const int valW = fmBold.horizontalAdvance(it.valueText);
         const int labelW = std::max(20, rx - (lx + 18) - valW - 10);
         p.setFont(font());
-        p.setPen(QColor("#1F2933"));
+        p.setPen(ThemeGlobal::texte("#1F2933"));
         p.drawText(QRect(lx + 18, y, labelW, rowH), Qt::AlignLeft | Qt::AlignVCenter,
                    fm.elidedText(it.label, Qt::ElideRight, labelW));
         p.setFont(bold);
-        p.setPen(QColor("#1f3a4d"));
+        p.setPen(ThemeGlobal::texte("#1f3a4d"));
         p.drawText(QRect(rx - valW, y, valW, rowH), Qt::AlignRight | Qt::AlignVCenter, it.valueText);
         y += rowH;
     }
@@ -397,6 +398,12 @@ MaterialsPage::MaterialsPage(Database *db, QWidget *parent) : PageBase(db, paren
 {
     buildUi();
     connect(db_, &Database::changed, this, &MaterialsPage::refresh);
+    // changement jour / nuit : les couleurs de statut (rupture, stock faible, disponible) sont posees ligne par ligne
+    connect(&ThemeGlobal::instance(), &ThemeGlobal::changed, this, [this]() {
+        fillTable();
+        updateBanner();
+        refreshExtra();
+    });
     refresh();
     loadForm(nullptr);
 }
@@ -903,6 +910,7 @@ void MaterialsPage::onSelectionChanged()
     if (!it) return;
     Material m;
     if (db_->getMaterial(it->data(Qt::UserRole).toString(), &m)) loadForm(&m);
+    else emit message("Lecture de la matière impossible dans la base.\n" + db_->lastError(), "err");
 }
 
 void MaterialsPage::onAdd()
@@ -915,8 +923,12 @@ void MaterialsPage::onAdd()
 void MaterialsPage::onEdit()
 {
     Material m;
-    if (selectedId_.isEmpty() || !db_->getMaterial(selectedId_, &m)) {
+    if (selectedId_.isEmpty()) {
         emit message("Sélectionnez d'abord une matière dans le tableau.", "err");
+        return;
+    }
+    if (!db_->getMaterial(selectedId_, &m)) {
+        emit message("Lecture de la matière impossible dans la base.\n" + db_->lastError(), "err");
         return;
     }
     loadForm(&m);
@@ -927,8 +939,12 @@ void MaterialsPage::onEdit()
 void MaterialsPage::onDelete()
 {
     Material m;
-    if (selectedId_.isEmpty() || !db_->getMaterial(selectedId_, &m)) {
+    if (selectedId_.isEmpty()) {
         emit message("Sélectionnez d'abord une matière dans le tableau.", "err");
+        return;
+    }
+    if (!db_->getMaterial(selectedId_, &m)) {
+        emit message("Lecture de la matière impossible dans la base.\n" + db_->lastError(), "err");
         return;
     }
     if (!Ui2::confirm(this, "Confirmation",

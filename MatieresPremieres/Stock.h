@@ -3,6 +3,7 @@
 #include "Models.h"
 #include <QMap>
 #include <QStringList>
+#include <QVariant>
 
 namespace Stock {
 
@@ -29,6 +30,9 @@ QString unitFromDb(const QString &unit);    // « metre » -> « mètre »
 // --- identifiant : la clé primaire de la table est numérique (ID) ; l'écran affiche « MP-001 ».
 QString idLabel(qlonglong number);          // 7 -> « MP-007 »
 bool idNumber(const QString &label, qlonglong *out);   // « MP-007 » (ou « 7 ») -> 7 ; false si invalide
+// Valeur à lier (bindValue) pour une colonne ID : un int, comme dans les autres modules. Un qlonglong (SQL_BIGINT)
+// est refusé par certains pilotes ODBC Oracle (« Optional feature not implemented »).
+QVariant dbId(qlonglong number);
 
 // --- formatage (espaces comme séparateurs de milliers, virgule décimale)
 QString fmtNum(double n);

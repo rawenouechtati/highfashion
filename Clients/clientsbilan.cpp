@@ -1,3 +1,4 @@
+#include "themeglobal.h"
 #include "clientsbilan.h"
 
 #include <QAbstractItemView>
@@ -12,6 +13,8 @@
 #include <QPainter>
 #include <QPair>
 #include <QPushButton>
+#include <QHash>
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTabWidget>
@@ -105,7 +108,7 @@ void BilanChart::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), QColor("#FFFDF9"));
+    p.fillRect(rect(), ThemeGlobal::fond("#FFFDF9"));
     const int n = m_valeurs.size();
     if (n == 0)
         return;
@@ -127,14 +130,14 @@ void BilanChart::paintEvent(QPaintEvent *)
     for (int i = 0; i <= 4; ++i) {
         const double v = minV + plage * i / 4.0;
         const int y = yDe(v);
-        p.setPen(QColor("#ECE4D0"));
+        p.setPen(ThemeGlobal::trait("#ECE4D0"));
         p.drawLine(zone.left(), y, zone.right(), y);
-        p.setPen(QColor(MARINE));
+        p.setPen(ThemeGlobal::texte(MARINE));
         p.drawText(0, y - 8, margeG - 6, 16, Qt::AlignRight | Qt::AlignVCenter,
                    QString::number(v, 'f', 0));
     }
     const int y0 = yDe(0);
-    p.setPen(QPen(QColor(MARINE), 1));
+    p.setPen(QPen(ThemeGlobal::texte(MARINE), 1));
     p.drawLine(zone.left(), y0, zone.right(), y0);
 
     const QStringList couleurs = {"#1F3A4D", "#C9A66B", "#8B1E2D", "#4F7857"};
@@ -145,14 +148,14 @@ void BilanChart::paintEvent(QPaintEvent *)
         const int yv = yDe(v);
         const int x = zone.left() + i * largeurCase + (largeurCase - largeurBarre) / 2;
         const QRect barre(x, qMin(yv, y0), largeurBarre, qAbs(yv - y0));
-        QColor c(couleurs.value(i % couleurs.size()));
+        QColor c = ThemeGlobal::adapter(QColor(couleurs.value(i % couleurs.size())));
         if (i == n - 1 && v < 0)
-            c = QColor("#C0392B");
+            c = ThemeGlobal::texte("#C0392B");
         p.setPen(Qt::NoPen);
         p.setBrush(c);
         p.drawRoundedRect(barre, 3, 3);
 
-        p.setPen(QColor(MARINE));
+        p.setPen(ThemeGlobal::texte(MARINE));
         const QRect etiquette(x - 20, v >= 0 ? barre.top() - 16 : barre.bottom() + 2,
                               largeurBarre + 40, 14);
         p.drawText(etiquette, Qt::AlignCenter, QString::number(v, 'f', 0));
@@ -259,62 +262,131 @@ void BilanPage::rafraichir()
     m_matieres.clear();
     QStringList avertissements;
 
-    // 1) SERVICE (+ client, employé) avec la facture d'achat = matières utilisées x prix unitaire
-    const QString debut =
-        "SELECT s.reference, s.date_debut, TRIM(c.prenom || ' ' || c.nom), s.type_service, "
-        "(SELECT MIN(TRIM(e.prenom || ' ' || e.nom)) FROM employe e WHERE e.id_service = s.id), "
-        "s.tarif, s.cout_service, s.acompte_verse, ";
-    const QString fin =
-        " FROM service s LEFT JOIN client c "
-        "ON c.id = (SELECT MIN(p.id_client) FROM passer p WHERE p.id_service = s.id) "
-        "ORDER BY s.date_debut, s.id";
-    const QString matieresSql =
-        "NVL((SELECT SUM(u.quantite_utilisee * m.prix_unitaire) FROM utiliser u "
-        "JOIN matiere_premiere m ON m.id = u.id_matiere WHERE u.id_service = s.id), 0)";
+    auto erreurOracle = [](const QSqlQuery &q) {
+        return q.lastError().text().simplified().left(220);
+    };
 
-    QSqlQuery q;
-    bool avecMatieres = true;
-    bool ok = q.exec(debut + matieresSql + fin);
-    if (!ok) {                                   // tables UTILISER / MATIERE_PREMIERE absentes ?
-        avertissements << "Matières utilisées indisponibles (" + q.lastError().text().left(120) + ")";
-        avecMatieres = false;
-        ok = q.exec(debut + "0" + fin);
-    }
-    if (!ok) {
-        avertissements << "Table SERVICE illisible : " + q.lastError().text().left(160);
-    } else {
-        while (q.next()) {
-            LigneService l;
-            l.reference = q.value(0).toString();
-            l.date = q.value(1).toDate();
-            l.client = q.value(2).toString();
-            l.type = q.value(3).toString();
-            l.employe = q.value(4).toString();
-            l.tarif = q.value(5).toDouble();
-            l.cout = q.value(6).toDouble();
-            l.acompte = q.value(7).toDouble();
-            l.achats = q.value(8).toDouble();
-            l.salaire = qMax(0.0, l.cout - l.achats);      // le coût du service contient achats + salaire
-            l.depense = l.achats + l.salaire;
-            l.resultat = l.tarif - l.depense;
-            m_lignes.append(l);
+    QSqlDatabase db = QSqlDatabase::database();
+    const bool connecte = db.isValid() && db.isOpen();
+    if (!connecte)
+        avertissements << "Base Oracle non connectée : ouvrez la session puis cliquez sur Actualiser.";
+
+    bool serviceLu = false;
+    if (connecte) {
+        // 1) SERVICE : tarif facture, cout du service, acompte (une seule table, aucune jointure)
+        {
+            QSqlQuery q;
+            if (q.exec("SELECT id, type_service, date_debut, tarif, cout_service, acompte_verse "
+                       "FROM service ORDER BY date_debut, id")) {
+                serviceLu = true;
+                while (q.next()) {
+                    LigneService l;
+                    l.id = q.value(0).toInt();
+                    l.type = q.value(1).toString();
+                    l.date = q.value(2).toDate();
+                    l.tarif = q.value(3).toDouble();
+                    l.cout = q.value(4).toDouble();
+                    l.acompte = q.value(5).toDouble();
+                    m_lignes.append(l);
+                }
+            } else {
+                QString msg = "Table SERVICE illisible : " + erreurOracle(q);
+                if (msg.contains("ORA-00942"))       // table ou vue inexistante pour cet utilisateur
+                    msg += " (le script SQL de la base a-t-il été exécuté avec l'utilisateur de connexion ?)";
+                avertissements << msg;
+            }
         }
     }
 
-    // 2) détail des matières premières utilisées par les services
-    if (avecMatieres) {
-        QSqlQuery qm;
-        if (qm.exec("SELECT m.nom, SUM(u.quantite_utilisee), m.prix_unitaire, SUM(u.quantite_utilisee * m.prix_unitaire) "
-                    "FROM utiliser u JOIN matiere_premiere m ON m.id = u.id_matiere "
-                    "GROUP BY m.nom, m.prix_unitaire ORDER BY 4 DESC")) {
-            while (qm.next()) {
-                LigneMatiere m;
-                m.nom = qm.value(0).toString();
-                m.quantite = qm.value(1).toDouble();
-                m.prix = qm.value(2).toDouble();
-                m.montant = qm.value(3).toDouble();
-                m_matieres.append(m);
+    if (serviceLu) {                                 // le reste n'a de sens que si SERVICE est lisible
+        // 2) SERVICE.REFERENCE : colonne ajoutee par le script SQL ; si elle manque, la reference est recalculee
+        QHash<int, QString> references;
+        {
+            QSqlQuery q;
+            if (q.exec("SELECT id, reference FROM service")) {
+                while (q.next())
+                    references.insert(q.value(0).toInt(), q.value(1).toString().trimmed());
             }
+        }
+
+        // 3) client(s) du service : PASSER (id_service, id_client) + CLIENT, jointure interne simple
+        QHash<int, QStringList> clients;
+        {
+            QSqlQuery q;
+            if (q.exec("SELECT p.id_service, c.prenom, c.nom FROM passer p "
+                       "JOIN client c ON c.id = p.id_client ORDER BY p.id_service, c.id")) {
+                while (q.next()) {
+                    const QString nom = (q.value(1).toString() + " " + q.value(2).toString()).simplified();
+                    if (!nom.isEmpty())
+                        clients[q.value(0).toInt()].append(nom);
+                }
+            } else {
+                avertissements << "Clients des services (PASSER) illisibles : " + erreurOracle(q);
+            }
+        }
+
+        // 4) employe(s) affecte(s) au service : EMPLOYE.ID_SERVICE
+        QHash<int, QStringList> employes;
+        {
+            QSqlQuery q;
+            if (q.exec("SELECT id_service, prenom, nom FROM employe WHERE id_service IS NOT NULL "
+                       "ORDER BY id_service, id")) {
+                while (q.next()) {
+                    const QString nom = (q.value(1).toString() + " " + q.value(2).toString()).simplified();
+                    if (!nom.isEmpty())
+                        employes[q.value(0).toInt()].append(nom);
+                }
+            } else {
+                avertissements << "Employés illisibles : " + erreurOracle(q);
+            }
+        }
+
+        // 5) facture d'achat par service = matieres utilisees x prix unitaire (UTILISER + MATIERE_PREMIERE)
+        QHash<int, double> achats;
+        {
+            QSqlQuery q;
+            if (q.exec("SELECT u.id_service, SUM(u.quantite_utilisee * m.prix_unitaire) "
+                       "FROM utiliser u JOIN matiere_premiere m ON m.id = u.id_matiere "
+                       "GROUP BY u.id_service")) {
+                while (q.next())
+                    achats.insert(q.value(0).toInt(), q.value(1).toDouble());
+            } else {
+                avertissements << "Matières utilisées indisponibles (UTILISER / MATIERE_PREMIERE) : " + erreurOracle(q);
+            }
+        }
+
+        // 6) detail des matieres premieres utilisees par les services
+        {
+            QSqlQuery q;
+            if (q.exec("SELECT m.nom, SUM(u.quantite_utilisee), m.prix_unitaire, "
+                       "SUM(u.quantite_utilisee * m.prix_unitaire) "
+                       "FROM utiliser u JOIN matiere_premiere m ON m.id = u.id_matiere "
+                       "GROUP BY m.nom, m.prix_unitaire ORDER BY 4 DESC")) {
+                while (q.next()) {
+                    LigneMatiere m;
+                    m.nom = q.value(0).toString();
+                    m.quantite = q.value(1).toDouble();
+                    m.prix = q.value(2).toDouble();
+                    m.montant = q.value(3).toDouble();
+                    m_matieres.append(m);
+                }
+            }
+        }
+
+        // 7) assemblage : une ligne de bilan par service
+        for (LigneService &l : m_lignes) {
+            l.reference = references.value(l.id);
+            if (l.reference.isEmpty())
+                l.reference = QString("SRV-%1-%2").arg(l.date.isValid() ? l.date.year() : QDate::currentDate().year())
+                                  .arg(l.id, 4, 10, QChar('0'));
+            l.client = clients.value(l.id).join(", ");
+            const QStringList emp = employes.value(l.id);
+            l.employe = emp.size() <= 2 ? emp.join(", ")
+                                        : emp.mid(0, 2).join(", ") + QString(" +%1").arg(emp.size() - 2);
+            l.achats = achats.value(l.id, 0.0);
+            l.salaire = qMax(0.0, l.cout - l.achats);          // le coût du service contient achats + salaire
+            l.depense = l.achats + l.salaire;
+            l.resultat = l.tarif - l.depense;
         }
     }
 
@@ -343,6 +415,9 @@ void BilanPage::rafraichir()
                    "(module Matières premières) + <b>salaire</b> = reste du coût du service.";
     if (!avertissements.isEmpty())
         info += "<br><span style='color:#C0392B;'>" + avertissements.join(" — ").toHtmlEscaped() + "</span>";
+    else if (serviceLu && m_lignes.isEmpty())
+        info += "<br><b>Aucun service enregistré</b> pour le moment : le bilan se remplit dès qu'un service est créé "
+                "dans le module Services.";
     m_info->setText(info);
 
     m_tabService->setRowCount(0);

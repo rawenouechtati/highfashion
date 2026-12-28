@@ -32,5 +32,9 @@ Makefile*
 # --- Database files ---
 *.dmp
 *.dbf
+# aucun script SQL sur GitHub (consigne du tuteur) : meme celui du module Matieres premieres
 *.sql
-!MatieresPremieres/gestion_matieres_oracle.sql
+
+# --- sauvegardes locales ---
+*.bundle
+*.zip
