@@ -141,6 +141,21 @@ static bool enregistrerClient(int idService, int idClient)
     return true;
 }
 
+// Article du service : stocke LOCALEMENT (QSettings), cle = reference. Oracle n'est pas modifie.
+static void enregistrerArticleLocal(const QString &reference, const QString &article)
+{
+    if (reference.isEmpty()) return;
+    QSettings st("AtelierVintageCouture", "Services");
+    st.setValue("article/" + reference, article);
+}
+
+static QString articleLocal(const QString &reference)
+{
+    if (reference.isEmpty()) return QString();
+    QSettings st("AtelierVintageCouture", "Services");
+    return st.value("article/" + reference).toString();
+}
+
 // 1. AJOUTER : ID pris dans SERVICE_SEQ, puis SERVICE + PASSER dans une même transaction
 bool Service::ajouter()
 {
@@ -187,6 +202,7 @@ bool Service::ajouter()
     id = QString::number(nouvelId);
     reference = nouvelleRef;
     enregistrerEmployeLocal(reference, employe);
+    enregistrerArticleLocal(reference, article);
     memoriserFinReelle(reference, statut);
     enregistrerCautionLocale(reference, type, caution);
     return true;
@@ -227,6 +243,7 @@ bool Service::modifier()
         return false;
     }
     enregistrerEmployeLocal(reference, employe);
+    enregistrerArticleLocal(reference, article);
     memoriserFinReelle(reference, statut);
     enregistrerCautionLocale(reference, type, caution);
     return true;           // la référence ne change jamais
@@ -309,6 +326,7 @@ QVector<Service> Service::chargerDepuisDb()
             s.reference = construireReference(idNum, s.debut);
         s.idClient  = q.value(9).toInt();          // NULL -> 0
         s.employe   = employeAssigneLocal(s.reference);   // employe assigne (stockage local)
+        s.article   = articleLocal(s.reference);          // article (stockage local)
         double cautionStockee = 0;                         // caution (stockage local)
         if (lireCautionLocale(s.reference, cautionStockee))
             s.caution = cautionStockee;
@@ -740,4 +758,4 @@ QString Service::emailClient(int idClient)
         return QString();
     }
     return q.value(0).toString().trimmed();
-}
+}
