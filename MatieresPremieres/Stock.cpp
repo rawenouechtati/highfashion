@@ -20,7 +20,7 @@ int statusRank(const Material &m)
 
 QString statusColor(const QString &s)
 {
-    if (ThemeGlobal::sombre())      // mode nuit : couleurs claires, lisibles sur fond sombre
+    if (ThemeGlobal::sombre())
         return s == Rupture ? "#FF7A6B" : (s == StockFaible ? "#F0CF6A" : "#7FD9A0");
     return s == Rupture ? "#8B1E2D" : (s == StockFaible ? "#7A5E1A" : "#4F7857");
 }
@@ -60,7 +60,7 @@ QString unitFromDb(const QString &u)
 QVariant dbId(qlonglong n)
 {
     if (n >= -2147483647LL && n <= 2147483647LL) return QVariant(int(n));
-    return QVariant(QString::number(n));   // très grand identifiant : texte, converti par Oracle
+    return QVariant(QString::number(n));
 }
 
 QString idLabel(qlonglong n) { return QString("MP-%1").arg(n, 3, 10, QChar('0')); }
@@ -266,4 +266,4 @@ Estimate estimate(const Material &m, double days, bool manual, double manualQty,
     return r;
 }
 
-}  // namespace Stock
+}

@@ -18,8 +18,6 @@ QChart *creerDiagrammeAraignee(const QString &titre, const QStringList &axes,
     for (const QString &axe : axes)
         maximum = std::max(maximum, valeurs.value(axe, 0));
 
-    // Un point par axe, espaces regulierement sur 360 degres, puis retour au premier
-    // point pour fermer le polygone.
     auto *contour = new QLineSeries();
     const qreal pas = n > 0 ? 360.0 / n : 360.0;
     for (int i = 0; i < n; ++i)
@@ -46,8 +44,6 @@ QChart *creerDiagrammeAraignee(const QString &titre, const QStringList &axes,
     graphique->legend()->hide();
     graphique->setBackgroundBrush(Qt::NoBrush);
 
-    // Axe angulaire : un libelle par axe, pose sur sa valeur (le dernier categorie se
-    // termine a 360 degres, qui est aussi la position 0 du premier axe).
     auto *axeAngulaire = new QCategoryAxis();
     axeAngulaire->setMin(0);
     axeAngulaire->setMax(360);
@@ -60,7 +56,6 @@ QChart *creerDiagrammeAraignee(const QString &titre, const QStringList &axes,
         axeAngulaire->append(axes.first(), 360.0);
     graphique->addAxis(axeAngulaire, QPolarChart::PolarOrientationAngular);
 
-    // Axe radial : graduations entieres (ce sont des nombres de services).
     auto *axeRadial = new QValueAxis();
     axeRadial->setRange(0, maximum);
     axeRadial->setTickCount(std::min(maximum, 5) + 1);

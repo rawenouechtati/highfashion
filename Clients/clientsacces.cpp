@@ -1,5 +1,5 @@
 #include "clientsacces.h"
-#include "clientsachat.h"          // Fidelite::niveauFinal (regle Bronze / Argent / Or)
+#include "clientsachat.h"
 #include "../arduino.h"
 
 #include <QColor>
@@ -16,21 +16,16 @@
 #include <QVariant>
 
 namespace Cli {
-
-// ------------------------------------------------------------------ verification du code
-
 QString AccesDialog::verifier(const QString &code)
 {
     QSqlQuery q;
     q.prepare("SELECT prenom FROM client WHERE code_acces = :c");
     q.bindValue(":c", code.trimmed());
     if (!q.exec() || !q.next())
-        return "KO:INCONNU";                              // aucun client ne porte ce code
+        return "KO:INCONNU";
     const QString prenom = q.value(0).toString().trimmed();
     return "OK:" + (prenom.isEmpty() ? QString("Client") : prenom);
 }
-
-// ------------------------------------------------------------------ fenetre
 
 AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     : QDialog(parent), m_apresAjout(std::move(apresAjout))
@@ -52,12 +47,11 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     titre->setWordWrap(true);
     racine->addWidget(titre);
 
-    const QString styleBtn =                              // bouton d'action principal : bordeaux
+    const QString styleBtn =
         "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:7px;"
         "  padding:7px 16px; font-weight:bold; }"
         "QPushButton:hover { background:#711824; }";
 
-    // carte Arduino
     QHBoxLayout *ligneCarte = new QHBoxLayout;
     m_btnConnexion = new QPushButton("Connecter l'Arduino");
     m_btnConnexion->setStyleSheet(
@@ -69,7 +63,6 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     ligneCarte->addWidget(m_etat, 1);
     racine->addLayout(ligneCarte);
 
-    // dernier résultat (grand)
     m_resultat = new QLabel("En attente d'un code…");
     m_resultat->setAlignment(Qt::AlignCenter);
     m_resultat->setMinimumHeight(90);
@@ -84,11 +77,10 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
                              " color:#1F2933; }");
     racine->addWidget(m_journal, 1);
 
-    // champ « Tester » : rempli par le clavier de l'Arduino ou à la main
     QHBoxLayout *ligneTest = new QHBoxLayout;
     m_codeTest = new QLineEdit;
     m_codeTest->setPlaceholderText("Code tapé sur le clavier Arduino ou à la main (ex. 419596)");
-    m_codeTest->setMaxLength(8);                          // CLIENT.CODE_ACCES = VARCHAR2(8)
+    m_codeTest->setMaxLength(8);
     m_codeTest->setMinimumHeight(32);
     QPushButton *btnTester = new QPushButton("Tester");
     btnTester->setStyleSheet(styleBtn);
@@ -96,7 +88,6 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     ligneTest->addWidget(btnTester);
     racine->addLayout(ligneTest);
 
-    // connexions
     connect(btnTester, &QPushButton::clicked, this, [this]() {
         const QString code = m_codeTest->text().trimmed();
         if (!code.isEmpty())
@@ -123,47 +114,40 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
     connect(m_arduino, &Arduino::ligneRecue, this, [this](const QString &ligne) { ligneRecue(ligne); });
 }
 
-// ------------------------------------------------------------------ messages de l'Arduino
-
 void AccesDialog::ligneRecue(const QString &ligne)
 {
     if (ligne == "READY") {
         journaliser("Carte Arduino prête", "#2E7D32");
         return;
     }
-    if (ligne.startsWith("KEY:") && ligne.size() >= 5) {   // une touche du clavier
+    if (ligne.startsWith("KEY:") && ligne.size() >= 5) {
         toucheRecue(ligne.at(4));
         return;
     }
-    if (ligne.startsWith("CODE:"))                         // ancien protocole : code complet
+    if (ligne.startsWith("CODE:"))
         traiterCode(ligne.mid(5).trimmed(), true);
 }
 
-// une touche du clavier 4x4 : elle s'ecrit dans le champ « Tester »
 void AccesDialog::toucheRecue(QChar touche)
 {
     if (touche.isDigit()) {
         if (m_codeTest->text().size() < m_codeTest->maxLength())
             m_codeTest->setText(m_codeTest->text() + touche);
-    } else if (touche == '*') {                            // tout effacer
+    } else if (touche == '*') {
         m_codeTest->clear();
-    } else if (touche == 'D') {                            // effacer le dernier chiffre
+    } else if (touche == 'D') {
         m_codeTest->backspace();
-    } else if (touche == '#') {                            // valider
+    } else if (touche == '#') {
         const QString code = m_codeTest->text().trimmed();
         if (code.isEmpty())
             return;
         traiterCode(code, true);
         m_codeTest->clear();
     }
-    // A, B, C : sans effet
 }
-
-// ------------------------------------------------------------------ code + points
 
 void AccesDialog::traiterCode(const QString &code, bool depuisArduino)
 {
-    // 1) le code existe-t-il dans la base ?
     QSqlQuery q;
     q.prepare("SELECT id, prenom, NVL(points, 0), niveau FROM client WHERE code_acces = :c");
     q.bindValue(":c", code);
@@ -183,7 +167,6 @@ void AccesDialog::traiterCode(const QString &code, bool depuisArduino)
         const int total = q.value(2).toInt() + POINTS_ACCES;
         const QString niveau = Fidelite::niveauFinal(q.value(3).toString(), total);
 
-        // 2) +10 points dans la base (le niveau suit : Bronze / Argent / Or)
         QSqlQuery up;
         up.prepare("UPDATE client SET points = NVL(points, 0) + :p, niveau = :n WHERE id = :id");
         up.bindValue(":p", POINTS_ACCES);
@@ -194,7 +177,7 @@ void AccesDialog::traiterCode(const QString &code, bool depuisArduino)
                           .arg(prenom).arg(POINTS_ACCES).arg(total).arg(niveau);
             couleur = "#2E7D32";
             if (m_apresAjout)
-                m_apresAjout();                           // le tableau des clients est relu
+                m_apresAjout();
         } else {
             message = "CODE EXISTE — mais les points n'ont pas pu être ajoutés";
             couleur = "#C0392B";
@@ -217,4 +200,4 @@ void AccesDialog::journaliser(const QString &texte, const QString &couleur)
     m_journal->insertItem(0, it);
 }
 
-}  // namespace Cli
+}

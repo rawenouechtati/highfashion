@@ -1,5 +1,3 @@
-// Pages.h — toutes les pages de l'interface (Tableau de bord, Matières premières, Mouvements,
-//           Notifications) + petits outils d'interface.
 #pragma once
 #include "Database.h"
 #include "Models.h"
@@ -28,13 +26,11 @@
 #include <QVector>
 #include <QWidget>
 
-// PieChart — graphique circulaire en anneau avec légende, dessiné à la main
-
 struct BarItem {
-    QString label;       // nom du secteur (légende)
-    QString valueText;   // valeur affichée dans la légende
-    QString subText;     // (non utilisé)
-    double value = 0;    // taille du secteur
+    QString label;
+    QString valueText;
+    QString subText;
+    double value = 0;
     QColor color;
 };
 
@@ -57,9 +53,6 @@ private:
     QString empty_ = "Aucune donnée.";
 };
 
-// UiHelpers.h — petites fabriques de widgets partagées par toutes les pages
-
-// Classe de base des pages : émet des signaux, la fenêtre principale les relie.
 class PageBase : public QWidget
 {
     Q_OBJECT
@@ -70,7 +63,7 @@ public:
         setAttribute(Qt::WA_StyledBackground, true);
     }
 signals:
-    void message(const QString &text, const QString &type);   // type : ok | err | warn | info
+    void message(const QString &text, const QString &type);
     void navigate(int page);
     void openMaterial(const QString &id);
     void restock(const QString &id);
@@ -79,7 +72,6 @@ protected:
     Database *db_;
 };
 
-// Onglets de la fenêtre principale (PgNotifications n'est pas un onglet : il ouvre une fenêtre).
 enum PageIndex { PgDashboard, PgMaterials, PgMovements, PgNotifications };
 
 namespace Ui2 {
@@ -87,7 +79,7 @@ namespace Ui2 {
 inline QPushButton *button(const QString &text, const QString &variant)
 {
     auto *b = new QPushButton(text);
-    b->setProperty("variant", variant);   // red (ajouter / enregistrer) | navy (modifier) | danger (supprimer) | outline (annuler, retour)
+    b->setProperty("variant", variant);
     b->setCursor(Qt::PointingHandCursor);
     return b;
 }
@@ -107,7 +99,6 @@ inline QLabel *hint(const QString &t)
     return l;
 }
 
-// Titre de page : carte crème (titre + sous-titre), comme les autres modules.
 inline QFrame *titleCard(const QString &t, const QString &subtitle)
 {
     auto *f = new QFrame;
@@ -123,7 +114,6 @@ inline QFrame *titleCard(const QString &t, const QString &subtitle)
     return f;
 }
 
-// En-tête d'une carte : titre à gauche, filet doré qui s'étire à droite.
 inline QHBoxLayout *cardHeader(QLabel *titre)
 {
     auto *h = new QHBoxLayout;
@@ -138,7 +128,6 @@ inline QHBoxLayout *cardHeader(QLabel *titre)
     return h;
 }
 
-// Cadre à bordure fine avec un titre, comme les sections du logiciel de référence.
 inline QFrame *panel(const QString &heading, QWidget *content)
 {
     auto *f = new QFrame;
@@ -191,7 +180,6 @@ inline QTableWidgetItem *statusCell(const QString &status)
     return it;
 }
 
-// Ligne unique qui occupe toute la largeur : état vide du tableau.
 inline void showEmptyRow(QTableWidget *t, const QString &text)
 {
     t->clearSpans();
@@ -223,7 +211,6 @@ inline bool confirm(QWidget *parent, const QString &title, const QString &text, 
     return box.clickedButton() == ok;
 }
 
-// Un champ de formulaire : étiquette + saisie + message d'erreur (caché tant qu'il est vide).
 struct FormField {
     QWidget *container = nullptr;
     QLabel *error = nullptr;
@@ -239,7 +226,7 @@ inline FormField field(const QString &label, QWidget *input)
     auto *lab = new QLabel(label);
     lab->setObjectName("fieldLabel");
     l->addWidget(lab);
-    input->setMinimumHeight(34);   // les champs ne sont jamais écrasés quand la fenêtre est basse
+    input->setMinimumHeight(34);
     l->addWidget(input);
     f.error = new QLabel;
     f.error->setObjectName("err");
@@ -249,7 +236,6 @@ inline FormField field(const QString &label, QWidget *input)
     return f;
 }
 
-// Associe les clés d'erreur de Stock::Errors aux champs du formulaire.
 class FormErrors
 {
 public:
@@ -281,9 +267,7 @@ private:
     QMap<QString, QPair<QWidget *, QLabel *>> map_;
 };
 
-}  // namespace Ui2
-
-// DashboardPage.h — page « Tableau de bord » : indicateurs, graphiques, matières à réapprovisionner
+}
 
 class DashboardPage : public PageBase
 {
@@ -302,21 +286,17 @@ private:
     QWidget *kpiHost_{};
     PieChart *chartRefs_{}, *chartValue_{};
     PieChart *replenish_{};
-    // statistiques (déplacées depuis la page « Matières premières »)
     PieChart *topCatChart_{}, *topValueChart_{};
     QLabel *totalLabel_{};
-    // service : prévision de rupture
     PieChart *forecast_{};
 };
-
-// MaterialsPage.h — page « Gestion des matières premières » : tableau + fiche matière première
 
 class MaterialsPage : public PageBase
 {
     Q_OBJECT
 public:
     explicit MaterialsPage(Database *db, QWidget *parent = nullptr);
-    void selectMaterial(const QString &id);   // sélectionne une matière (efface les filtres)
+    void selectMaterial(const QString &id);
 
 private slots:
     void refresh();
@@ -325,8 +305,8 @@ private slots:
     void onAdd();
     void onEdit();
     void onDelete();
-    void onExportPdf();     // bon d'achat des matières en rupture / sous le seuil
-    void onEstimate();      // service : estimation de consommation
+    void onExportPdf();
+    void onEstimate();
     void onSave();
     void onCancel();
     void liveForm();
@@ -339,15 +319,14 @@ private:
     void fillCombos();
     void fillTable();
     void updateBanner();
-    void refreshExtra();                // encadré sous la fiche (résumé / alertes)
-    void updateExtraVisibility();       // l'encadré n'apparaît que si la fenêtre est assez haute
-    void loadForm(const Material *m);   // nullptr = nouvelle matière
+    void refreshExtra();
+    void updateExtraVisibility();
+    void loadForm(const Material *m);
     void fillForm(const Material &m);
     void highlightSelected();
     QVector<Material> viewRows() const;
     QString filterDescription() const;
 
-    // filtres
     QLineEdit *search_{};
     QComboBox *fltCat_{}, *fltSup_{}, *fltStatus_{}, *sortCombo_{};
     QLabel *count_{};
@@ -357,7 +336,6 @@ private:
     QFrame *formPanel_{};
     QVBoxLayout *extraL_{};
     QString variant_ = "A";
-    // fiche
     QLabel *formMode_{};
     QLineEdit *leId_{}, *leNom_{}, *leQty_{}, *leSeuil_{}, *lePrix_{}, *leStatut_{}, *leValeur_{};
     QComboBox *cbCat_{}, *cbSup_{}, *cbUnit_{};
@@ -371,14 +349,12 @@ private:
     bool sortAsc_ = true;
 };
 
-// MovementsPage.h — page « Mouvements de stock » : stock actuel des matières + formulaire d'entrée / sortie
-
 class MovementsPage : public PageBase
 {
     Q_OBJECT
 public:
     explicit MovementsPage(Database *db, QWidget *parent = nullptr);
-    void prefill(const QString &materialId, const QString &type);   // utilisé par « Réapprovisionner »
+    void prefill(const QString &materialId, const QString &type);
 
 private slots:
     void refresh();
@@ -386,7 +362,7 @@ private slots:
     void updateInfo();
     void onSave();
     void onReset();
-    void onRowSelected();        // choisit la matière de la ligne cliquée dans le formulaire
+    void onRowSelected();
 
 private:
     QComboBox *fStatus_{}, *fCat_{};
@@ -397,8 +373,6 @@ private:
     QLabel *info_{};
     Ui2::FormErrors errors_;
 };
-
-// NotificationsPage.h — page « Notifications » : alertes de stock sans doublon
 
 class NotificationsPage : public PageBase
 {
@@ -413,25 +387,17 @@ private:
     QTableWidget *table_{};
 };
 
-// PdfExporter.h — export de l'inventaire en PDF (QPdfWriter, aucune bibliothèque externe)
-
 namespace PdfExporter {
-
-// Écrit le PDF (A4 paysage) : titre, date d'export, critères, tableau, valeur totale.
 bool writeInventory(const QString &path, const QVector<Material> &rows, const QString &scopeText);
 
-// Une ligne du bon d'achat : la matière et la quantité à commander.
 struct PurchaseLine {
     Material material;
     double qty = 0;
 };
 
-// Écrit le bon d'achat (A4 portrait) : une section par fournisseur, total par fournisseur et total général.
 bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines, const QString &orderNumber);
 
-// Dessine le bon d'achat sur n'importe quel support paginé (PDF ou aperçu avant impression).
-// Le support doit être réglé en A4 portrait avec des marges de 15 mm (voir configurePurchasePage).
 void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lines, const QString &orderNumber);
 void configurePurchasePage(QPagedPaintDevice *dev);
 
-}  // namespace PdfExporter
+}

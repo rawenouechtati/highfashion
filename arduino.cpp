@@ -9,15 +9,12 @@
 
 #ifdef SMARTSTITCH_WITH_SERIALPORT
 namespace {
-// Ports ouverts par les objets Arduino de l'application (lecteur, porte, clavier...) : la
-// detection automatique les saute, pour qu'une carte ne prenne jamais le port d'une autre.
 QSet<QString> &portsOuverts()
 {
     static QSet<QString> ports;
     return ports;
 }
 
-// QSerialPort::portName() donne "COM5" ou "ttyACM0" : "/dev/ttyACM0" et "\\\\.\\COM5" designent les memes ports.
 QString nomCourt(QString nom)
 {
     for (const QString &prefixe : {QString("\\\\.\\"), QString("/dev/")})
@@ -32,7 +29,6 @@ QStringList &portsImposes()
     return ports;
 }
 
-// Port de la borne de comptage (module Evenements), ecarte de la detection automatique
 QString &portReserve()
 {
     static QString port;
@@ -44,8 +40,6 @@ bool estReserve(const QString &nom)
     return !portReserve().isEmpty() && Arduino::memePort(nom, portReserve());
 }
 
-// Ports a utiliser a la place de la detection : liste imposee (tests) ou variable d'environnement
-// SMARTSTITCH_PORTS="COM10,COM12" (essai avec une fausse carte).
 QStringList portsForces()
 {
     if (!portsImposes().isEmpty())
@@ -66,8 +60,6 @@ Arduino::Arduino(QObject *parent) : QObject(parent)
 
 Arduino::~Arduino() { deconnecter(); }
 
-// Cherche les cartes Arduino (ou clones) parmi les ports série disponibles : seuls les ports
-// libres sont rendus (ceux deja ouverts par le lecteur, la porte ou le clavier sont sautes).
 QStringList Arduino::portsDisponibles()
 {
 #ifdef SMARTSTITCH_WITH_SERIALPORT
@@ -85,8 +77,6 @@ QStringList Arduino::portsDisponibles()
             continue;
         if (p.hasVendorIdentifier()) {
             const quint16 v = p.vendorIdentifier();
-            // Uno d'origine (identifiant de l'atelier), puis 0x2A03 = Arduino.org, 0x1A86 = CH340,
-            // 0x0403 = FTDI, 0x10C4 = CP210x (clones)
             if (v == arduino_uno_vendor_id || v == 0x2A03 || v == 0x1A86 || v == 0x0403 || v == 0x10C4) {
                 trouves << p.portName();
                 continue;
@@ -166,7 +156,7 @@ bool Arduino::connecter(const QString &nomPort)
     }
     m_nomPort = nom;
     m_port.setPortName(nom);
-    m_port.setBaudRate(QSerialPort::Baud9600);       // même vitesse que Serial.begin(9600)
+    m_port.setBaudRate(QSerialPort::Baud9600);
     m_port.setDataBits(QSerialPort::Data8);
     m_port.setParity(QSerialPort::NoParity);
     m_port.setStopBits(QSerialPort::OneStop);
@@ -180,7 +170,7 @@ bool Arduino::connecter(const QString &nomPort)
     m_lignes.clear();
     portsOuverts().insert(m_port.portName());
     emit etatChange(true);
-    return true;                                     // la carte redémarre : attendre le signal pret()
+    return true;
 #else
     Q_UNUSED(nomPort);
     qWarning() << "Arduino unavailable: install Qt Serial Port for the selected Qt kit";
@@ -218,12 +208,6 @@ QString Arduino::portUtilise() const
 #endif
 }
 
-// ---------------------------------------------------------------------------------------------
-// Fonctions de l'atelier Arduino (mêmes noms et mêmes valeurs de retour que dans le cours)
-// ---------------------------------------------------------------------------------------------
-
-// Cherche une carte et s'y connecte : 0 = trouvée et connectée, 1 = trouvée mais pas connectée
-// (port occupé), -1 = aucune carte.
 int Arduino::connect_arduino()
 {
 #ifdef SMARTSTITCH_WITH_SERIALPORT
@@ -239,7 +223,6 @@ int Arduino::connect_arduino()
 #endif
 }
 
-// Ferme la connexion : 0 = fermée, 1 = elle n'était pas ouverte.
 int Arduino::close_arduino()
 {
     if (!estConnecte())
@@ -248,7 +231,6 @@ int Arduino::close_arduino()
     return 0;
 }
 
-// Envoie des données vers la carte (rien n'est ajouté : pour une commande, finir par '\n').
 void Arduino::write_to_arduino(QByteArray d)
 {
 #ifdef SMARTSTITCH_WITH_SERIALPORT
@@ -261,8 +243,6 @@ void Arduino::write_to_arduino(QByteArray d)
 #endif
 }
 
-// Prochaine ligne envoyée par la carte, sans le '\n' (vide s'il n'y en a pas). Elle s'appelle depuis
-// le slot branché sur readyRead(), comme dans l'atelier, en boucle jusqu'à ce qu'elle rende vide.
 QByteArray Arduino::read_from_arduino()
 {
     return m_lignes.isEmpty() ? QByteArray() : m_lignes.takeFirst().toLatin1();
@@ -294,7 +274,6 @@ bool Arduino::envoyer(const QString &ligne)
 #endif
 }
 
-// Reçoit les octets par morceaux : on ne traite que les lignes complètes
 #ifdef SMARTSTITCH_WITH_SERIALPORT
 void Arduino::lire()
 {
@@ -304,15 +283,14 @@ void Arduino::lire()
         const QString ligne = QString::fromLatin1(m_tampon.left(fin)).trimmed();
         m_tampon.remove(0, fin + 1);
         if (ligne.isEmpty()) continue;
-        m_lignes << ligne;                           // pour read_from_arduino()
+        m_lignes << ligne;
         while (m_lignes.size() > 200)
-            m_lignes.removeFirst();                  // personne ne les lit (clavier d'Isra) : on ne les garde pas indefiniment
+            m_lignes.removeFirst();
         if (ligne == "READY") emit pret();
         emit ligneRecue(ligne);
     }
 }
 
-// Carte débranchée en cours d'utilisation
 void Arduino::onErreur(QSerialPort::SerialPortError e)
 {
     if (e == QSerialPort::ResourceError) {

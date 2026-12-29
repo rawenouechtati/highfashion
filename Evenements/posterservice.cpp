@@ -26,11 +26,9 @@
 
 namespace {
 
-const int kW = 1024;     // affiche : 1024 × 1536 (2:3, portrait)
+const int kW = 1024;
 const int kH = 1536;
 
-// ---------------------------------------------------------------- réglages
-// ---------------------------------------------------------------- thèmes par type d'événement
 struct Theme { QColor top, bottom, accent; QString hint; };
 
 Theme themeFor(const QString &type)
@@ -79,7 +77,6 @@ int textHeight(const QFont &f, int w, const QString &t)
     return QFontMetrics(f).boundingRect(QRect(0, 0, w, 100000), Qt::TextWordWrap, t).height();
 }
 
-// raccourcit le texte (terminé par « … ») pour qu'il tienne dans w × maxH
 QString fitText(const QString &text, const QFont &f, int w, int maxH)
 {
     if (textHeight(f, w, text) <= maxH)
@@ -93,7 +90,6 @@ QString fitText(const QString &text, const QFont &f, int w, int maxH)
     return text.left(lo).trimmed() + QStringLiteral("…");
 }
 
-// dessine l'image en « cover » (remplit le rectangle, recadrée au centre)
 void drawCover(QPainter &p, const QImage &src, const QRectF &r)
 {
     if (src.isNull()) return;
@@ -112,11 +108,8 @@ QImage loadPhoto(const QString &path)
     return img.convertToFormat(QImage::Format_ARGB32);
 }
 
-} // namespace
+}
 
-// ======================================================================
-//  Réglages
-// ======================================================================
 PosterSettings PosterSettings::load()
 {
     QSettings s("AtelierVintage", "GEvents");
@@ -143,9 +136,6 @@ void PosterSettings::save() const
     s.setValue("ai/autoGenerate", autoGenerate);
 }
 
-// ======================================================================
-//  Service
-// ======================================================================
 PosterService::PosterService(QObject *parent)
     : QObject(parent), m_nam(new QNetworkAccessManager(this))
 {
@@ -198,7 +188,7 @@ void PosterService::start(const PosterInput &in, const PosterSettings &s)
     }
 
     const bool dalle = s.model.startsWith(QLatin1String("dall-e"), Qt::CaseInsensitive);
-    const QImage photo = dalle ? QImage() : loadPhoto(in.imagePath);   // dall-e-3 n'accepte pas d'image source
+    const QImage photo = dalle ? QImage() : loadPhoto(in.imagePath);
     const bool withPhoto = !photo.isNull();
     const QString prompt = buildPrompt(in, withPhoto);
 
@@ -207,10 +197,9 @@ void PosterService::start(const PosterInput &in, const PosterSettings &s)
 
     QNetworkRequest req;
     req.setRawHeader("Authorization", "Bearer " + s.apiKey.trimmed().toUtf8());
-    req.setTransferTimeout(240000);                      // la génération peut prendre 1 à 2 minutes
+    req.setTransferTimeout(240000);
 
     if (withPhoto) {
-        // image + texte → /images/edits (formulaire multipart)
         req.setUrl(QUrl(base + QStringLiteral("/images/edits")));
         auto *mp = new QHttpMultiPart(QHttpMultiPart::FormDataType);
         auto addText = [mp](const QString &name, const QString &value) {
@@ -239,9 +228,8 @@ void PosterService::start(const PosterInput &in, const PosterSettings &s)
         mp->append(img);
 
         m_reply = m_nam->post(req, mp);
-        mp->setParent(m_reply.data());                   // libéré avec la réponse
+        mp->setParent(m_reply.data());
     } else {
-        // texte seul → /images/generations (JSON)
         req.setUrl(QUrl(base + QStringLiteral("/images/generations")));
         req.setHeader(QNetworkRequest::ContentTypeHeader, QVariant(QStringLiteral("application/json")));
         QJsonObject body;
@@ -279,7 +267,7 @@ void PosterService::cancel()
     if (!m_running) return;
     m_cancelled = true;
     if (m_reply)
-        m_reply->abort();            // déclenche finished() → onReplyFinished()
+        m_reply->abort();
 }
 
 void PosterService::emitCancelled()
@@ -315,7 +303,6 @@ void PosterService::onReplyFinished()
 
     if (m_cancelled) { emitCancelled(); return; }
 
-    // 2e étape : téléchargement de l'image quand le service renvoie une URL
     if (m_step == 1) {
         QImage art;
         if (err == QNetworkReply::NoError)
@@ -356,9 +343,6 @@ void PosterService::onReplyFinished()
     finishLocal(tr("Réponse inattendue du service d'IA."));
 }
 
-// ======================================================================
-//  Composition de l'affiche (fond + texte)
-// ======================================================================
 QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiArt)
 {
     const Theme th = themeFor(in.type);
@@ -372,20 +356,19 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
     const QRectF page(0, 0, kW, kH);
     const bool framedPhoto = !aiArt && !art.isNull();
 
-    // ---------- 1) fond
     if (aiArt && !art.isNull()) {
-        drawCover(p, art, page);                                   // visuel généré par l'IA
+        drawCover(p, art, page);
     } else {
         QLinearGradient g(0, 0, kW, kH);
         g.setColorAt(0, th.top);
         g.setColorAt(1, th.bottom);
         p.fillRect(page, g);
-        if (framedPhoto) {                                         // photo floutée en fond
+        if (framedPhoto) {
             const QImage small = art.scaled(kW / 24, kH / 24, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
             p.setOpacity(0.55);
             drawCover(p, small, page);
             p.setOpacity(1.0);
-        } else {                                                   // décor : grands cercles translucides
+        } else {
             p.setPen(Qt::NoPen);
             QColor c = th.accent;
             c.setAlpha(28);
@@ -397,7 +380,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
         }
     }
 
-    // ---------- 2) voiles de lisibilité
     {
         QLinearGradient bottom(0, kH * 0.34, 0, kH);
         bottom.setColorAt(0.0, QColor(10, 22, 40, 0));
@@ -410,7 +392,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
         p.fillRect(QRectF(0, 0, kW, kH * 0.2), top);
     }
 
-    // ---------- 3) photo encadrée (version locale)
     if (framedPhoto) {
         const QRectF pr(96, 150, kW - 192, 640);
         p.setPen(Qt::NoPen);
@@ -427,7 +408,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
         p.drawRoundedRect(pr, 28, 28);
     }
 
-    // ---------- 4) cadre fin
     p.setPen(QPen(QColor(255, 255, 255, 70), 2));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(QRectF(24, 24, kW - 48, kH - 48), 18, 18);
@@ -435,7 +415,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
     const int mx = 72;
     const int cw = kW - 2 * mx;
 
-    // ---------- 5) pastille « type »
     {
         const QString t = in.type.trimmed().isEmpty() ? QStringLiteral("ÉVÉNEMENT") : in.type.toUpper();
         const QFont f = sansFont(22, true, 5);
@@ -449,8 +428,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
         p.drawText(pill, Qt::AlignCenter, t);
     }
 
-    // ---------- 6) bloc bas : pied de page, infos, séparateur, description, titre (construit de bas en haut)
-    // pied de page : logo + nom
     {
         const qreal lineY = kH - 128;
         p.setPen(QPen(QColor(255, 255, 255, 60), 2));
@@ -468,7 +445,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
                    QStringLiteral("ATELIER VINTAGE COUTURE"));
     }
 
-    // infos : date / heure et lieu
     const QFont fLabel = sansFont(21, true, 5);
     const QFont fValue = sansFont(34, true);
     const QLocale fr(QLocale::French, QLocale::France);
@@ -494,12 +470,10 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
     p.drawText(QRectF(mx, infoTop + 40, colL, valH), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, dateTxt);
     p.drawText(QRectF(mx + colL + gap, infoTop + 40, colR, valH), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, lieuTxt);
 
-    // séparateur
     const qreal sepY = infoTop - 34;
     p.setPen(QPen(th.accent, 4));
     p.drawLine(QPointF(mx, sepY), QPointF(mx + 110, sepY));
 
-    // description (4 lignes maximum)
     qreal bottomOfTitle = sepY - 30;
     const QFont fDesc = [] { QFont f = sansFont(27); f.setItalic(true); return f; }();
     const QString descRaw = in.description.simplified();
@@ -514,7 +488,6 @@ QImage PosterService::compose(const PosterInput &in, const QImage &art, bool aiA
         bottomOfTitle = top - 30;
     }
 
-    // titre : la plus grande taille qui tient sur 3 lignes, sans couper de mot
     {
         const QString title = in.nom.trimmed().toUpper();
         int px = 104;

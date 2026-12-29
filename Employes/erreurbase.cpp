@@ -8,14 +8,13 @@ QString erreurLisible(const QSqlError &erreur, QString *champ)
     if (champ)
         champ->clear();
 
-    // le nom de la contrainte (ex. UQ_EMPLOYE_EMAIL) se trouve dans le texte du pilote
     const QString texte = erreur.text() + " " + erreur.databaseText() + " " + erreur.driverText();
-    qWarning() << "Erreur base de donnees :" << texte;   // jamais montre a l'utilisateur
+    qWarning() << "Erreur base de donnees :" << texte;
 
     auto contient = [&texte](const char *motif) { return texte.contains(motif, Qt::CaseInsensitive); };
     auto pour = [champ](const char *nom) { if (champ) *champ = nom; };
 
-    if (contient("ORA-00001")) {                       // violation d'unicite
+    if (contient("ORA-00001")) {
         if (contient("UQ_EMPLOYE_EMAIL")) {
             pour("email");
             return "Cet email est déjà utilisé";
@@ -31,7 +30,7 @@ QString erreurLisible(const QSqlError &erreur, QString *champ)
         return "Cette valeur existe déjà dans la base de données.";
     }
 
-    if (contient("ORA-02290")) {                       // contrainte CHECK
+    if (contient("ORA-02290")) {
         if (contient("CK_EMPLOYE_EMAIL"))        { pour("email");        return "L'email n'est pas valide"; }
         if (contient("CK_EMPLOYE_TEL"))          { pour("telephone");    return "Le téléphone doit contenir exactement 8 chiffres"; }
         if (contient("CK_EMPLOYE_PRENOM"))       { pour("prenom");       return "Le prénom contient des caractères non autorisés"; }

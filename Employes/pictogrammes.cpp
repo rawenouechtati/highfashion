@@ -23,7 +23,7 @@ QPixmap nouveauPixmap(int taille)
     return pixmap;
 }
 
-} // namespace
+}
 
 void dessinerPictogrammePoste(QPainter &p, const QString &type, const QColor &couleur)
 {
@@ -32,7 +32,7 @@ void dessinerPictogrammePoste(QPainter &p, const QString &type, const QColor &co
     p.setPen(stylo);
     p.setBrush(Qt::NoBrush);
 
-    if (type == "Couture") {                       // machine a coudre (corps en "C" ouvert a gauche)
+    if (type == "Couture") {
         QPainterPath corps;
         corps.moveTo(-0.55, -0.62);
         corps.lineTo(0.72, -0.62);
@@ -44,20 +44,20 @@ void dessinerPictogrammePoste(QPainter &p, const QString &type, const QColor &co
         corps.lineTo(-0.55, -0.2);
         corps.closeSubpath();
         p.drawPath(corps);
-        p.drawEllipse(QPointF(0.88, -0.41), 0.12, 0.12);                      // volant
-        p.drawLine(QPointF(-0.38, -0.2), QPointF(-0.38, 0.38));               // barre d'aiguille
-        p.drawLine(QPointF(-0.38, 0.38), QPointF(-0.38, 0.5));                // aiguille
-        p.drawLine(QPointF(-0.05, -0.62), QPointF(-0.05, -0.8));              // bobine
+        p.drawEllipse(QPointF(0.88, -0.41), 0.12, 0.12);
+        p.drawLine(QPointF(-0.38, -0.2), QPointF(-0.38, 0.38));
+        p.drawLine(QPointF(-0.38, 0.38), QPointF(-0.38, 0.5));
+        p.drawLine(QPointF(-0.05, -0.62), QPointF(-0.05, -0.8));
         p.drawLine(QPointF(-0.2, -0.8), QPointF(0.1, -0.8));
-    } else if (type == "Nettoyage") {              // machine a laver (hublot + panneau de commande)
+    } else if (type == "Nettoyage") {
         p.drawRoundedRect(QRectF(-0.72, -0.95, 1.44, 1.9), 0.2, 0.2);
-        p.drawLine(QPointF(-0.72, -0.5), QPointF(0.72, -0.5));                // panneau
-        p.drawPoint(QPointF(-0.46, -0.72));                                    // voyants
+        p.drawLine(QPointF(-0.72, -0.5), QPointF(0.72, -0.5));
+        p.drawPoint(QPointF(-0.46, -0.72));
         p.drawPoint(QPointF(-0.26, -0.72));
-        p.drawEllipse(QPointF(0.4, -0.72), 0.1, 0.1);                         // bouton
-        p.drawEllipse(QPointF(0.0, 0.2), 0.46, 0.46);                         // hublot
-        p.drawArc(QRectF(-0.24, -0.04, 0.48, 0.48), 200 * 16, 220 * 16);     // linge / eau
-    } else if (type == "Pressing") {               // fer a repasser : nez pointu a gauche + poignee
+        p.drawEllipse(QPointF(0.4, -0.72), 0.1, 0.1);
+        p.drawEllipse(QPointF(0.0, 0.2), 0.46, 0.46);
+        p.drawArc(QRectF(-0.24, -0.04, 0.48, 0.48), 200 * 16, 220 * 16);
+    } else if (type == "Pressing") {
         QPainterPath f;
         f.moveTo(-0.95, 0.6);
         f.lineTo(0.9, 0.6);
@@ -67,9 +67,9 @@ void dessinerPictogrammePoste(QPainter &p, const QString &type, const QColor &co
         f.quadTo(-0.7, -0.08, -0.95, 0.6);
         f.closeSubpath();
         p.drawPath(f);
-        p.drawRoundedRect(QRectF(-0.12, -0.58, 0.72, 0.46), 0.18, 0.18);       // poignee
-        p.drawLine(QPointF(-0.45, 0.32), QPointF(0.6, 0.32));                  // semelle
-    } else {                                       // controle qualite : loupe + coche
+        p.drawRoundedRect(QRectF(-0.12, -0.58, 0.72, 0.46), 0.18, 0.18);
+        p.drawLine(QPointF(-0.45, 0.32), QPointF(0.6, 0.32));
+    } else {
         p.drawEllipse(QPointF(-0.1, -0.1), 0.62, 0.62);
         p.drawLine(QPointF(0.36, 0.36), QPointF(0.92, 0.92));
         p.drawPolyline(QPolygonF({QPointF(-0.38, -0.1), QPointF(-0.14, 0.14), QPointF(0.2, -0.32)}));
@@ -92,7 +92,7 @@ void dessinerIcone(QPainter &p, Icone icone, const QRectF &zone, const QColor &c
 {
     p.save();
     p.translate(zone.topLeft());
-    p.scale(zone.width(), zone.height());  // on dessine dans un carre unite [0,1] x [0,1]
+    p.scale(zone.width(), zone.height());
 
     QPen stylo(couleur, 0.075, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     p.setPen(stylo);
@@ -143,15 +143,15 @@ void dessinerIcone(QPainter &p, Icone icone, const QRectF &zone, const QColor &c
         p.drawEllipse(QPointF(0.44, 0.44), 0.30, 0.30);
         p.drawLine(QPointF(0.66, 0.66), QPointF(0.9, 0.9));
         break;
-    case Icone::Repartition: {   // statistiques : ecran, barres et fleche montante
-        p.drawRoundedRect(QRectF(0.08, 0.14, 0.84, 0.58), 0.04, 0.04);        // ecran
-        p.drawLine(QPointF(0.5, 0.72), QPointF(0.5, 0.84));                   // pied
-        p.drawLine(QPointF(0.33, 0.88), QPointF(0.67, 0.88));                 // socle
-        for (qreal x : {0.24, 0.38, 0.52, 0.66, 0.80})                        // barres
+    case Icone::Repartition: {
+        p.drawRoundedRect(QRectF(0.08, 0.14, 0.84, 0.58), 0.04, 0.04);
+        p.drawLine(QPointF(0.5, 0.72), QPointF(0.5, 0.84));
+        p.drawLine(QPointF(0.33, 0.88), QPointF(0.67, 0.88));
+        for (qreal x : {0.24, 0.38, 0.52, 0.66, 0.80})
             p.drawLine(QPointF(x, 0.64), QPointF(x, x < 0.5 ? 0.54 : 0.5));
-        p.drawPolyline(QPolygonF({QPointF(0.18, 0.5), QPointF(0.38, 0.32),    // courbe qui monte
+        p.drawPolyline(QPolygonF({QPointF(0.18, 0.5), QPointF(0.38, 0.32),
                                   QPointF(0.52, 0.44), QPointF(0.8, 0.2)}));
-        p.drawPolyline(QPolygonF({QPointF(0.68, 0.2), QPointF(0.8, 0.2),      // pointe de la fleche
+        p.drawPolyline(QPolygonF({QPointF(0.68, 0.2), QPointF(0.8, 0.2),
                                   QPointF(0.8, 0.32)}));
         break;
     }

@@ -21,10 +21,10 @@ public:
     bool modifier();
     bool supprimer();
     static bool afficher(QSqlQuery &q);
-    static QString genererCode();                    // code d'accès aléatoire (6 chiffres, unique)
+    static QString genererCode();
     static bool codeExiste(const QString &code);
-    static void preparerBase();                      // donne un code d acces aux clients qui n en ont pas
-    static QString codePourClient(int idClient);     // code d'accès du client ; généré et enregistré s'il n'en a pas encore
+    static void preparerBase();
+    static QString codePourClient(int idClient);
 
     QString derniereErreur() const { return erreur; }
 
@@ -36,6 +36,6 @@ private:
     QString erreur;
 };
 
-}  // namespace Cli
+}
 
-#endif // CLIENTATELIER_H
+#endif

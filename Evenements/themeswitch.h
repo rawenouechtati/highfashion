@@ -5,8 +5,6 @@
 
 class QVariantAnimation;
 
-// Interrupteur « Light / Dark » animé : un curseur glisse sur une piste qui passe du ciel de jour
-// (soleil, nuages) à la nuit (croissant de lune, étoiles). Coché = mode sombre.
 class ThemeSwitch : public QAbstractButton
 {
     Q_OBJECT
@@ -18,7 +16,7 @@ public:
     QSize minimumSizeHint() const override { return sizeHint(); }
 
     bool isDark() const { return isChecked(); }
-    void setDark(bool dark, bool animate = true);   // animate = false : change sans animation
+    void setDark(bool dark, bool animate = true);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -28,9 +26,9 @@ protected:
 private:
     QRectF trackRect() const;
 
-    qreal  m_pos = 0.0;          // 0 = clair, 1 = sombre (position animée du curseur)
+    qreal  m_pos = 0.0;
     bool   m_instant = false;
     QVariantAnimation *m_anim;
 };
 
-#endif // THEMESWITCH_H
+#endif

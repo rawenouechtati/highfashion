@@ -45,9 +45,6 @@ private:
 };
 
 
-
-// Module Clients : meme principe que Art::ModuleArticles et Mat::ModuleMatieres.
-// integre = true : le module est une simple page de la fenetre principale (menu lateral masque).
 class ModuleClients : public QMainWindow
 {
     Q_OBJECT
@@ -55,22 +52,22 @@ class ModuleClients : public QMainWindow
 public:
     explicit ModuleClients(QWidget *parent = nullptr, bool integre = false);
     ~ModuleClients();
-    void rafraichir() { chargerClients(); }     // relit la table CLIENT (appele a chaque affichage)
+    void rafraichir() { chargerClients(); }
 
 private slots:
 
     void on_pushButton_13_clicked();
-    void on_pushButtonOuvrir_clicked();        // bouton "ouvrir" (contrat)
+    void on_pushButtonOuvrir_clicked();
     void on_pushButtonEnregistrer_clicked();
     void on_pushButtonAnnuler_clicked();
-    void on_pushButton_4_clicked();            // bouton "supprimer"
+    void on_pushButton_4_clicked();
     void rechercherClients(const QString &texte);
     void trierClients();
     void onAjouterClicked();
     void onModifierClicked();
-    void onAchatClicked();                     // achat d'un article : points + niveau
-    void ouvrirChatbot();                      // assistant virtuel (fenêtre de discussion)
-    void afficherNotificationAnniversaire(const ClientInfo &c);   // petite notification : anniversaire + réduction
+    void onAchatClicked();
+    void ouvrirChatbot();
+    void afficherNotificationAnniversaire(const ClientInfo &c);
 
 private:
     Ui::ModuleClients *ui;
@@ -86,15 +83,14 @@ private:
 
     QDateEdit *editNaissance = nullptr;
     QLineEdit *editPrenom = nullptr;
-    QLineEdit *editCode = nullptr;      // code d'accès (aléatoire, lecture seule)
+    QLineEdit *editCode = nullptr;
 
-    // onglets « Clients | Statistiques »
     QStackedWidget *pagesCentre = nullptr;
     QVBoxLayout    *layStats = nullptr;
     QPushButton    *ongletClients = nullptr;
     QPushButton    *ongletStats = nullptr;
-    QPushButton    *ongletIA = nullptr;          // onglet « Assistant IA »
-    QPushButton    *ongletBilan = nullptr;       // onglet « Bilan » (Service + Matieres premieres)
+    QPushButton    *ongletIA = nullptr;
+    QPushButton    *ongletBilan = nullptr;
     BilanPage      *pageBilan = nullptr;
     QWidget        *pageIA = nullptr;
     QVBoxLayout    *layIA = nullptr;
@@ -104,11 +100,10 @@ private:
     void afficherPageIA();
     void afficherOnglet(int i);
 
-    // bloc « Recommandations » : suit le client sélectionné dans le tableau (nom + modèles adaptés à son profil)
     QLabel      *lblRecoTitre = nullptr;
     QWidget     *recoCorps = nullptr;
     QVBoxLayout *layReco = nullptr;
-    QString      recoCle;                       // client affiché (évite de reconstruire le bloc pour rien)
+    QString      recoCle;
     void majRecommandations();
     void rafraichirStatistiques();
 
@@ -120,6 +115,6 @@ private:
 
 };
 
-}  // namespace Cli
+}
 
-#endif // MODULECLIENTS_H
+#endif

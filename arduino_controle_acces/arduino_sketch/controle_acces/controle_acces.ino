@@ -22,7 +22,6 @@
 
 #include <Keypad.h>
 
-// ================================================================ clavier 4x4
 const byte LIGNES = 4;
 const byte COLONNES = 4;
 char touches[LIGNES][COLONNES] = {
@@ -31,20 +30,19 @@ char touches[LIGNES][COLONNES] = {
   {'7', '8', '9', 'C'},
   {'*', '0', '#', 'D'}
 };
-byte brochesLignes[LIGNES]     = {9, 8, 7, 6};      // fils 1 a 4 du clavier (lignes R1 a R4)
-byte brochesColonnes[COLONNES] = {5, 4, 3, 2};      // fils 5 a 8 du clavier (colonnes C1 a C4)
+byte brochesLignes[LIGNES]     = {9, 8, 7, 6};
+byte brochesColonnes[COLONNES] = {5, 4, 3, 2};
 Keypad clavier = Keypad(makeKeymap(touches), brochesLignes, brochesColonnes, LIGNES, COLONNES);
 
-// ================================================================ programme
 void setup() {
-  Serial.begin(9600);                               // meme vitesse que la classe Arduino de l'application Qt
+  Serial.begin(9600);
   Serial.println("READY");
 }
 
 void loop() {
   char touche = clavier.getKey();
   if (touche) {
-    Serial.print("KEY:");                           // l'application ecrit la touche dans « Tester »
+    Serial.print("KEY:");
     Serial.println(touche);
   }
 }

@@ -1,7 +1,7 @@
 #include "clientschatbot.h"
 #include "themeglobal.h"
-#include "clientsachat.h"          // Fidelite : seuils Argent / Or, points par DT
-#include "clientsacces.h"          // POINTS_ACCES : points ajoutés par le contrôle d'accès
+#include "clientsachat.h"
+#include "clientsacces.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -32,10 +32,6 @@
 
 namespace Cli {
 
-
-// =====================================================================
-//  INFORMATIONS DE L'ATELIER  (à adapter : l'assistant répond avec ça)
-// =====================================================================
 namespace {
 
 const QString HORAIRES       = QStringLiteral("du lundi au samedi, de 9h à 18h (fermé le dimanche)");
@@ -43,19 +39,16 @@ const QString ADRESSE        = QStringLiteral("Atelier Vintage Couture, Tunis, T
 const QString TELEPHONE      = QStringLiteral("+216 70 000 000");
 const QString EMAIL_ATELIER  = QStringLiteral("contact@atelier-vintage-couture.tn");
 
-// Promotion : l'assistant ne la présente « en cours » que jusqu'à la date de fin (à mettre à jour à chaque campagne)
 const QString PROMO_NOM      = QStringLiteral("Black Friday");
 const QString PROMO_DETAIL   = QStringLiteral("-20 % sur toutes les créations");
 const QDate   PROMO_FIN      = QDate(2026, 12, 1);
 
-const int SEUIL_ARGENT  = int(Fidelite::SEUIL_ARGENT);   // points pour atteindre le niveau Argent
-const int SEUIL_OR      = int(Fidelite::SEUIL_OR);       // points pour atteindre le niveau Or
-const int ANNIV_BRONZE  = 10;     // réduction d'anniversaire (%) par niveau
+const int SEUIL_ARGENT  = int(Fidelite::SEUIL_ARGENT);
+const int SEUIL_OR      = int(Fidelite::SEUIL_OR);
+const int ANNIV_BRONZE  = 10;
 const int ANNIV_ARGENT  = 15;
 const int ANNIV_OR      = 20;
 
-// Collection actuelle. L'ordre est celui de Demo3DDialog (0 = New Look, 1 = soir, 2 = corolle, 3 = ensemble).
-// ageCentre : âge auquel la pièce convient le mieux (sert au calcul de la correspondance).
 struct Modele { QString nom; QString maison; int prix; int ageCentre; };
 const Modele CATALOGUE[] = {
     { QStringLiteral("Robe cocktail « New Look »"), QStringLiteral("Dior 1950"),     3200, 33 },
@@ -73,7 +66,6 @@ QString formatPrix(int p)
     return s + " DT";
 }
 
-// minuscules + sans accents, pour comparer les mots
 QString normaliser(const QString &s)
 {
     const QString d = s.toLower().normalized(QString::NormalizationForm_D);
@@ -141,9 +133,6 @@ QString enregistrerReclamation(const QString &texte, const ClientInfo &c)
     return ref;
 }
 
-// ---------------------------------------------------------------------
-//  Retrouver un client cité dans la question
-// ---------------------------------------------------------------------
 const QSet<QString> &motsVides()
 {
     static const QSet<QString> s = {
@@ -153,13 +142,11 @@ const QSet<QString> &motsVides()
     return s;
 }
 
-// Indices des clients désignés par la question : CIN, code d'accès, e-mail ou téléphone (exacts),
-// sinon prénom / nom (les clients qui partagent le plus de mots avec la question).
 QList<int> clientsCites(const QString &question, const QList<ClientInfo> &tous)
 {
     const QString q = normaliser(question);
     QString chiffres = q;
-    chiffres.remove(QRegularExpression(R"(\s+)"));            // « 22 345 678 » -> 22345678
+    chiffres.remove(QRegularExpression(R"(\s+)"));
 
     QList<int> exacts;
     for (int i = 0; i < tous.size(); ++i) {
@@ -207,9 +194,6 @@ QList<int> clientsCites(const QString &question, const QList<ClientInfo> &tous)
     return res;
 }
 
-// ---------------------------------------------------------------------
-//  Mise en forme des réponses
-// ---------------------------------------------------------------------
 QString resume(const ClientInfo &c)
 {
     return QString("%1 (%2, %3 point(s))").arg(c.nom, c.niveau).arg(c.points);
@@ -235,7 +219,6 @@ QString fiche(const ClientInfo &c)
     return s;
 }
 
-// points qu'il manque pour le niveau suivant (0 : niveau maximal ou seuil déjà atteint)
 int pointsManquants(const ClientInfo &c, QString *suivant)
 {
     const QString n = c.niveau.trimmed().toLower();
@@ -279,7 +262,6 @@ QString regleFidelite()
         .arg(ANNIV_BRONZE).arg(ANNIV_ARGENT).arg(ANNIV_OR);
 }
 
-// services du client : PASSER (id_service, id_client) + SERVICE, jointure interne simple
 QString servicesDuClient(const ClientInfo &c)
 {
     QSqlDatabase db = QSqlDatabase::database();
@@ -292,7 +274,7 @@ QString servicesDuClient(const ClientInfo &c)
               "ORDER BY s.date_debut DESC, s.id DESC");
     q.bindValue(":id", c.id);
     bool avecReference = true;
-    if (!q.exec()) {                                    // colonne REFERENCE absente ?
+    if (!q.exec()) {
         avecReference = false;
         q.prepare("SELECT s.id, s.type_service, s.date_debut, s.statut, s.tarif "
                   "FROM service s JOIN passer p ON p.id_service = s.id WHERE p.id_client = :id "
@@ -327,11 +309,8 @@ QString servicesDuClient(const ClientInfo &c)
         .arg(c.nom).arg(n).arg(total, 0, 'f', 2).arg(s.trimmed());
 }
 
-}  // namespace
+}
 
-// =====================================================================
-//  CLIENT : âge
-// =====================================================================
 int ClientInfo::age(const QDate &jour) const
 {
     if (!naissance.isValid())
@@ -343,9 +322,6 @@ int ClientInfo::age(const QDate &jour) const
     return qMax(0, a);
 }
 
-// =====================================================================
-//  ASSISTANT : anniversaires
-// =====================================================================
 int AssistantIA::reductionAnniversaire(const QString &niveau)
 {
     const QString n = niveau.trimmed().toLower();
@@ -371,14 +347,6 @@ QString AssistantIA::texteAnniversaire(const ClientInfo &c)
         .arg(c.nom, ageTexte(c)).arg(reductionAnniversaire(c.niveau)).arg(codeAnniversaire(c));
 }
 
-// =====================================================================
-//  ASSISTANT : recommandations
-//    correspondance = 55 % budget + 45 % âge
-//    budget estimé  = 1 500 DT + 7 DT par point (plafonné à 5 000 DT) ; un client Argent / Or compte au moins
-//                     200 / 500 points, car le niveau ne baisse jamais
-//    âge            = chaque modèle a un âge « idéal » ; l'écart réduit la correspondance
-//                     (âge inconnu : valeur neutre)
-// =====================================================================
 int AssistantIA::budgetEstime(const ClientInfo &c)
 {
     const QString n = c.niveau.trimmed().toLower();
@@ -386,7 +354,7 @@ int AssistantIA::budgetEstime(const ClientInfo &c)
     if (n == "or")          pts = qMax(pts, SEUIL_OR);
     else if (n == "argent") pts = qMax(pts, SEUIL_ARGENT);
     const int brut = qMin(5000, 1500 + 7 * pts);
-    return ((brut + 50) / 100) * 100;                          // arrondi à la centaine
+    return ((brut + 50) / 100) * 100;
 }
 
 QString AssistantIA::profil(const ClientInfo &c)
@@ -407,7 +375,7 @@ QList<AssistantIA::Recommandation> AssistantIA::recommander(const ClientInfo &c)
         double sBudget;
         QString rBudget;
         if (m.prix <= budget) {
-            sBudget = 1.0 - 0.35 * double(budget - m.prix) / budget;      // le budget est bien utilisé
+            sBudget = 1.0 - 0.35 * double(budget - m.prix) / budget;
             rBudget = "dans le budget";
         } else {
             const double depasse = double(m.prix - budget) / budget;
@@ -415,7 +383,7 @@ QList<AssistantIA::Recommandation> AssistantIA::recommander(const ClientInfo &c)
             rBudget = depasse <= 0.15 ? "un peu au-dessus du budget" : "au-dessus du budget";
         }
 
-        double sAge = 0.7;                                                 // âge inconnu : neutre
+        double sAge = 0.7;
         QString rAge;
         if (age >= 0) {
             const int ecart = qAbs(age - m.ageCentre);
@@ -438,9 +406,6 @@ QList<AssistantIA::Recommandation> AssistantIA::recommander(const ClientInfo &c)
     return liste;
 }
 
-// =====================================================================
-//  ASSISTANT : connaissances (envoyées à l'IA locale)
-// =====================================================================
 QString AssistantIA::connaissances()
 {
     QString t;
@@ -460,16 +425,12 @@ QString AssistantIA::connaissances()
     return t;
 }
 
-// =====================================================================
-//  ASSISTANT : réponses (assistant intégré, hors ligne)
-// =====================================================================
 QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant, const QList<ClientInfo> &tous)
 {
     const QString q = normaliser(question);
-    const QString qm = " " + q + " ";                    // pour tester des mots entiers
+    const QString qm = " " + q + " ";
     const QDate auj = QDate::currentDate();
 
-    // ---------- 1) client désigné ----------
     const QList<int> cites = clientsCites(question, tous);
     const bool citeExplicite = (cites.size() == 1);
     if (citeExplicite) {
@@ -496,7 +457,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
     const bool veutListe = contient(q, {"aujourd", "du jour", "semaine", "mois", "prochain", "a venir", "bientot",
                                         "liste", "tous", "quels", "quelles", "qui "});
 
-    // ---------- 2) salutations courtes ----------
     if (q.size() <= 28) {
         if (contient(q, {"merci", "thanks"}))
             return "Avec plaisir. Je reste disponible pour toute question sur les clients.";
@@ -511,7 +471,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         }
     }
 
-    // ---------- 3) aide ----------
     if (contient(q, {"aide", "que sais", "que peux", "qu'est-ce que tu", "fonctionnalite", "help", "exemples", "possibilites"})) {
         return "Je suis l'assistant de l'équipe de l'atelier. Je peux :\n"
                "- retrouver un client : tapez son nom, son e-mail, son téléphone, son CIN ou son code d'accès ;\n"
@@ -526,7 +485,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
                "Sans nom, je parle du client sélectionné dans le tableau.";
     }
 
-    // ---------- 4) réclamation à consigner ----------
     if (contient(q, {"reclamation", "plainte", "doleance"})) {
         const QString ref = enregistrerReclamation(question, courant);
         return "Réclamation enregistrée sous la référence " + ref + (courant.connu ? " (client : " + courant.nom + ")" : QString()) +
@@ -534,7 +492,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
                "le suivi (rappel du client, geste commercial) reste à faire par l'équipe.";
     }
 
-    // ---------- 5) comment faire ? (procédures dans le module) ----------
     if (contient(q, {"comment", "procedure", "etapes", "mode d'emploi", "ou cliquer", "ou trouver"})) {
         if (contient(q, {"ajout", "nouveau client", "creer", "inscrire", "enregistrer un client"}))
             return "Ajouter un client :\n"
@@ -571,9 +528,8 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
                    "Le code d'accès imprimé est celui du client (clavier d'accès).";
     }
 
-    // ---------- 6) anniversaires ----------
     if (contient(q, {"anniversaire", "birthday", "fete"})) {
-        const bool pluriel = contient(q, {"anniversaires", "birthdays"});      // « anniversaires » seul = la liste de tous les clients
+        const bool pluriel = contient(q, {"anniversaires", "birthdays"});
         if (citeExplicite || (aSujet && !veutListe && !pluriel)) {
             if (!courant.naissance.isValid())
                 return "La date de naissance de " + courant.nom + " n'est pas renseignée : renseignez-la avec « Modifier » "
@@ -627,7 +583,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 7) recommandations ----------
     if (contient(q, {"recommand", "conseil", "suggere", "proposer", "presenter", "quelle robe", "quel modele", "quelle tenue"})) {
         if (!(citeExplicite || aSujet))
             return besoinClient();
@@ -642,7 +597,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 8) services / historique ----------
     if (contient(q, {"service", "prestation", "historique", "commande", "achats de", "achats du", "ses achats", "restauration", "nettoyage"})) {
         if (!(citeExplicite || aSujet))
             return besoinClient();
@@ -653,7 +607,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 9) clients proches du niveau supérieur ----------
     if (contient(q, {"proche", "presque", "bientot", "niveau superieur", "niveau suivant", "prochain niveau", "passer argent", "passer or"}) &&
         contient(q, {"niveau", "client"}) && !citeExplicite) {
         struct Proche { int manque; QString texte; };
@@ -677,7 +630,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 10) meilleurs clients ----------
     if (contient(q, {"meilleur", "top ", "classement", "plus de points", "plus fidele", "fideles", "vip"}) && !citeExplicite) {
         QList<ClientInfo> l = tous;
         std::stable_sort(l.begin(), l.end(), [](const ClientInfo &a, const ClientInfo &b) { return a.points > b.points; });
@@ -689,7 +641,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 11) clients d'un niveau ----------
     if (!citeExplicite && contient(q, {"client", "liste", "qui sont", "quels"})) {
         QString niveau;
         const QStringList mots = motsDe(q);
@@ -711,7 +662,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         }
     }
 
-    // ---------- 12) statistiques ----------
     if (contient(q, {"statistique", "combien de client", "nombre de client", "repartition", "moyenne", "total des points", "chiffres"}) && !citeExplicite) {
         if (tous.isEmpty())
             return "Aucun client au fichier.";
@@ -738,7 +688,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 13) coordonnées / fiche ----------
     {
         const bool veutMail = contient(q, {"email", "e-mail", "mail", "adresse mail"});
         const bool veutTel  = contient(q, {"telephone", "numero de tel", "portable", "gsm"}) || qm.contains(" tel ");
@@ -748,7 +697,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         const bool veutFiche = verbeRecherche || contient(q, {"fiche", "coordonnee", "dossier", "profil"}) ||
                                (citeExplicite && contient(q, {"info", "detail", "montre"}));
         if (veutMail || veutTel || veutCin || veutCode || veutFiche) {
-            // recherche d'un nom qui ne correspond à aucun client : on ne répond pas avec le client sélectionné
             if (verbeRecherche && cites.isEmpty()) {
                 static const QSet<QString> neutres = {
                     "cherche", "chercher", "trouve", "trouver", "recherche", "rechercher", "qui", "est", "client", "cliente",
@@ -776,7 +724,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         }
     }
 
-    // ---------- 14) points / niveau / fidélité ----------
     if (contient(q, {"point", "fidelite", "solde", "cumul", "niveau", "bronze", "argent", "avantage", "carte de"})) {
         if (citeExplicite || (aSujet && !contient(q, {"regle", "programme", "comment", "seuil"})))
             return detailPoints(courant);
@@ -785,14 +732,12 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return regleFidelite();
     }
 
-    // ---------- 15) bilan financier ----------
     if (contient(q, {"bilan", "revenu", "depense", "benefice", "chiffre d'affaires", "resultat net", "salaire"})) {
         return "Le bilan financier est dans l'onglet « Bilan » : revenus (tarif des services), dépenses (matières premières utilisées + "
                "salaires), résultat net, marge et trésorerie, avec le détail par service. Cliquez sur « Actualiser » pour relire Oracle, "
                "puis « Exporter Excel (.csv) » pour l'enregistrer.";
     }
 
-    // ---------- 16) promotions ----------
     if (contient(q, {"promo", "remise", "reduction", "soldes", "black friday", "vente flash", "offre", "code de reduction"})) {
         QString s = textePromo() + "\n" +
                     QString("Cadeau d'anniversaire : -%1 % (Bronze), -%2 % (Argent), -%3 % (Or), code ANNIV-<n° client>-<année>, valable 7 jours.")
@@ -802,13 +747,11 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 17) horaires / contact de l'atelier ----------
     if (contient(q, {"horaire", "ouvert", "ferme", "adresse", "ou etes", "localisation", "contact de l'atelier", "joindre l'atelier"})) {
         return "À donner aux clients : l'atelier est ouvert " + HORAIRES + ".\nAdresse : " + ADRESSE + ".\nTéléphone : " + TELEPHONE +
                "\nE-mail : " + EMAIL_ATELIER;
     }
 
-    // ---------- 18) collection / prix / budget ----------
     if (contient(q, {"robe", "creation", "collection", "modele", "sur mesure", "couture", "tarif", "prix", "budget", "tenue", "ensemble", "jupe", "catalogue"})) {
         int budget = 0;
         static const QRegularExpression reBudget(R"((\d[\d ]{2,6}))");
@@ -835,13 +778,11 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
         return s;
     }
 
-    // ---------- 19) un client cité sans autre demande : sa fiche ----------
     if (citeExplicite)
         return fiche(courant);
     if (cites.size() > 1)
         return "Plusieurs clients correspondent : " + noms(cites) + ".\nPrécisez avec le nom complet, l'e-mail, le téléphone ou le CIN.";
 
-    // ---------- 20) bonjour / merci dans une phrase plus longue ----------
     if (contient(q, {"merci", "thanks"}))
         return "Avec plaisir. Je reste disponible pour toute question sur les clients.";
     if (contient(q, {"bonjour", "bonsoir", "salut", "hello"}))
@@ -852,9 +793,6 @@ QString AssistantIA::repondreLocal(const QString &question, ClientInfo &courant,
            "« statistiques », « comment ajouter un client ? ». Tapez « aide » pour la liste complète.";
 }
 
-// =====================================================================
-//  FENÊTRE DE DISCUSSION
-// =====================================================================
 void ChatDialog::integrer()
 {
     m_integre = true;
@@ -890,7 +828,6 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     main->setContentsMargins(16, 14, 16, 12);
     main->setSpacing(10);
 
-    // en-tête
     QFrame *entete = new QFrame;
     entete->setObjectName("entete");
     entete->setStyleSheet("#entete { background:#1F3A4D; border-radius:14px; }");
@@ -905,12 +842,10 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     le->addWidget(sous);
     main->addWidget(entete);
 
-    // conversation
     m_chat = new QTextBrowser;
     m_chat->setOpenLinks(false);
     m_chat->setStyleSheet("QTextBrowser { background:#F5F1E8; border:1px solid #DCCFB0; border-radius:10px; padding:6px; }");
     main->addWidget(m_chat, 1);
-    // changement jour / nuit : les bulles sont du HTML, on les redessine avec les couleurs du nouveau mode
     connect(&ThemeGlobal::instance(), &ThemeGlobal::changed, this, [this]() {
         const auto deja = m_affiches;
         m_affiches.clear();
@@ -924,7 +859,6 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     m_etat->hide();
     main->addWidget(m_etat);
 
-    // questions rapides (libellé, question envoyée)
     struct Puce { QString libelle, question; };
     const QList<Puce> suggestions = {
         {"Fiche du client", "Fiche du client sélectionné"},
@@ -948,7 +882,6 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     puces->addStretch();
     main->addLayout(puces);
 
-    // saisie
     QHBoxLayout *ls = new QHBoxLayout;
     m_saisie = new QLineEdit;
     m_saisie->setPlaceholderText("Posez une question, ou tapez un nom, un e-mail, un téléphone ou un CIN…");
@@ -965,7 +898,6 @@ ChatDialog::ChatDialog(const QList<ClientInfo> &clients, int indexSelection, QWi
     connect(m_saisie, &QLineEdit::returnPressed, this, [this]() { envoyer(m_saisie->text()); });
     connect(m_envoyer, &QPushButton::clicked, this, [this]() { envoyer(m_saisie->text()); });
 
-    // réglages du moteur : assistant intégré ou IA locale (Ollama)
     QSettings reglages("AtelierVintageCouture", "gestion-clients");
     QHBoxLayout *lr = new QHBoxLayout;
     m_mode = new QComboBox;
@@ -1014,7 +946,6 @@ void ChatDialog::ajouterMessage(bool bot, const QString &texte)
     static const QRegularExpression gras(R"(\*\*(.+?)\*\*)");
     html.replace(gras, "<b>\\1</b>");
 
-    // bulles : creme / bordeaux le jour, bleu nuit / bordeaux la nuit
     const bool nuit = ThemeGlobal::sombre();
     const QString fondBot = nuit ? "#1E2A3A" : "#FFFDF9", bordBot = nuit ? "#344258" : "#EADFD0",
                   texteBot = nuit ? "#E3E9F0" : "#1F3A4D";
@@ -1071,7 +1002,6 @@ void ChatDialog::envoyer(const QString &brut)
         return;
     }
 
-    // assistant intégré : petite pause pour un échange naturel
     QTimer::singleShot(350, this, [this, texte]() {
         afficherReponse(AssistantIA::repondreLocal(texte, m_courant, m_clients));
     });
@@ -1091,7 +1021,6 @@ QString ChatDialog::promptSysteme() const
     s += "INFORMATIONS DE L'ATELIER :\n" + AssistantIA::connaissances() + "\n";
     s += "DATE DU JOUR : " + QDate::currentDate().toString("dd/MM/yyyy") + "\n\n";
 
-    // statistiques et annuaire (données de la base, lues dans le tableau de l'application ; le CIN n'est pas transmis)
     long long somme = 0;
     int nb[3] = {0, 0, 0};
     for (const ClientInfo &c : m_clients) {
@@ -1133,7 +1062,6 @@ QString ChatDialog::promptSysteme() const
 
 QJsonArray ChatDialog::historique() const
 {
-    // 12 derniers messages, en alternant user / assistant
     QJsonArray msgs;
     const int debut = qMax(0, int(m_hist.size()) - 12);
     QString dernierRole;
@@ -1178,7 +1106,7 @@ void ChatDialog::repondreOllama(const QString &texte)
 
     QNetworkRequest req(QUrl("http://localhost:11434/api/chat"));
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    req.setTransferTimeout(180000);             // un modèle local peut être lent au premier message
+    req.setTransferTimeout(180000);
 
     QNetworkReply *rep = m_net.post(req, QJsonDocument(corps).toJson(QJsonDocument::Compact));
     connect(rep, &QNetworkReply::finished, this, [this, rep, texte]() {
@@ -1204,4 +1132,4 @@ void ChatDialog::repondreOllama(const QString &texte)
     });
 }
 
-}  // namespace Cli
+}

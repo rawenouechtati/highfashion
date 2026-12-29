@@ -1,10 +1,3 @@
-// clientsachat.h — achat d'un article par un client (module Clients <-> module Articles).
-//
-// Un achat :
-//   - marque l'article « Vendu » (table ARTICLE),
-//   - ajoute des points au client (CLIENT.POINTS) et met a jour son niveau (CLIENT.NIVEAU).
-// Le modele relationnel valide n'a pas de table des achats : aucun historique n'est enregistre a part,
-// et le programme ne cree aucune table.
 #ifndef CLIENTSACHAT_H
 #define CLIENTSACHAT_H
 
@@ -16,16 +9,14 @@ class QLabel;
 class QPushButton;
 
 namespace Cli {
-
-// ---- regle de fidelite : a modifier ici si besoin ----
 namespace Fidelite {
-constexpr double DT_PAR_POINT = 10.0;   // 1 point pour 10 DT d'achat
-constexpr int SEUIL_ARGENT = 200;       // a partir de 200 points : Argent
-constexpr int SEUIL_OR = 500;           // a partir de 500 points : Or
+constexpr double DT_PAR_POINT = 10.0;
+constexpr int SEUIL_ARGENT = 200;
+constexpr int SEUIL_OR = 500;
 
-int pointsPour(double prix);                                   // points gagnes pour un prix
-QString niveauPour(int points);                                // Bronze / Argent / Or
-QString niveauFinal(const QString &actuel, int points);        // jamais de baisse de niveau
+int pointsPour(double prix);
+QString niveauPour(int points);
+QString niveauFinal(const QString &actuel, int points);
 }
 
 class AchatDialog : public QDialog
@@ -51,6 +42,6 @@ private:
     QPushButton *m_btnConfirmer = nullptr;
 };
 
-}  // namespace Cli
+}
 
 #endif

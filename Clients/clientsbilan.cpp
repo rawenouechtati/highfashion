@@ -30,12 +30,12 @@ namespace {
 
 const char *MARINE = "#1F3A4D";
 
-QString dt(double v)                       // 1234.5 -> « 1234.50 DT »
+QString dt(double v)
 {
     return QString::number(v, 'f', 2) + " DT";
 }
 
-QString csvNombre(double v)                // virgule décimale : Excel en français lit un nombre
+QString csvNombre(double v)
 {
     return QString::number(v, 'f', 2).replace('.', ',');
 }
@@ -88,9 +88,7 @@ QTableWidget *creerTable(const QStringList &entetes)
     return t;
 }
 
-}  // namespace
-
-// ------------------------------------------------------------------ diagramme
+}
 
 BilanChart::BilanChart(QWidget *parent) : QWidget(parent)
 {
@@ -126,7 +124,6 @@ void BilanChart::paintEvent(QPaintEvent *)
     const QRect zone(margeG, margeH, width() - margeG - margeD, height() - margeH - margeB);
     auto yDe = [&](double v) { return zone.bottom() - int((v - minV) / plage * zone.height()); };
 
-    // lignes de repère
     for (int i = 0; i <= 4; ++i) {
         const double v = minV + plage * i / 4.0;
         const int y = yDe(v);
@@ -164,15 +161,12 @@ void BilanChart::paintEvent(QPaintEvent *)
     }
 }
 
-// ------------------------------------------------------------------ page
-
 BilanPage::BilanPage(QWidget *parent) : QWidget(parent)
 {
     QVBoxLayout *racine = new QVBoxLayout(this);
     racine->setContentsMargins(0, 0, 0, 0);
     racine->setSpacing(12);
 
-    // ---- cartes d'indicateurs (même style que l'onglet Statistiques) ----
     auto carte = [](const QString &titre, QLabel **valeur, const QString &bandeau, const QString &texte) {
         QFrame *f = new QFrame;
         f->setObjectName("kpiBilan");
@@ -204,7 +198,6 @@ BilanPage::BilanPage(QWidget *parent) : QWidget(parent)
                           " border-radius:8px; padding:6px 10px;");
     racine->addWidget(m_info);
 
-    // ---- onglets : par service / matières utilisées / synthèse ----
     QTabWidget *onglets = new QTabWidget;
     onglets->setStyleSheet(
         "QTabWidget::pane { border:1px solid #DCCFB0; background:#FFFDF9; }"
@@ -229,12 +222,11 @@ BilanPage::BilanPage(QWidget *parent) : QWidget(parent)
     onglets->addTab(synthese, "Synthèse");
     racine->addWidget(onglets, 1);
 
-    // ---- boutons ----
-    const QString styleBtn =                              // Actualiser : marine
+    const QString styleBtn =
         "QPushButton { background:#1F3A4D; color:#FFFFFF; border:none; border-radius:7px;"
         "  padding:7px 18px; font-weight:bold; }"
         "QPushButton:hover { background:#2B4F68; }";
-    const QString styleBtnExport =                        // Exporter : bordeaux
+    const QString styleBtnExport =
         "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:7px;"
         "  padding:7px 18px; font-weight:bold; }"
         "QPushButton:hover { background:#711824; }";
@@ -273,7 +265,6 @@ void BilanPage::rafraichir()
 
     bool serviceLu = false;
     if (connecte) {
-        // 1) SERVICE : tarif facture, cout du service, acompte (une seule table, aucune jointure)
         {
             QSqlQuery q;
             if (q.exec("SELECT id, type_service, date_debut, tarif, cout_service, acompte_verse "
@@ -291,15 +282,14 @@ void BilanPage::rafraichir()
                 }
             } else {
                 QString msg = "Table SERVICE illisible : " + erreurOracle(q);
-                if (msg.contains("ORA-00942"))       // table ou vue inexistante pour cet utilisateur
+                if (msg.contains("ORA-00942"))
                     msg += " (le script SQL de la base a-t-il été exécuté avec l'utilisateur de connexion ?)";
                 avertissements << msg;
             }
         }
     }
 
-    if (serviceLu) {                                 // le reste n'a de sens que si SERVICE est lisible
-        // 2) SERVICE.REFERENCE : colonne ajoutee par le script SQL ; si elle manque, la reference est recalculee
+    if (serviceLu) {
         QHash<int, QString> references;
         {
             QSqlQuery q;
@@ -309,7 +299,6 @@ void BilanPage::rafraichir()
             }
         }
 
-        // 3) client(s) du service : PASSER (id_service, id_client) + CLIENT, jointure interne simple
         QHash<int, QStringList> clients;
         {
             QSqlQuery q;
@@ -325,7 +314,6 @@ void BilanPage::rafraichir()
             }
         }
 
-        // 4) employe(s) affecte(s) au service : EMPLOYE.ID_SERVICE
         QHash<int, QStringList> employes;
         {
             QSqlQuery q;
@@ -341,7 +329,6 @@ void BilanPage::rafraichir()
             }
         }
 
-        // 5) facture d'achat par service = matieres utilisees x prix unitaire (UTILISER + MATIERE_PREMIERE)
         QHash<int, double> achats;
         {
             QSqlQuery q;
@@ -355,7 +342,6 @@ void BilanPage::rafraichir()
             }
         }
 
-        // 6) detail des matieres premieres utilisees par les services
         {
             QSqlQuery q;
             if (q.exec("SELECT m.nom, SUM(u.quantite_utilisee), m.prix_unitaire, "
@@ -373,7 +359,6 @@ void BilanPage::rafraichir()
             }
         }
 
-        // 7) assemblage : une ligne de bilan par service
         for (LigneService &l : m_lignes) {
             l.reference = references.value(l.id);
             if (l.reference.isEmpty())
@@ -384,13 +369,12 @@ void BilanPage::rafraichir()
             l.employe = emp.size() <= 2 ? emp.join(", ")
                                         : emp.mid(0, 2).join(", ") + QString(" +%1").arg(emp.size() - 2);
             l.achats = achats.value(l.id, 0.0);
-            l.salaire = qMax(0.0, l.cout - l.achats);          // le coût du service contient achats + salaire
+            l.salaire = qMax(0.0, l.cout - l.achats);
             l.depense = l.achats + l.salaire;
             l.resultat = l.tarif - l.depense;
         }
     }
 
-    // 3) totaux
     m_revenus = m_encaisse = m_achats = m_salaires = 0;
     for (const LigneService &l : m_lignes) {
         m_revenus += l.tarif;
@@ -402,7 +386,6 @@ void BilanPage::rafraichir()
     const double resultat = m_revenus - depenses;
     const double marge = m_revenus > 0 ? resultat / m_revenus : 0;
 
-    // 4) affichage
     m_valRevenus->setText(dt(m_revenus));
     m_valDepenses->setText(dt(depenses));
     m_valResultat->setText(dt(resultat));
@@ -435,7 +418,7 @@ void BilanPage::rafraichir()
         m_tabService->setItem(r, 8, cellule(dt(l.depense), true));
         m_tabService->setItem(r, 9, cellule(dt(l.resultat), true, true, couleurResultat(l.resultat)));
     }
-    if (!m_lignes.isEmpty()) {                          // ligne de total
+    if (!m_lignes.isEmpty()) {
         const int r = m_tabService->rowCount();
         m_tabService->insertRow(r);
         m_tabService->setItem(r, 0, cellule("TOTAL", false, true));
@@ -529,10 +512,10 @@ void BilanPage::exporter()
         QMessageBox::warning(this, "Exporter le bilan", "Impossible d'écrire le fichier :\n" + chemin);
         return;
     }
-    f.write("\xEF\xBB\xBF");                    // BOM UTF-8 : Excel affiche correctement les accents
+    f.write("\xEF\xBB\xBF");
     f.write(t.toUtf8());
     f.close();
     QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
 }
 
-}  // namespace Cli
+}

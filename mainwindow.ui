@@ -766,7 +766,7 @@ Employée</string>
       <widget class="QWidget" name="PServices">
        <property name="styleSheet">
         <string notr="true">QWidget#PServices { background-color: #F5F1E8; }
-/* Le style des champs, boutons et tableaux vient de la feuille de style commune (Employes/style.qss) ; les cartes sont mises en forme dans mainwindow.cpp. */</string>
+</string>
        </property>
        <widget class="QWidget" name="contenuServices">
         <property name="geometry">
@@ -1605,8 +1605,7 @@ border-radius: 4px;</string>
       </widget>
       <widget class="QWidget" name="PClient">
        <property name="styleSheet">
-        <string notr="true">/* ===== Module Clients : polices, boutons, cartes et tableau sont définis dans Clients/moduleclients.cpp ;
-   le reste vient de la feuille de style commune de l'application (Lato, charte du module Employés) ===== */
+        <string notr="true">
 QWidget#PClient { background-color: #F5F1E8; }
 </string>
        </property>
@@ -2960,7 +2959,7 @@ background-color: rgb(255, 255, 255);</string>
       </widget>
       <widget class="QWidget" name="PArticle">
        <property name="styleSheet">
-        <string>/* ===== Module Articles : menu latéral (même structure que les autres modules) ===== */
+        <string>
       QWidget#PArticle, QFrame#contentFrameArt { background: #F5F1E8; }
       QFrame#sidebarArt { background: #1F3A4D; }
       QFrame#sidebarArt QLabel { color: #ffffff; }
@@ -2972,7 +2971,7 @@ background-color: rgb(255, 255, 255);</string>
       }
       QFrame#sidebarArt QPushButton:hover { background: rgba(255, 255, 255, 0.10); }
       QFrame#sidebarArt QPushButton:checked { background: #8B1E2D; color: #ffffff; font-weight: 600; }
-      </string>
+</string>
        </property>
        <layout class="QHBoxLayout" name="mainLayoutArt" stretch="0,1">
         <property name="spacing">
@@ -3222,7 +3221,7 @@ background-color: rgb(255, 255, 255);</string>
       </widget>
       <widget class="QWidget" name="PMatiere">
        <property name="styleSheet">
-        <string>/* ===== Module Matières premières : menu latéral (même thème que les autres modules) ===== */
+        <string>
       QWidget#PMatiere, QFrame#contentFrameMat { background: #f5f3ef; }
       QFrame#sidebarMat { background: #17375e; }
       QFrame#sidebarMat QLabel { color: #ffffff; }
@@ -3234,7 +3233,7 @@ background-color: rgb(255, 255, 255);</string>
       }
       QFrame#sidebarMat QPushButton:hover { background: rgba(255, 255, 255, 0.10); }
       QFrame#sidebarMat QPushButton:checked { background: #2c527f; color: #ffffff; font-weight: 600; }
-      </string>
+</string>
        </property>
        <layout class="QHBoxLayout" name="mainLayoutMat" stretch="0,1">
         <property name="spacing">
@@ -3484,17 +3483,13 @@ background-color: rgb(255, 255, 255);</string>
       </widget>
       <widget class="QWidget" name="PEvenement">
        <property name="styleSheet">
-        <string>/* ===== SmartStitch / module Evenements – meme charte que le module Employes (Lato / Playfair, marine #1F3A4D, bordeaux #8B1E2D, dore #B39B6A, creme #F5F1E8) ===== */
+        <string>
 * { font-family: Lato, &quot;Segoe UI&quot;, Arial; font-size: 10pt; color: #1F2933; }
-/* Fond « Atelier » : la photo est peinte par MainWindow::paintEvent, les conteneurs sont donc transparents */
 QWidget#PEvenement, QWidget#contenuEvenement, QScrollArea#scrollEvenement, QFrame#contentFrameEvt, QStackedWidget#stackPagesEvt,
 QScrollArea#scrollRightEvt, QScrollArea#scrollRightEvt > QWidget, QScrollArea#scrollRightEvt > QWidget > QWidget, QWidget#scrollContentsEvt { background: transparent; }
-/* ---------- Menu lateral : style commun a tous les modules (appliquerSidebarAtelier) ---------- */
 QLabel#lblUserNameEvt { font-weight: 700; }
-/* ---------- En-tête ---------- */
 QLabel#lblTitleEvt, QLabel#lblClientsPageTitleEvt, QLabel#lblCalPageTitleEvt, QLabel#lblTypePageTitleEvt, QLabel#lblLieuPageTitleEvt { font-family: &quot;Playfair Display&quot;, Georgia, serif; font-size: 20pt; font-weight: 700; color: #1F3A4D; }
 QLabel#lblSubtitleEvt, QLabel#lblClientsPageSubtitleEvt, QLabel#lblCalPageSubtitleEvt, QLabel#lblTypePageSubtitleEvt, QLabel#lblLieuPageSubtitleEvt { color: #5F707D; }
-/* ---------- Champs ---------- */
 QLineEdit, QComboBox, QDateEdit, QTimeEdit, QSpinBox#spinCapaciteEvt, QPlainTextEdit {
     background: #ffffff; border: 1px solid #CDBF9F; border-radius: 7px;
     padding: 6px 10px; min-height: 22px;
@@ -3507,7 +3502,6 @@ QComboBox QAbstractItemView {
 }
 QLineEdit#lineSearchEvt, QLineEdit#lineSearchClientsEvt { min-height: 26px; }
 QLabel#lblNbClientsEvt { color: #5F707D; font-weight: 700; }
-/* ---------- Boutons : Ajouter / Enregistrer = bordeaux plein, Modifier = marine plein, Supprimer = blanc bordeaux, Annuler = blanc marine ---------- */
 QPushButton { background: #ffffff; border: 1px solid #1F3A4D; color: #1F3A4D; border-radius: 7px; padding: 7px 16px; font-weight: 700; }
 QPushButton:hover { background: #EEF1F4; }
 QPushButton:pressed { background: #DDE3E9; }
@@ -3522,11 +3516,9 @@ QPushButton#btnAjouterEvt:disabled, QPushButton#btnEnregistrerEvt:disabled, QPus
 QPushButton#btnModifierEvt:disabled, QPushButton#btnModifierClientEvt:disabled, QPushButton#btnGenererAfficheEvt:disabled,
 QPushButton#btnSupprimerEvt:disabled, QPushButton#btnSupprimerClientEvt:disabled { background: #E6DFCC; border: 1px solid #E6DFCC; color: #8A8375; }
 QPushButton#btnChoisirImageEvt { text-align: left; color: #5F707D; border: 1px solid #CDBF9F; }
-/* ---------- Affiche IA / sélection du client ---------- */
 QPushButton#btnNouveauClientEvt { padding: 7px 0; min-width: 38px; max-width: 38px; }
 QPushButton#btnVoirAfficheEvt:disabled { color: #8A8375; border: 1px solid #E6DFCC; }
 QLabel[cssClass=&quot;hint&quot;] { font-size: 9pt; color: #5F707D; }
-/* ---------- Cartes / panneaux ---------- */
 QFrame[cssClass=&quot;card&quot;] { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }
 QFrame#cardTotalEvt   { border-left: 4px solid #1F3A4D; }
 QFrame#cardAVenirEvt  { border-left: 4px solid #8B1E2D; }
@@ -3537,7 +3529,6 @@ QLabel[cssClass=&quot;cardValue&quot;] { font-size: 26px; font-weight: 700; colo
 QLabel[cssClass=&quot;panelTitle&quot;] { font-family: &quot;Playfair Display&quot;, Georgia, serif; font-weight: 700; font-size: 14pt; color: #1F3A4D; }
 QLabel[cssClass=&quot;field&quot;] { font-size: 9pt; font-weight: 700; color: #5F707D; }
 QLabel[cssClass=&quot;imagePreview&quot;] { background: #F5F1E8; border: 1px dashed #CDBF9F; border-radius: 7px; font-size: 9pt; color: #8A8375; }
-/* ---------- Tableau ---------- */
 QTableWidget {
     background: #ffffff; border: 1px solid #DCCFB0; border-radius: 6px;
     gridline-color: transparent; outline: 0;
@@ -3547,7 +3538,6 @@ QTableWidget {
 QTableWidget::item { padding: 4px 14px; border-bottom: 1px solid #ECE4D0; }
 QTableWidget::item:selected { background: #F4DFE2; color: #1F2933; }
 QHeaderView::section { background: #1F3A4D; color: #ffffff; padding: 10px 14px; border: none; font-weight: 700; text-align: left; }
-/* ---------- Badges de statut ---------- */
 QLabel[badge] { border-radius: 10px; padding: 3px 12px; font-weight: 700; font-size: 9pt; }
 QLabel[badge=&quot;programme&quot;] { background: #DCEBDD; color: #2E7D32; }
 QLabel[badge=&quot;avenir&quot;]    { background: #DDE5EC; color: #1F3A4D; }
@@ -3555,11 +3545,9 @@ QLabel[badge=&quot;planifie&quot;]  { background: #F3E8CF; color: #7A5F1E; }
 QLabel[badge=&quot;encours&quot;]   { background: #F6DFCB; color: #A5521A; }
 QLabel[badge=&quot;annule&quot;]    { background: #F8E0DD; color: #C0392B; }
 QLabel[badge=&quot;termine&quot;]   { background: #E9E5DA; color: #5F707D; }
-/* ---------- Liste des lieux ---------- */
 QListWidget { background: transparent; border: none; outline: 0; }
 QListWidget::item { padding: 7px 4px; border-bottom: 1px solid #ECE4D0; }
 QListWidget::item:selected { background: #F4DFE2; color: #1F3A4D; }
-/* ---------- Calendrier ---------- */
 QCalendarWidget QWidget#qt_calendar_navigationbar { background: #1F3A4D; border-radius: 6px; }
 QCalendarWidget QToolButton { color: #ffffff; background: transparent; border: none; font-weight: 700; padding: 4px 8px; }
 QCalendarWidget QToolButton:hover { background: rgba(255, 255, 255, 0.15); border-radius: 4px; }
@@ -3569,26 +3557,22 @@ QCalendarWidget QAbstractItemView:enabled {
     selection-background-color: #1F3A4D; selection-color: #ffffff;
 }
 QCalendarWidget QAbstractItemView:disabled { color: #8A8375; }
-/* ---------- Scrollbars ---------- */
 QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }
 QScrollBar::handle:vertical { background: #C9BFA8; border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar:horizontal { background: transparent; height: 8px; }
 QScrollBar::handle:horizontal { background: #C9BFA8; border-radius: 4px; min-width: 30px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
-/* ---------- Graphiques (barres) ---------- */
 QProgressBar { background: #EFE6D6; border: none; border-radius: 4px; min-width: 22px; max-width: 30px; }
 QProgressBar::chunk { background: #1F3A4D; border-radius: 4px; }
 QProgressBar[cssClass=&quot;evolBar&quot;] { min-width: 14px; max-width: 20px; }
 QProgressBar[cssClass=&quot;evolBar&quot;]::chunk { background: #8B1E2D; }
 QLabel[cssClass=&quot;barValue&quot;] { font-weight: 700; color: #1F3A4D; font-size: 9pt; }
 QLabel[cssClass=&quot;barName&quot;] { color: #5F707D; font-size: 8pt; }
-/* ---------- Pages « par type » / « par lieu » : texte plus lisible ---------- */
 QFrame#frameLieuxEvt QListWidget { font-size: 15px; }
 QFrame#frameLieuxEvt QListWidget::item { padding: 10px 6px; }
 QFrame#frameChartTypeEvt QLabel[cssClass=&quot;barValue&quot;] { font-size: 15px; }
 QFrame#frameChartTypeEvt QLabel[cssClass=&quot;barName&quot;] { font-size: 12px; }
-/* ---------- Page Calendrier ---------- */
 QFrame#frameCalendarEvt QCalendarWidget QAbstractItemView:enabled { font-size: 15px; }
 QFrame#frameCalendarEvt QCalendarWidget QToolButton { font-size: 14px; }
 QScrollArea#scrollEvenement { border: none; }

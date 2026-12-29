@@ -14,18 +14,18 @@
 #include <Servo.h>
 
 const uint8_t PIN_SERVO = 9;
-const uint8_t PIN_LED = LED_BUILTIN;          // LED integree a la carte (broche 13)
+const uint8_t PIN_LED = LED_BUILTIN;
 
 const int ANGLE_FERME = 0;
-const int ANGLE_OUVERT = 90;                  // ouverture de la porte, entre 0 et 180
-const int SECOUSSE = 25;                      // amplitude du tremblement quand l'acces est refuse
-const unsigned long DUREE_OUVERTE_MS = 3000;  // duree pendant laquelle la porte reste ouverte
+const int ANGLE_OUVERT = 90;
+const int SECOUSSE = 25;
+const unsigned long DUREE_OUVERTE_MS = 3000;
 
 Servo porte;
 String ligne;
 
 void deplacerPorte(int angle) {
-  porte.attach(PIN_SERVO);          // on detache apres le mouvement : le servo ne tremble pas au repos
+  porte.attach(PIN_SERVO);
   porte.write(angle);
   delay(700);
   porte.detach();

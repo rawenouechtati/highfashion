@@ -1,4 +1,3 @@
-// pagesmatieres.cpp — implémentation de toutes les pages, du graphique en barres et de l'export PDF.
 #include "pagesmatieres.h"
 #include "stockrules.h"
 #include <QButtonGroup>
@@ -25,9 +24,6 @@
 
 namespace Mat {
 
-
-// Cellule de quantité d'un tableau (réception, bon d'achat) : n'accepte que des chiffres.
-// Entiers seulement si la ligne porte Qt::UserRole + 1 = true (unité « pièce », « bobine »...).
 namespace {
 class QuantityDelegate : public QStyledItemDelegate
 {
@@ -40,9 +36,8 @@ public:
         return e;
     }
 };
-}  // namespace
+}
 
-// ======================= PieChart (graphique circulaire en anneau) =======================
 PieChart::PieChart(QWidget *parent) : QWidget(parent)
 {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -79,7 +74,6 @@ void PieChart::paintEvent(QPaintEvent *)
         p.drawText(rect().adjusted(10, 0, -10, 0), Qt::AlignCenter | Qt::TextWordWrap, empty_);
         return;
     }
-    // --- anneau (fin, avec une piste claire derrière et de petits espaces entre les secteurs)
     const int d = std::min(height() - 16, 150);
     const int ring = std::max(12, d / 6);
     const QRectF box(12 + ring / 2.0, (height() - d) / 2.0 + ring / 2.0, d - ring, d - ring);
@@ -87,8 +81,8 @@ void PieChart::paintEvent(QPaintEvent *)
     track.setCapStyle(Qt::FlatCap);
     p.setPen(track);
     p.drawEllipse(box);
-    double start = 90.0 * 16;                       // départ en haut, sens horaire
-    const double gap = shown > 1 ? 1.6 * 16 : 0;    // petit espace entre deux secteurs
+    double start = 90.0 * 16;
+    const double gap = shown > 1 ? 1.6 * 16 : 0;
     for (const BarItem &it : items_) {
         if (it.value <= 0) continue;
         const double full = -360.0 * 16 * (it.value / total);
@@ -98,7 +92,6 @@ void PieChart::paintEvent(QPaintEvent *)
         p.drawArc(box, int(start - gap / 2), int(full + gap));
         start += full;
     }
-    // --- texte au centre (réduit automatiquement pour tenir dans l'anneau)
     const QRectF inner = box.adjusted(ring / 2.0 + 2, ring / 2.0 + 2, -ring / 2.0 - 2, -ring / 2.0 - 2);
     QFont big = font();
     big.setBold(true);
@@ -120,7 +113,6 @@ void PieChart::paintEvent(QPaintEvent *)
         p.drawText(QRectF(inner.left(), inner.top() + inner.height() * topShare, inner.width(), inner.height() * (1 - topShare)),
                    Qt::AlignHCenter | Qt::AlignTop, centerSub_);
     }
-    // --- légende : pastille + nom à gauche, valeur alignée à droite
     const int lx = int(box.right() + ring / 2.0) + 24;
     const int rx = width() - 12;
     const int rowH = 26;
@@ -145,7 +137,6 @@ void PieChart::paintEvent(QPaintEvent *)
     }
 }
 
-// ======================= DashboardPage =======================
 static void clearLayout(QLayout *l)
 {
     while (QLayoutItem *it = l->takeAt(0)) {
@@ -200,8 +191,6 @@ DashboardPage::DashboardPage(StockDb *db, QWidget *parent) : PageBase(db, parent
     charts->addWidget(Ui2::panel("Matières à réapprovisionner", replenish_), 1, Qt::AlignTop);
     il->addLayout(charts);
 
-    // --- statistiques : répartition du stock par catégorie et valeur totale (déplacées ici)
-    //     + service « Prévision de rupture »
     topCatChart_ = new PieChart;
     topValueChart_ = new PieChart;
     totalLabel_ = new QLabel;
@@ -270,7 +259,6 @@ void DashboardPage::refresh()
     const int alerts = db_->alertCount();
     btnNotif_->setText(alerts ? QString("Notifications (%1)").arg(alerts) : QString("Notifications"));
 
-    // --- indicateurs
     auto *kl = qobject_cast<QHBoxLayout *>(kpiHost_->layout());
     clearLayout(kl);
     QString units;
@@ -284,7 +272,6 @@ void DashboardPage::refresh()
     kl->addWidget(kpi("En rupture", QString::number(s.out), "quantité à zéro", "#b3261e"), 1);
     kl->addWidget(kpi("Valeur totale du stock", Stock::fmtMoney(s.totalValue), "DT (quantité × prix unitaire)"), 1);
 
-    // --- graphiques circulaires (un secteur par catégorie)
     static const QColor palette[] = {QColor("#2f6fb5"), QColor("#17a2a2"), QColor("#6a5acd"), QColor("#4fb3e8"),
                                      QColor("#1f3a4d"), QColor("#8e7cc3"), QColor("#5fc9b0"), QColor("#7a8ea3")};
     QVector<BarItem> refs, values;
@@ -299,7 +286,6 @@ void DashboardPage::refresh()
     chartRefs_->setItems(refs, QString::number(s.refs), "références");
     chartValue_->setItems(values, Stock::fmtMoney(s.totalValue), "DT");
 
-    // --- statistiques (catégorie la plus représentée / de plus grande valeur / valeur totale)
     const CategoryStat *top = nullptr, *topV = nullptr;
     for (const CategoryStat &c : s.byCategory) {
         if (c.refs == 0) continue;
@@ -310,7 +296,6 @@ void DashboardPage::refresh()
         topCatChart_->setItems({});
         topValueChart_->setItems({});
     } else {
-        // anneau = part de la catégorie dans le total (le reste en gris clair)
         const QColor rest("#d6e0ea");
         const double pr = 100.0 * top->refs / qMax(1, s.refs);
         topCatChart_->setItems({{top->categorie, QString("%1 réf. sur %2").arg(top->refs).arg(s.refs), "", double(top->refs), QColor("#2f6fb5")},
@@ -323,7 +308,6 @@ void DashboardPage::refresh()
     }
     totalLabel_->setText("<b>Valeur totale du stock :</b> " + Stock::fmtMoney(s.totalValue) + " DT");
 
-    // --- service : prévision de rupture (autonomie = stock / consommation moyenne des 30 derniers jours)
     int already = 0, d7 = 0, d15 = 0, more = 0;
     for (const Material &m : db_->materials()) {
         const Estimate e = Stock::estimate(m, 30, false, 0, QString(), db_->consumedSum(m.nom, 30), 30);
@@ -345,7 +329,6 @@ void DashboardPage::refresh()
                             QString::number(followed), "suivies");
     }
 
-    // --- matières à réapprovisionner : répartition disponible / stock faible / rupture
     const int toOrder = s.low + s.out;
     replenish_->setEmptyText("Aucune matière.");
     if (s.refs == 0) {
@@ -358,7 +341,6 @@ void DashboardPage::refresh()
     }
 }
 
-// ======================= MaterialsPage =======================
 MaterialsPage::MaterialsPage(StockDb *db, QWidget *parent) : PageBase(db, parent)
 {
     buildUi();
@@ -376,7 +358,6 @@ void MaterialsPage::buildUi()
     left->setSpacing(8);
     root->addLayout(left, 1);
 
-    // --- titre + boutons d'action
     left->addWidget(Ui2::title("Gestion des matières premières"));
     auto *head = new QHBoxLayout;
     auto *bAdd = Ui2::button("+ Ajouter", "red");
@@ -397,7 +378,6 @@ void MaterialsPage::buildUi()
     connect(bRecv, &QPushButton::clicked, this, &MaterialsPage::onReceive);
     connect(btnNotif_, &QPushButton::clicked, this, [this] { emit navigate(PgNotifications); });
 
-    // --- recherche et filtres
     search_ = new QLineEdit;
     search_->setPlaceholderText("Rechercher par nom ou catégorie…");
     search_->setClearButtonEnabled(true);
@@ -439,7 +419,6 @@ void MaterialsPage::buildUi()
     });
     connect(bClear, &QPushButton::clicked, this, &MaterialsPage::clearFilters);
 
-    // --- bannière d'alerte
     banner_ = new QPushButton;
     banner_->setObjectName("banner");
     banner_->setCursor(Qt::PointingHandCursor);
@@ -450,7 +429,6 @@ void MaterialsPage::buildUi()
     bannerRow->addStretch();
     left->addLayout(bannerRow);
 
-    // --- tableau d'inventaire
     table_ = new QTableWidget;
     Ui2::setupTable(table_, {"Nom", "Catégorie", "Fournisseur", "Quantité", "Unité", "Seuil d'alerte", "Prix unitaire (DT)", "Statut"});
     table_->horizontalHeader()->setSectionsClickable(true);
@@ -464,9 +442,6 @@ void MaterialsPage::buildUi()
     connect(table_, &QTableWidget::itemSelectionChanged, this, &MaterialsPage::onSelectionChanged);
     left->addWidget(table_, 1);
 
-    // (les statistiques ont été déplacées dans le « Tableau de bord »)
-
-    // --- fiche matière première (à droite)
     auto *form = new QFrame;
     form->setObjectName("panel");
     form->setFixedWidth(300);
@@ -480,22 +455,22 @@ void MaterialsPage::buildUi()
     fl->addWidget(ft);
     fl->addWidget(formMode_);
 
-    leNom_ = new QLineEdit;          // le nom est la clé primaire
+    leNom_ = new QLineEdit;
     leNom_->setMaxLength(80);
-    Ui2::nameRule(leNom_);           // lettres uniquement : un chiffre ou un symbole ne s'écrit pas
-    cbCat_ = new QComboBox;          // catégorie et fournisseur : attributs texte -> listes éditables
+    Ui2::nameRule(leNom_);
+    cbCat_ = new QComboBox;
     cbSup_ = new QComboBox;
     for (QComboBox *cb : {cbCat_, cbSup_}) {
         cb->setEditable(true);
         cb->setInsertPolicy(QComboBox::NoInsert);
         cb->setMaxCount(500);
         cb->lineEdit()->setMaxLength(cb == cbCat_ ? 40 : 60);
-        Ui2::nameRule(cb->lineEdit());   // lettres uniquement
+        Ui2::nameRule(cb->lineEdit());
         cb->lineEdit()->setPlaceholderText("Choisir / saisir");
     }
     leQty_ = new QLineEdit;
     leQty_->setPlaceholderText("0");
-    Ui2::numberRule(leQty_, 3);      // chiffres seulement (entiers si l'unité est « pièce », « bobine »... : voir updateQtyRule)
+    Ui2::numberRule(leQty_, 3);
     cbUnit_ = new QComboBox;
     leSeuil_ = new QLineEdit;
     leSeuil_->setPlaceholderText("0");
@@ -550,7 +525,6 @@ void MaterialsPage::buildUi()
     for (QLineEdit *e : {leQty_, leSeuil_, lePrix_}) connect(e, &QLineEdit::textChanged, this, &MaterialsPage::liveForm);
 }
 
-// ======================= données affichées =======================
 static int cmpStr(const QString &a, const QString &b)
 {
     static QCollator coll;
@@ -610,7 +584,6 @@ void MaterialsPage::fillCombos()
     rebuild(fltCat_, "Toutes les catégories", cats);
     rebuild(fltSup_, "Tous les fournisseurs", sups);
     rebuild(cbUnit_, "— Choisir —", units);
-    // listes éditables : on garde le texte en cours de saisie
     auto rebuildEditable = [](QComboBox *cb, const QStringList &items) {
         const QString cur = cb->currentText();
         cb->blockSignals(true);
@@ -628,7 +601,6 @@ void MaterialsPage::fillTable()
 {
     const QVector<Material> rows = viewRows();
     const int total = db_->materials().size();
-    // flèche de tri dans le texte de l'en-tête (évite la place réservée par l'indicateur Qt)
     static const QStringList keys = {"nom", "categorie", "fournisseur", "quantite", "unite", "seuil", "prix", "statut"};
     static const QStringList labels = {"Nom", "Catégorie", "Fournisseur", "Quantité", "Unité", "Seuil d'alerte", "Prix unitaire (DT)", "Statut"};
     const int sortCol = keys.indexOf(sortKey_);
@@ -656,7 +628,7 @@ void MaterialsPage::fillTable()
     for (int r = 0; r < rows.size(); ++r) {
         const Material &m = rows[r];
         auto *nomItem = Ui2::cell(m.nom);
-        nomItem->setData(Qt::UserRole, m.nom);   // clé primaire
+        nomItem->setData(Qt::UserRole, m.nom);
         table_->setItem(r, 0, nomItem);
         table_->setItem(r, 1, Ui2::cell(m.categorie));
         table_->setItem(r, 2, Ui2::cell(m.fournisseur));
@@ -705,7 +677,6 @@ void MaterialsPage::refresh()
     loading_ = false;
     fillTable();
     updateBanner();
-    // garde la fiche à jour si la matière sélectionnée a changé ailleurs (mouvement de stock, etc.)
     if (!isNew_) {
         Material m;
         if (db_->getMaterial(selectedId_, &m)) fillForm(m);
@@ -747,7 +718,6 @@ QString MaterialsPage::filterDescription() const
     return parts.isEmpty() ? QString("Aucun filtre (toutes les matières)") : "Filtres actifs — " + parts.join(" ; ");
 }
 
-// ======================= fiche =======================
 void MaterialsPage::fillForm(const Material &m)
 {
     leNom_->setText(m.nom);
@@ -785,7 +755,6 @@ void MaterialsPage::loadForm(const Material *m)
     if (m) highlightSelected();
 }
 
-// La quantité est un entier pour « pièce », « bobine »... et un nombre à 3 décimales au maximum sinon.
 void MaterialsPage::updateQtyRule()
 {
     Ui2::numberRule(leQty_, Stock::isIntUnit(cbUnit_->currentData().toString()) ? 0 : 3);
@@ -855,7 +824,7 @@ void MaterialsPage::onDelete()
         emit message("Suppression non effectuée.\n" + M.erreur(), "err");
         return;
     }
-    db_->notifyChanged();                                // les pages relisent la table
+    db_->notifyChanged();
     loadForm(nullptr);
     emit message(QString("Matière « %1 » supprimée.").arg(m.nom), "ok");
 }
@@ -871,8 +840,6 @@ void MaterialsPage::onSave()
 {
     Stock::RawMaterial raw{leNom_->text(), cbCat_->currentText(), cbSup_->currentText(),
                            leQty_->text(), cbUnit_->currentData().toString(), leSeuil_->text(), lePrix_->text()};
-    // le nom est la clé primaire : il doit être unique (sans tenir compte des majuscules ni des accents),
-    // en ignorant la matière qu'on est en train de modifier
     const QString key = Stock::normalize(raw.nom.simplified());
     bool used = false;
     for (const Material &o : db_->materials())
@@ -886,23 +853,21 @@ void MaterialsPage::onSave()
     }
     errors_.clear();
     Material current;
-    if (!isNew_ && db_->getMaterial(selectedId_, &current)) m.id = current.id;   // ID de la matière modifiée
-    Matiere M(m);                                        // objet Matière puis ajouter() ou modifier()
+    if (!isNew_ && db_->getMaterial(selectedId_, &current)) m.id = current.id;
+    Matiere M(m);
     const bool ok = isNew_ ? M.ajouter() : M.modifier();
     if (!ok) {
         emit message("Échec de l'enregistrement dans la base de données." +
                          (M.erreur().isEmpty() ? QString() : "\n" + M.erreur()), "err");
         return;
     }
-    if (!isNew_) db_->materialRenamed(selectedId_, m.nom);   // l'historique des mouvements suit le renommage
-    db_->notifyChanged();                                // les pages relisent la table
+    if (!isNew_) db_->materialRenamed(selectedId_, m.nom);
+    db_->notifyChanged();
     emit message(QString(isNew_ ? "Matière « %1 » ajoutée." : "Matière « %1 » modifiée.").arg(m.nom), "ok");
     Material saved;
     if (db_->getMaterial(m.nom, &saved)) loadForm(&saved);
 }
 
-// Quantité suggérée pour le bon d'achat : remonte le stock à 2 × le seuil, ou couvre 30 jours de
-// consommation au-dessus du seuil si c'est plus. Arrondie vers le haut (entier pour pièce, bobine...).
 static double suggestedQty(const Material &m, double consumed30)
 {
     const double target = std::max(2.0 * m.seuil, m.seuil + consumed30);
@@ -911,8 +876,6 @@ static double suggestedQty(const Material &m, double consumed30)
     return Stock::isIntUnit(m.unite) ? std::ceil(q - 1e-9) : std::ceil(q * 100.0 - 1e-9) / 100.0;
 }
 
-// « Réception de commande » : la livraison est arrivée ; on saisit les quantités reçues et chaque ligne
-// remplie devient une entrée de stock (mouvement « Entrée ») via StockDb::recordMovement.
 void MaterialsPage::onReceive()
 {
     QVector<Material> need;
@@ -939,7 +902,7 @@ void MaterialsPage::onReceive()
     t->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
     t->horizontalHeader()->setStretchLastSection(false);
     t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    t->setItemDelegateForColumn(4, new QuantityDelegate(t));   // « Qté reçue » : chiffres seulement
+    t->setItemDelegateForColumn(4, new QuantityDelegate(t));
     t->setRowCount(need.size());
     for (int r = 0; r < need.size(); ++r) {
         const Material &m = need[r];
@@ -949,13 +912,12 @@ void MaterialsPage::onReceive()
         t->setItem(r, 3, Ui2::cell(Stock::fmtNum(m.quantite) + " " + m.unite, true));
         auto *q = Ui2::cell(QString(), true);
         q->setFlags(q->flags() | Qt::ItemIsEditable);
-        q->setData(Qt::UserRole + 1, Stock::isIntUnit(m.unite));   // entiers seulement pour pièce, bobine...
+        q->setData(Qt::UserRole + 1, Stock::isIntUnit(m.unite));
         t->setItem(r, 4, q);
         t->setItem(r, 5, Ui2::cell(QString("—"), true));
     }
     l->addWidget(t, 1);
 
-    // aperçu « stock après » et détection des quantités invalides
     bool busy = false;
     auto refreshPreview = [&](int *badRow, int *filled) {
         busy = true;
@@ -1015,7 +977,6 @@ void MaterialsPage::onReceive()
     refresh();
 }
 
-// « Exporter PDF » : bon d'achat des matières en rupture ou au niveau / sous le seuil d'alerte.
 void MaterialsPage::onExportPdf()
 {
     QVector<Material> need;
@@ -1045,7 +1006,7 @@ void MaterialsPage::onExportPdf()
     t->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     t->horizontalHeader()->setStretchLastSection(false);
     t->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    t->setItemDelegateForColumn(5, new QuantityDelegate(t));   // « Qté à commander » : chiffres seulement
+    t->setItemDelegateForColumn(5, new QuantityDelegate(t));
     t->setRowCount(need.size());
     for (int r = 0; r < need.size(); ++r) {
         const Material &m = need[r];
@@ -1060,7 +1021,7 @@ void MaterialsPage::onExportPdf()
         t->setItem(r, 4, Ui2::cell(Stock::fmtNum(m.quantite) + " " + m.unite, true));
         auto *q = Ui2::cell(Stock::fmtNum(suggestedQty(m, db_->consumedSum(m.nom, 30))), true);
         q->setFlags(q->flags() | Qt::ItemIsEditable);
-        q->setData(Qt::UserRole + 1, Stock::isIntUnit(m.unite));   // entiers seulement pour pièce, bobine...
+        q->setData(Qt::UserRole + 1, Stock::isIntUnit(m.unite));
         t->setItem(r, 5, q);
         t->setItem(r, 6, Ui2::cell(Stock::fmtMoney(m.prix), true));
         t->setItem(r, 7, Ui2::cell(QString(), true));
@@ -1072,7 +1033,6 @@ void MaterialsPage::onExportPdf()
     totalLbl->setAlignment(Qt::AlignRight);
     l->addWidget(totalLbl);
 
-    // recalcul des totaux ; retourne les lignes cochées (et signale la première quantité invalide)
     bool busy = false;
     auto collect = [&](QVector<PdfExporter::PurchaseLine> *out, int *badRow) {
         double grand = 0;
@@ -1137,7 +1097,6 @@ void MaterialsPage::onExportPdf()
         emit message("Impossible d'écrire le fichier PDF.", "err");
 }
 
-// ======================= MovementsPage =======================
 MovementsPage::MovementsPage(StockDb *db, QWidget *parent) : PageBase(db, parent)
 {
     auto *root = new QHBoxLayout(this);
@@ -1170,7 +1129,6 @@ MovementsPage::MovementsPage(StockDb *db, QWidget *parent) : PageBase(db, parent
     left->addWidget(table_, 1);
     root->addLayout(left, 1);
 
-    // --- formulaire
     auto *form = new QFrame;
     form->setObjectName("panel");
     form->setFixedWidth(300);
@@ -1187,7 +1145,7 @@ MovementsPage::MovementsPage(StockDb *db, QWidget *parent) : PageBase(db, parent
     type_->addItem("Sortie", "Sortie");
     qty_ = new QLineEdit;
     qty_->setPlaceholderText("0");
-    Ui2::numberRule(qty_, 3);   // chiffres seulement (entiers si l'unité de la matière est « pièce »... : voir updateQtyRule)
+    Ui2::numberRule(qty_, 3);
     date_ = new QDateEdit(QDate::currentDate());
     date_->setCalendarPopup(true);
     date_->setDisplayFormat("dd/MM/yyyy");
@@ -1237,7 +1195,7 @@ MovementsPage::MovementsPage(StockDb *db, QWidget *parent) : PageBase(db, parent
     connect(fType_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { fillTable(); });
     connect(fMat_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { fillTable(); });
     connect(mat_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { updateQtyRule(); updateInfo(); });
-    connect(desc_, &QPlainTextEdit::textChanged, this, [this] {   // 200 caractères maximum : le reste ne s'écrit pas
+    connect(desc_, &QPlainTextEdit::textChanged, this, [this] {
         if (desc_->toPlainText().size() <= 200) return;
         const QSignalBlocker block(desc_);
         desc_->setPlainText(desc_->toPlainText().left(200));
@@ -1253,7 +1211,6 @@ MovementsPage::MovementsPage(StockDb *db, QWidget *parent) : PageBase(db, parent
     updateInfo();
 }
 
-// « Top consommation » : classement des matières les plus sorties du stock sur 7, 30 ou 90 jours.
 void MovementsPage::onTopConsumption()
 {
     QDialog dlg(this);
@@ -1337,7 +1294,7 @@ void MovementsPage::refresh()
     rebuild(mat_, "— Choisir —", mats);
     updateQtyRule();
 
-    QMap<QString, QString> used;   // matières présentes dans l'historique (même si supprimées depuis)
+    QMap<QString, QString> used;
     for (const Movement &mv : db_->movements()) used[mv.materialId] = mv.materialId;
     QVector<QPair<QString, QString>> filterItems;
     for (auto it = used.cbegin(); it != used.cend(); ++it) filterItems.push_back({it.key(), it.value()});
@@ -1366,7 +1323,7 @@ void MovementsPage::fillTable()
         const Movement &m = rows[r];
         const bool in = m.type == "Entrée";
         table_->setItem(r, 0, Ui2::cell(Stock::fmtDate(m.date)));
-        table_->setItem(r, 1, Ui2::cell(m.materialId));   // nom de la matière (clé primaire)
+        table_->setItem(r, 1, Ui2::cell(m.materialId));
         auto *t = Ui2::cell(m.type);
         t->setForeground(QColor(in ? "#2e7d32" : "#b86e00"));
         QFont f = t->font();
@@ -1404,7 +1361,6 @@ void MovementsPage::updateInfo()
     Ui2::setInvalid(info_, bad);
 }
 
-// La quantité est un entier si l'unité de la matière choisie est « pièce », « bobine »... (3 décimales max sinon).
 void MovementsPage::updateQtyRule()
 {
     Material m;
@@ -1448,7 +1404,6 @@ void MovementsPage::onSave()
     onReset();
 }
 
-// ======================= NotificationsPage =======================
 NotificationsPage::NotificationsPage(StockDb *db, QWidget *parent) : PageBase(db, parent)
 {
     auto *root = new QVBoxLayout(this);
@@ -1510,7 +1465,6 @@ void NotificationsPage::refresh()
     }
 }
 
-// ======================= PdfExporter =======================
 namespace PdfExporter {
 
 bool writeInventory(const QString &path, const QVector<Material> &rows, const QString &scopeText)
@@ -1556,7 +1510,6 @@ bool writeInventory(const QString &path, const QVector<Material> &rows, const QS
         }
     };
 
-    // --- en-tête du document
     int y = 0;
     p.setPen(QColor("#1b2e3b"));
     p.setFont(QFont("Arial", 18, QFont::Bold));
@@ -1573,10 +1526,9 @@ bool writeInventory(const QString &path, const QVector<Material> &rows, const QS
     drawHeader(y);
     y += headH;
 
-    // --- lignes du tableau
     int index = 0;
     for (const Material &m : rows) {
-        if (y + rowH > H - footerH - rowH) {   // saut de page (on garde la place du total)
+        if (y + rowH > H - footerH - rowH) {
             drawFooter();
             writer.newPage();
             ++page;
@@ -1603,7 +1555,6 @@ bool writeInventory(const QString &path, const QVector<Material> &rows, const QS
         ++index;
     }
 
-    // --- total
     double total = 0;
     for (const Material &m : rows) total += Stock::valueOf(m);
     y += mm(3);
@@ -1643,9 +1594,8 @@ bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines,
     QVector<int> widths;
     int used = 0;
     for (const Col &c : cols) { widths << int(c.weight / totalW * W); used += widths.last(); }
-    widths.last() += W - used;   // la dernière colonne absorbe l'arrondi
+    widths.last() += W - used;
 
-    // regroupement par fournisseur (ordre alphabétique)
     QMap<QString, QVector<PurchaseLine>> bySupplier;
     for (const PurchaseLine &ln : lines) bySupplier[ln.material.fournisseur].push_back(ln);
 
@@ -1682,7 +1632,6 @@ bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines,
         y += headH;
     };
 
-    // --- en-tête du document
     p.setPen(QColor("#1b2e3b"));
     p.setFont(QFont("Arial", 20, QFont::Bold));
     p.drawText(QRect(0, y, W, mm(10)), Qt::AlignVCenter, "BON D'ACHAT");
@@ -1696,7 +1645,6 @@ bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines,
                    .arg(lines.size()).arg(bySupplier.size()));
     y += mm(10);
 
-    // --- une section par fournisseur
     double grand = 0;
     for (auto sit = bySupplier.cbegin(); sit != bySupplier.cend(); ++sit) {
         const QString &supplier = sit.key();
@@ -1740,7 +1688,6 @@ bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines,
         y += mm(11);
     }
 
-    // --- total général + signatures
     if (y + mm(48) > H - footerH) newPage();
     p.setPen(QPen(QColor("#1f3b4d"), 3));
     p.drawLine(0, y, W, y);
@@ -1763,6 +1710,6 @@ bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines,
     return true;
 }
 
-}  // namespace PdfExporter
+}
 
-}  // namespace Mat
+}

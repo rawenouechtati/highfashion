@@ -15,9 +15,9 @@
 
 namespace {
 
-constexpr int    kHeight = 34;     // même hauteur que les autres boutons de la ligne
-constexpr int    kPad    = 12;     // marge intérieure gauche/droite
-constexpr int    kGap    = 8;      // espace entre libellé et piste
+constexpr int    kHeight = 34;
+constexpr int    kPad    = 12;
+constexpr int    kGap    = 8;
 constexpr qreal  kTrackW = 58;
 constexpr qreal  kTrackH = 26;
 
@@ -29,7 +29,7 @@ QColor mix(const QColor &a, const QColor &b, qreal t)
                             a.alphaF() + (b.alphaF() - a.alphaF()) * t);
 }
 
-} // namespace
+}
 
 ThemeSwitch::ThemeSwitch(QWidget *parent)
     : QAbstractButton(parent), m_anim(new QVariantAnimation(this))
@@ -109,8 +109,8 @@ void ThemeSwitch::mouseReleaseEvent(QMouseEvent *e)
 #endif
     if (rect().contains(pt.toPoint())) {
         const QRectF tr = trackRect();
-        if (pt.x() < tr.left())       setChecked(false);      // clic sur « Light »
-        else if (pt.x() > tr.right()) setChecked(true);       // clic sur « Dark »
+        if (pt.x() < tr.left())       setChecked(false);
+        else if (pt.x() > tr.right()) setChecked(true);
         else                          setChecked(!isChecked());
     }
     setDown(false);
@@ -123,7 +123,6 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     const qreal t = m_pos;
 
-    // --- cadre (mêmes couleurs que les boutons voisins, selon le thème) ---
     const QColor surface = mix(QColor("#ffffff"), QColor("#1a2433"), t);
     const QColor border  = mix(QColor("#1F3A4D"), QColor("#5f8fc9"), t);
     const QColor text    = mix(QColor("#1F3A4D"), QColor("#e3e9f0"), t);
@@ -131,7 +130,6 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
     p.setBrush(surface);
     p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
 
-    // --- libellés « Light » / « Dark » (celui qui est actif ressort) ---
     QFont f = font();
     f.setBold(true);
     p.setFont(f);
@@ -147,7 +145,6 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
     p.drawText(QRectF(tr.right() + kGap, 0, fm.horizontalAdvance(QStringLiteral("Dark")), height()),
                Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("Dark"));
 
-    // --- piste : ciel de jour -> ciel de nuit ---
     QPainterPath track;
     track.addRoundedRect(tr, tr.height() / 2, tr.height() / 2);
     QLinearGradient sky(tr.topLeft(), tr.bottomRight());
@@ -161,13 +158,11 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
     p.setClipPath(track);
     const qreal cy = tr.center().y();
 
-    // nuages (visibles en mode clair, côté droit)
     p.setBrush(QColor(255, 255, 255, int(235 * (1.0 - t))));
     p.drawEllipse(QPointF(tr.right() - 13, cy + 5), 8.0, 4.0);
     p.drawEllipse(QPointF(tr.right() - 21, cy + 7), 6.0, 3.2);
     p.drawEllipse(QPointF(tr.right() - 9,  cy - 5), 5.5, 3.0);
 
-    // étoiles (visibles en mode sombre, côté gauche)
     p.setBrush(QColor(255, 255, 255, int(255 * t)));
     p.drawEllipse(QPointF(tr.left() + 10, cy - 6), 1.5, 1.5);
     p.drawEllipse(QPointF(tr.left() + 18, cy + 5), 1.1, 1.1);
@@ -175,16 +170,15 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
     p.drawEllipse(QPointF(tr.left() + 14, cy + 8), 0.9, 0.9);
     p.drawEllipse(QPointF(tr.left() + 31, cy + 6), 1.2, 1.2);
 
-    // --- curseur : soleil (avec rayons) -> croissant de lune ---
     const qreal rr = 8.0;
     const QPointF center(tr.left() + 14 + (tr.width() - 28) * t, cy);
 
-    if (t < 0.99) {                                          // rayons du soleil
+    if (t < 0.99) {
         QColor ray("#ffd84d");
         ray.setAlphaF((1.0 - t) * 0.95);
         p.setPen(QPen(ray, 1.5, Qt::SolidLine, Qt::RoundCap));
         for (int i = 0; i < 8; ++i) {
-            const qreal a = i * M_PI / 4.0 + t * M_PI;      // les rayons tournent en s'effaçant
+            const qreal a = i * M_PI / 4.0 + t * M_PI;
             p.drawLine(center + QPointF(std::cos(a), std::sin(a)) * (rr + 2.2),
                        center + QPointF(std::cos(a), std::sin(a)) * (rr + 4.2));
         }
@@ -192,18 +186,17 @@ void ThemeSwitch::paintEvent(QPaintEvent *)
 
     QPainterPath body;
     body.addEllipse(center, rr, rr);
-    QPainterPath bite;                                       // « morsure » qui transforme le disque en croissant
+    QPainterPath bite;
     bite.addEllipse(center + QPointF(rr * 0.55, -rr * 0.35) * t, rr * 0.82 * t, rr * 0.82 * t);
     const QPainterPath knob = body.subtracted(bite);
 
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0, 0, 0, 40));                         // ombre douce
+    p.setBrush(QColor(0, 0, 0, 40));
     p.drawPath(knob.translated(0, 1));
     p.setBrush(mix(QColor("#ffc933"), QColor("#f4f6fb"), t));
     p.drawPath(knob);
     p.restore();
 
-    // anneau de focus (clavier)
     if (hasFocus()) {
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(QColor("#5f8fc9"), 1.5));

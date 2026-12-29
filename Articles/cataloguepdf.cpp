@@ -17,11 +17,7 @@
 
 namespace Art {
 
-static QString g_dossier;   // dossier imposé (tests) ; vide = dossier de données de l'application
-
-// ----------------------------------------------------------------------------------------------------------
-// Dossier de données
-// ----------------------------------------------------------------------------------------------------------
+static QString g_dossier;
 
 static QString racine()
 {
@@ -37,10 +33,6 @@ QString CataloguePdf::dossierDonnees()
 }
 
 void CataloguePdf::definirDossier(const QString &dossier) { g_dossier = dossier; }
-
-// ----------------------------------------------------------------------------------------------------------
-// Photos
-// ----------------------------------------------------------------------------------------------------------
 
 QString CataloguePdf::cheminPhoto(int idArticle)
 {
@@ -62,16 +54,14 @@ QImage CataloguePdf::miniature(int idArticle, int cote)
     QSize taille = lecteur.size();
     if (!taille.isValid()) return QImage();
     taille.scale(cote, cote, Qt::KeepAspectRatio);
-    lecteur.setScaledSize(taille);   // décodage JPEG directement à la bonne taille : rapide même avec beaucoup d'articles
+    lecteur.setScaledSize(taille);
     return lecteur.read();
 }
 
-// Copie la photo choisie dans le dossier de données : réduite à 1600 px maximum, enregistrée en JPEG sur fond blanc
-// (les PNG transparents et les formats peu courants deviennent ainsi des fichiers que le PDF sait toujours insérer).
 bool CataloguePdf::enregistrerPhoto(int idArticle, const QString &source, QString *erreur)
 {
     QImageReader lecteur(source);
-    lecteur.setAutoTransform(true);          // respecte l'orientation EXIF des photos de téléphone
+    lecteur.setAutoTransform(true);
     QImage image = lecteur.read();
     if (image.isNull()) {
         if (erreur) *erreur = "Image illisible : " + lecteur.errorString();
@@ -87,7 +77,7 @@ bool CataloguePdf::enregistrerPhoto(int idArticle, const QString &source, QStrin
         QPainter p(&fond);
         p.drawImage(0, 0, image);
     }
-    dossierDonnees();                        // crée les dossiers si besoin
+    dossierDonnees();
     const QString chemin = cheminPhoto(idArticle);
     if (!fond.save(chemin, "JPG", 90)) {
         if (erreur) *erreur = "Impossible d'enregistrer la photo : " + QDir::toNativeSeparators(chemin);
@@ -97,10 +87,6 @@ bool CataloguePdf::enregistrerPhoto(int idArticle, const QString &source, QStrin
 }
 
 void CataloguePdf::retirerPhoto(int idArticle) { QFile::remove(cheminPhoto(idArticle)); }
-
-// ----------------------------------------------------------------------------------------------------------
-// Descriptions
-// ----------------------------------------------------------------------------------------------------------
 
 static QString formatPrix(double v) { return QLocale(QLocale::French).toString(v, 'f', 3) + " DT"; }
 
@@ -131,7 +117,7 @@ bool CataloguePdf::enregistrerDescription(int idArticle, const QString &texte)
 {
     const QString fichier = racine() + "/descriptions.ini";
     const QString propre = texte.trimmed();
-    if (propre.isEmpty() && !QFileInfo::exists(fichier)) return true;   // rien à retirer
+    if (propre.isEmpty() && !QFileInfo::exists(fichier)) return true;
     if (propre.size() > LONGUEUR_MAX_DESCRIPTION) return false;
     dossierDonnees();
     QSettings reglages(fichier, QSettings::IniFormat);
@@ -140,10 +126,6 @@ bool CataloguePdf::enregistrerDescription(int idArticle, const QString &texte)
     reglages.sync();
     return reglages.status() == QSettings::NoError;
 }
-
-// ----------------------------------------------------------------------------------------------------------
-// PDF
-// ----------------------------------------------------------------------------------------------------------
 
 static QString ligneFiche(const QString &libelle, const QString &valeur)
 {
@@ -174,7 +156,6 @@ static QString texteCarte(const Article &a, const QString &description)
              formatPrix(a.getPrix()));
 }
 
-// Une « carte » : photo à gauche (cadre portrait, image entière sans déformation), fiche et description à droite.
 static void dessinerCarte(QPainter &p, const Article &a, const QRectF &r)
 {
     p.save();
@@ -190,7 +171,7 @@ static void dessinerCarte(QPainter &p, const Article &a, const QRectF &r)
 
     QImage image = CataloguePdf::photo(a.getId());
     if (!image.isNull()) {
-        if (image.width() > 900 || image.height() > 900)   // inutile d'alourdir le PDF au-delà
+        if (image.width() > 900 || image.height() > 900)
             image = image.scaled(900, 900, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         QSize s = image.size();
         s.scale(cadre.size().toSize(), Qt::KeepAspectRatio);
@@ -206,7 +187,6 @@ static void dessinerCarte(QPainter &p, const Article &a, const QRectF &r)
         p.drawText(cadre, Qt::AlignCenter, "Photo non disponible");
     }
 
-    // texte : la description est raccourcie (…) si la fiche dépasse la hauteur de la carte
     const qreal xTexte = cadre.right() + 16;
     const qreal largeur = r.right() - marge - xTexte;
     const qreal hauteur = r.height() - 2 * marge;
@@ -222,7 +202,7 @@ static void dessinerCarte(QPainter &p, const Article &a, const QRectF &r)
         QString desc = complete;
         if (longueur < complete.size()) {
             desc = complete.left(longueur);
-            const int espace = desc.lastIndexOf(' ');       // coupe à la fin d'un mot
+            const int espace = desc.lastIndexOf(' ');
             if (espace > 20) desc.truncate(espace);
             desc = desc.trimmed() + QString::fromUtf8("…");
         }
@@ -244,7 +224,7 @@ bool CataloguePdf::ecrire(const QVector<Article> &articles, const QString &chemi
     }
     {
         QPdfWriter writer(chemin);
-        writer.setResolution(96);                    // 96 ppp : une unité du dessin = un pixel d'écran (comme les autres PDF du module)
+        writer.setResolution(96);
         writer.setPageSize(QPageSize(QPageSize::A4));
         writer.setPageMargins(QMarginsF(15, 14, 15, 14), QPageLayout::Millimeter);
         writer.setTitle("Catalogue des articles — Atelier Vintage Couture");
@@ -262,7 +242,7 @@ bool CataloguePdf::ecrire(const QVector<Article> &articles, const QString &chemi
         const int enteteH = 52, pied = 28, ecart = 14, parPage = articlesParPage();
         const int carteH = (H - enteteH - pied - ecart * (parPage - 1)) / parPage;
         const int pages = (articles.size() + parPage - 1) / parPage;
-        const QImage logo(":/images/logo.png");      // facultatif : même logo que le certificat s'il existe dans les ressources
+        const QImage logo(":/images/logo.png");
         const QString dateEdition = QDate::currentDate().toString("dd/MM/yyyy");
 
         QFont titre;  titre.setPointSize(16);  titre.setBold(true);
@@ -307,4 +287,4 @@ bool CataloguePdf::ecrire(const QVector<Article> &articles, const QString &chemi
     return true;
 }
 
-}  // namespace Art
+}

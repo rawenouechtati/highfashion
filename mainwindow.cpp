@@ -1,12 +1,12 @@
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
 #include "service.h"
-#include "smtpclient.h"      // envoi e-mail direct par SMTP
-#include "arduino.h"         // borne de comptage du module Evenements
+#include "smtpclient.h"
+#include "arduino.h"
 #include <QGuiApplication>
-#include "modulematieres.h"   // module Matieres premieres (dossier Matieres/)
-#include "modulearticles.h"    // module Articles (dossier Articles/)
-#include "moduleclients.h"     // module Clients (dossier Clients/)
+#include "modulematieres.h"
+#include "modulearticles.h"
+#include "moduleclients.h"
 #include "MatieresPremieres/Standalone/materialsstandalonewindow.h"
 #include <QSqlQuery>
 #include <QSqlError>
@@ -53,9 +53,8 @@
 #include <QtMath>
 #include <QStackedWidget>
 #include <QStatusBar>
-// --- includes du module Client ---
 #include "client.h"
-#include "clientatelier.h"      // Cli::Client : code d'acces genere par le module Clients
+#include "clientatelier.h"
 #include "chartecartes.h"
 #include <QToolButton>
 #include <QPageSize>
@@ -66,7 +65,6 @@
 #include <QEvent>
 #include <QFont>
 #include <functional>
-// --- includes du module Employe ---
 #include "employe.h"
 #include <QHeaderView>
 #include <QBarSet>
@@ -124,7 +122,6 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QUrl>
-// --- module Evenement ---
 #include <QCollator>
 #include <QDebug>
 #include <QFileInfo>
@@ -138,17 +135,13 @@
 #include <QPointer>
 #include <QRegularExpressionValidator>
 #include <QSettings>
-#include "posterservice.h"   // module Evenement : affiche generee par IA
-#include "appdialogs.h"      // module Evenement : fiche client, visionneuse d'affiche, parametres IA
-#include "themeswitch.h"     // module Evenement : interrupteur clair / sombre
-#include "themeglobal.h"      // theme jour / nuit commun a tous les modules + cartes legerement transparentes
+#include "posterservice.h"
+#include "appdialogs.h"
+#include "themeswitch.h"
+#include "themeglobal.h"
 #include <climits>
 
-// ====================================================================================
 // === SLOTS GÉNÉRAUX ===
-// Construction de la fenetre principale et navigation entre les modules (stackedWidget principal).
-// Les boutons de navigation sont programmes ici, pas dans les modules.
-// ====================================================================================
 MainWindow::MainWindow(const Employe &employeConnecte, QWidget *parent)
     : QMainWindow(parent), ui(new Ui::MainWindow), m_employeConnecte(employeConnecte)
 {
@@ -158,23 +151,20 @@ MainWindow::MainWindow(const Employe &employeConnecte, QWidget *parent)
     const QRect avail = screen()->availableGeometry();
     resize(qMin(1600, avail.width()), qMin(860, avail.height()));
 
-    connecterNavigation();        // zone SLOTS GÉNÉRAUX
-    initialiserModuleService();   // zone MODULE SERVICE
-    initialiserModuleEmploye();   // zone MODULE EMPLOYE
-    initialiserModuleClient();    // zone MODULE CLIENT
-    initialiserModuleEvenement(); // zone MODULE EVENEMENT
-    initialiserModuleMatiere();   // zone MODULE MATIERE PREMIERE
-    initialiserModuleArticle();   // zone MODULE ARTICLE
+    connecterNavigation();
+    initialiserModuleService();
+    initialiserModuleEmploye();
+    initialiserModuleClient();
+    initialiserModuleEvenement();
+    initialiserModuleMatiere();
+    initialiserModuleArticle();
 
-    // Page d'accueil : la page Employes (elle s'adapte au poste de l'employe connecte).
-    // La barre d'etat "Role : Responsable des services" ne concerne que la page Services.
     ui->SWSmartStitch->setCurrentIndex(PageEmploye);
     statusBar()->setVisible(false);
 }
 
 MainWindow::~MainWindow()
 {
-    // la borne se ferme avant l'interface : ses signaux ne doivent plus atteindre la fenetre
     if (m_borne) {
         m_borne->disconnect(this);
         m_borne->deconnecter();
@@ -184,27 +174,23 @@ MainWindow::~MainWindow()
 
 void MainWindow::connecterNavigation()
 {
-    // menu lateral du module Services
     connect(ui->navTableauBordServ, &QPushButton::clicked, this, &MainWindow::allerVersServices);
     connect(ui->navArticlesServ,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
     connect(ui->navServicesServ,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
     connect(ui->navClientsServ,     &QPushButton::clicked, this, &MainWindow::allerVersClients);
     connect(ui->navEmployesServ,    &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
 
-    // menu lateral du module Employes
     connect(ui->navArticlesEmpl,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
     connect(ui->navServicesEmpl,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
     connect(ui->navClientsEmpl,     &QPushButton::clicked, this, &MainWindow::allerVersClients);
     connect(ui->navEmployesEmpl,    &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
 
-    // menu lateral du module Clients
     connect(ui->navTableauBordClient, &QPushButton::clicked, this, &MainWindow::allerVersServices);
     connect(ui->navArticlesClient,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
     connect(ui->navServicesClient,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
     connect(ui->navClientsClient,     &QPushButton::clicked, this, &MainWindow::allerVersClients);
     connect(ui->navEmployesClient,    &QPushButton::clicked, this, &MainWindow::allerVersEmployes);
 
-    // boutons "Evenements" et "Matieres premieres" ajoutes aux menus des autres modules
     connect(ui->navEvenementsServ,   &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
     connect(ui->navMatieresServ,     &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
     connect(ui->navEvenementsEmpl,   &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
@@ -212,7 +198,6 @@ void MainWindow::connecterNavigation()
     connect(ui->navEvenementsClient, &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
     connect(ui->navMatieresClient,   &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
 
-    // menu lateral du module Evenements
     connect(ui->btnNavEvenementsEvt,  &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
     connect(ui->btnNavArticlesEvt,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
     connect(ui->btnNavServicesEvt,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
@@ -221,7 +206,6 @@ void MainWindow::connecterNavigation()
     connect(ui->btnNavMatieresEvt,    &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
     connect(ui->btnNavDeconnexionEvt, &QPushButton::clicked, this, &MainWindow::onDeconnexionEvenementClicked);
 
-    // menu lateral du module Matieres premieres
     connect(ui->btnNavEvenementsMat,  &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
     connect(ui->btnNavArticlesMat,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
     connect(ui->btnNavServicesMat,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
@@ -230,7 +214,6 @@ void MainWindow::connecterNavigation()
     connect(ui->btnNavMatieresMat,    &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
     connect(ui->btnNavDeconnexionMat, &QPushButton::clicked, this, &MainWindow::onDeconnexionMatiereClicked);
 
-    // menu lateral du module Articles
     connect(ui->btnNavEvenementsArt,  &QPushButton::clicked, this, &MainWindow::allerVersEvenements);
     connect(ui->btnNavArticlesArt,    &QPushButton::clicked, this, &MainWindow::allerVersArticles);
     connect(ui->btnNavServicesArt,    &QPushButton::clicked, this, &MainWindow::allerVersServices);
@@ -239,25 +222,23 @@ void MainWindow::connecterNavigation()
     connect(ui->btnNavMatieresArt,    &QPushButton::clicked, this, &MainWindow::allerVersMatieres);
     connect(ui->btnNavDeconnexionArt, &QPushButton::clicked, this, &MainWindow::onDeconnexionArticleClicked);
 
-    // a chaque changement de page : la barre d'etat ("Role : Responsable des services") ne concerne
-    // que la page Services, et la liste des clients est rechargee depuis la base
     connect(ui->SWSmartStitch, &QStackedWidget::currentChanged, this, [this](int index) {
         statusBar()->setVisible(index == PageService);
         if (index == PageClient) {
             chargerClients();
-            ouvrirModuleClients();   // nouvelle interface Clients (Clients/)
+            ouvrirModuleClients();
         }
         if (index == PageMatiere)
-            ouvrirModuleMatiere();   // les matieres sont relues dans Oracle a chaque affichage
+            ouvrirModuleMatiere();
         if (index == PageArticle)
-            ouvrirModuleArticle();   // les articles sont relus dans Oracle a chaque affichage
+            ouvrirModuleArticle();
     });
 }
 
 void MainWindow::allerVersEmployes()   { ui->SWSmartStitch->setCurrentIndex(PageEmploye); }
 void MainWindow::allerVersServices()
 {
-    remplirListesService();   // relit articles, clients et employés à chaque ouverture de la page
+    remplirListesService();
     ui->SWSmartStitch->setCurrentIndex(PageService);
 }
 void MainWindow::allerVersClients()    { ui->SWSmartStitch->setCurrentIndex(PageClient); }
@@ -269,11 +250,7 @@ void MainWindow::allerVersMatieres()
 void MainWindow::allerVersEvenements() { ui->SWSmartStitch->setCurrentIndex(PageEvenement); }
 // === FIN SLOTS GÉNÉRAUX ===
 
-
-// ====================================================================================
 // === MODULE SERVICE ===
-// ====================================================================================
-// ---------- Badges colorés (colonnes Type et Statut) ----------
 class BadgeDelegate : public QStyledItemDelegate
 {
 public:
@@ -323,8 +300,6 @@ public:
     }
 };
 
-// colonne de droite du module Services : sa hauteur « souhaitée » est sa hauteur minimale, pour que la page
-// n'ait jamais de barre de défilement tant que la fenêtre est au moins aussi haute que la fiche compactée
 namespace {
 class ColonneFixe : public QWidget
 {
@@ -347,21 +322,19 @@ static QString dt(double v)
     return QString("%1 DT").arg(v, 0, 'f', (v == qFloor(v)) ? 0 : 2);
 }
 
-// Libellé affiché à l'utilisateur pour un service : la référence (jamais l'ID interne)
 static QString refService(const Service &s)
 {
     return s.reference.isEmpty() ? s.type : s.reference;
 }
 
-// Remplit les combos Article / Client / Employé avec les données Oracle (en gardant la sélection)
 void MainWindow::remplirListesService()
 {
     auto remplir = [](QComboBox *c, const QStringList &liste, bool ligneVide) {
-        if (!c || liste.isEmpty()) return;          // base injoignable : on ne vide pas la liste
+        if (!c || liste.isEmpty()) return;
         const QString courant = c->currentText();
         QSignalBlocker blocage(c);
         c->clear();
-        if (ligneVide) c->addItem("");              // première ligne vide (champ facultatif)
+        if (ligneVide) c->addItem("");
         c->addItems(liste);
         if (courant.isEmpty())
             c->setCurrentIndex(ligneVide ? 0 : -1);
@@ -369,13 +342,13 @@ void MainWindow::remplirListesService()
             c->setCurrentIndex(c->findText(courant));
     };
     remplir(ui->cmbArticle, Service::listerArticles(), false);
-    {   // Client : l'ID Oracle de chaque client est mémorisé dans les données de la ligne
+    {
         const ListeChoix clients = Service::listerClients();
         if (!clients.isEmpty()) {
             const int courant = ui->cmbClient->currentData().toInt();
             QSignalBlocker blocage(ui->cmbClient);
             ui->cmbClient->clear();
-            ui->cmbClient->addItem("", 0);               // ligne vide : client facultatif
+            ui->cmbClient->addItem("", 0);
             for (const auto &c : clients)
                 ui->cmbClient->addItem(c.second, c.first);
             const int i = ui->cmbClient->findData(courant);
@@ -385,15 +358,10 @@ void MainWindow::remplirListesService()
     remplir(cmbEmploye,     Service::listerEmployes(), false);
 }
 
-// ---------- Fond image de la page Services ----------
-// Dessine une image en fond d'un widget (remplit toute la surface, centrée, sans déformation),
-// puis un voile crème semi-transparent pour que le texte et le tableau restent lisibles.
 namespace {
 class FondImage : public QObject
 {
 public:
-    // voileAlpha : voile crème (0 à 255) ; flou : 1 = net, 3 = léger, 6 = fort ;
-    // desaturation : 0 à 100 (% de gris mélangé aux couleurs, pour les adoucir)
     FondImage(QWidget *cible, const QPixmap &image, int voileAlpha, int flou = 3, int desaturation = 30,
               const QColor &couleurVoile = QColor(250, 245, 238))
         : QObject(cible), m_src(image), m_alpha(voileAlpha),
@@ -409,11 +377,9 @@ protected:
             QWidget *w = static_cast<QWidget *>(o);
             const qreal dpr = w->devicePixelRatioF();
             const QSize cible = (w->size() * dpr).expandedTo(QSize(1, 1));
-            if (cible != m_cibleCache || !qFuzzyCompare(dpr, m_dprCache)) {   // recalcul seulement si la taille change
+            if (cible != m_cibleCache || !qFuzzyCompare(dpr, m_dprCache)) {
                 m_cibleCache = cible;
                 m_dprCache = dpr;
-                // flou : on réduit l'image puis on la ré-agrandit (lissage), et on adoucit les couleurs
-                // sur la petite version (rapide, même pendant le redimensionnement)
                 QImage petit = m_src.scaled(cible / m_flou, Qt::KeepAspectRatioByExpanding,
                                             Qt::SmoothTransformation)
                                    .toImage().convertToFormat(QImage::Format_ARGB32);
@@ -437,14 +403,14 @@ protected:
             if (m_alpha > 0) {
                 QColor voile = m_couleurVoile;
                 int alpha = m_alpha;
-                if (ThemeGlobal::sombre()) {     // mode nuit : voile sombre (contenu) ou plus profond (menu lateral)
+                if (ThemeGlobal::sombre()) {
                     if (voile.lightness() > 128) { voile = QColor(17, 24, 35); alpha = qMax(alpha, 195); }
                     else                         { voile = QColor(9, 15, 25);  alpha = qMin(255, alpha + 35); }
                 }
                 p.fillRect(w->rect(), QColor(voile.red(), voile.green(), voile.blue(), alpha));
             }
         }
-        return false;   // le widget se dessine ensuite normalement
+        return false;
     }
 
 private:
@@ -457,8 +423,6 @@ private:
     QColor  m_couleurVoile;
 };
 
-// Cherche l'image de fond dans les ressources (.qrc), quel que soit son préfixe,
-// puis à côté de l'exécutable.
 QPixmap chargerFondService()
 {
     const QStringList noms = { "atelier_vintage", "atelier_de_couture" };
@@ -481,17 +445,14 @@ QPixmap chargerFondService()
     return pm;
 }
 
-// Ajoute une règle à la feuille de style existante d'un widget (sans écraser l'ancienne)
 void ajouterStyle(QWidget *w, const QString &regle)
 {
     QString ss = w->styleSheet().trimmed();
-    if (!ss.isEmpty() && !ss.contains('{'))      // ancienne feuille sans sélecteur : on la conserve telle quelle
+    if (!ss.isEmpty() && !ss.contains('{'))
         ss = "*{" + ss + "}";
     w->setStyleSheet(ss + regle);
 }
 
-// Fin halo blanc autour d'un texte : le noir reste lisible même sur les zones sombres de la photo,
-// sans avoir besoin d'un fond blanc ou crème.
 void ajouterHalo(QWidget *w, int flou = 7)
 {
     if (!w) return;
@@ -502,17 +463,16 @@ void ajouterHalo(QWidget *w, int flou = 7)
     w->setGraphicsEffect(ombre);
 }
 
-// Boutons de la charte graphique commune (modèle : module Employés)
-const char *kBtnPlein =      // ajouter / enregistrer / exporter
+const char *kBtnPlein =
     "QPushButton{background:#8B1E2D;color:white;border:none;border-radius:7px;padding:7px 16px;font-weight:bold;}"
     "QPushButton:hover{background:#711824;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;}";
-const char *kBtnMarine =     // modifier / actions secondaires
+const char *kBtnMarine =
     "QPushButton{background:#1F3A4D;color:white;border:none;border-radius:7px;padding:7px 16px;font-weight:bold;}"
     "QPushButton:hover{background:#2B4F68;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;}";
-const char *kBtnRouge =      // supprimer
+const char *kBtnRouge =
     "QPushButton{background:white;color:#8B1E2D;border:1px solid #8B1E2D;border-radius:7px;padding:7px 16px;font-weight:bold;}"
     "QPushButton:hover{background:#FBEEEF;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;border:none;}";
-const char *kBtnContour =    // annuler / fermer / planning
+const char *kBtnContour =
     "QPushButton{background:white;color:#1F3A4D;border:1px solid #1F3A4D;border-radius:7px;padding:7px 16px;font-weight:bold;}"
     "QPushButton:hover{background:#EEF1F4;}QPushButton:disabled{background:#E6DFCC;color:#8A8375;border:none;}";
 
@@ -522,14 +482,12 @@ void styliserBouton(QPushButton *b, const char *style)
     b->setStyleSheet(QString::fromUtf8(style));
     b->setCursor(Qt::PointingHandCursor);
 }
-} // namespace
+}
 
-// Cle de tri speciale : date de debut (pas de colonne dans le tableau)
 static const int kTriDebut = 100;
 
 void MainWindow::initialiserModuleService()
 {
-    // métier innovant : planning intelligent (remplace les notifications système)
     ui->btnNotifications->setText("Planning");
     connect(ui->btnNotifications, &QPushButton::clicked, this, &MainWindow::onPlanning);
 
@@ -539,13 +497,12 @@ void MainWindow::initialiserModuleService()
     setupTable();
     setupChart();
     setupStatusBar();
-    setupLayout();      // assemble tous les layouts (responsive)
+    setupLayout();
 
-    remplirListesService();   // Article / Client / Employé depuis la base
+    remplirListesService();
 
-    // Chargement via la classe Service
     m_services = Service::chargerDepuisDb();
-    for (Service &sv : m_services) {             // nom du client lié (table PASSER)
+    for (Service &sv : m_services) {
         const int ic = ui->cmbClient->findData(sv.idClient);
         if (sv.idClient > 0 && ic >= 0) sv.client = ui->cmbClient->itemText(ic);
     }
@@ -558,7 +515,6 @@ void MainWindow::initialiserModuleService()
     if (ui->tableServices->rowCount() > 0)
         ui->tableServices->selectRow(0);
 
-    // alertes intelligentes : re-verifiees toutes les heures pour le service affiche
     m_timerAlertes = new QTimer(this);
     connect(m_timerAlertes, &QTimer::timeout, this, [this]() {
         if (m_current >= 0 && m_current < m_services.size())
@@ -568,8 +524,6 @@ void MainWindow::initialiserModuleService()
 
 }
 
-// ---------- Menu latéral : logo + navigation avec pictogrammes (layout vertical) ----------
-// Pictogramme en couleur (emoji) dessiné dans une icône : aucun fichier image à ajouter au projet
 static QIcon iconeEmoji(const QString &emoji, int px = 22)
 {
     QPixmap pm(px * 2, px * 2);
@@ -603,7 +557,7 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
                 "QPushButton:hover{background:#2B4F68;}"
                 "QPushButton[actif=\"true\"]{background:#8B1E2D;}"
                 "QPushButton[actif=\"true\"]:hover{background:#711824;}").arg(sidebar->objectName()));
-    new FondImage(sidebar, chargerFondService(), 185, 3, 30, QColor(31, 58, 77));   // marine de la charte (#1F3A4D)
+    new FondImage(sidebar, chargerFondService(), 185, 3, 30, QColor(31, 58, 77));
 
     auto *layout = qobject_cast<QVBoxLayout *>(sidebar->layout());
     if (!layout)
@@ -618,7 +572,7 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
     logo->setFixedHeight(92);
     logo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     logo->setAlignment(Qt::AlignCenter);
-    logo->setScaledContents(false);          // l'image est deja a la bonne taille : pas d'etirement
+    logo->setScaledContents(false);
     logo->setText(QString());
     const qreal dpr = logo->devicePixelRatioF();
     const QPixmap source(":/matieres/images/logo_atelier.png");
@@ -657,7 +611,6 @@ static void appliquerSidebarAtelier(QWidget *sidebar, QLabel *logo, QLabel *user
     }
     layout->addStretch(1);
 
-    // Interrupteur jour / nuit : present dans le menu lateral de chaque module, tous synchronises
     auto *interrupteurTheme = new ThemeSwitch(sidebar);
     ThemeGlobal::instance().lier(interrupteurTheme);
     layout->addWidget(interrupteurTheme, 0, Qt::AlignHCenter);
@@ -718,7 +671,6 @@ void MainWindow::setupSidebar()
     auto *userRole = new QLabel(sb);
     auto *logout = new QPushButton(sb);
 
-    // Services uses the exact same shared sidebar layout as every other module.
     ui->navTableauBordServ->hide();
     appliquerSidebarAtelier(sb, logo, userName, userRole, logout,
                             {{ui->navServicesServ, {"Services", "⚙️"}},
@@ -732,7 +684,6 @@ void MainWindow::setupSidebar()
                             m_employeConnecte.poste());
     connect(logout, &QPushButton::clicked, this, &MainWindow::deconnexionDemandee);
 }
-// ---------- En-tête : création des widgets (placés par setupLayout) ----------
 void MainWindow::setupHeader()
 {
     lblSousTitre = new QLabel("Location, restauration, nettoyage, authentification — "
@@ -746,7 +697,6 @@ void MainWindow::setupHeader()
     ui->cmbTri->setMinimumHeight(32);
     ui->cmbTri->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     ui->cmbTri->setMinimumContentsLength(10);
-    // la liste "Trier par" trie le tableau selon le mot-cle de l'option choisie
     connect(ui->cmbTri, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
         const QString t = ui->cmbTri->currentText().toLower();
         int col = -1;
@@ -772,7 +722,6 @@ void MainWindow::setupHeader()
     styliserBouton(btnRappels, kBtnMarine);
     connect(btnRappels, &QPushButton::clicked, this, &MainWindow::envoyerRappels);
 
-    // la bannière s'adapte à la largeur : le texte passe à la ligne si nécessaire
     ui->lblAlerte->setWordWrap(true);
     ui->lblAlerte->setMinimumHeight(41);
     for (auto *b : {ui->btnAjouter, ui->btnModifier, ui->btnSupprimer, ui->btnNotifications})
@@ -789,7 +738,6 @@ void MainWindow::setupHeader()
     connect(ui->txtRecherche, &QLineEdit::textChanged, this, &MainWindow::onSearch);
 }
 
-// ---------- Fiche service (QGridLayout / QVBoxLayout) ----------
 void MainWindow::setupFiche()
 {
     QWidget *f = ui->frameDetails;
@@ -798,7 +746,6 @@ void MainWindow::setupFiche()
     lblEmp->setFont(ui->lblType->font());
 
     cmbEmploye = new QComboBox(f);
-    // la liste des employés vient d'Oracle : voir remplirListesService()
 
     for (QWidget *w : {(QWidget *)ui->lblSoldeTitre, (QWidget *)ui->lblSolde,
                        (QWidget *)ui->lblBenefice, (QWidget *)ui->lblValeurBenefice})
@@ -806,7 +753,6 @@ void MainWindow::setupFiche()
 
     auto makeCard = [f](const QString &name, const QString &titre, QLabel *&valeur,
                         const QString &bg, const QString &fg) -> QFrame * {
-        // carte de statistique : bandeau coloré + valeur (même principe que les cartes de Clients)
         auto *card = new QFrame(f);
         card->setObjectName(name);
         card->setMinimumHeight(46);
@@ -829,8 +775,6 @@ void MainWindow::setupFiche()
 
     connect(ui->spinTarif,   QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
     connect(ui->spinCout,    QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
-    // Par défaut un QDoubleSpinBox est limité à 99,99 : un tarif de 300 était écrasé en 99.99
-    // à l'affichage, puis enregistré tel quel dans Oracle. On élargit les limites (NUMBER(10,2)).
     for (QDoubleSpinBox *sp : {ui->spinTarif, ui->spinCout, ui->spinAcompte}) {
         sp->setDecimals(2);
         sp->setRange(0.0, 99999999.99);
@@ -838,7 +782,6 @@ void MainWindow::setupFiche()
 
     connect(ui->spinAcompte, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::recalc);
 
-    // --- reçu
     auto *recu = new QFrame(f);
     recu->setObjectName("cardRecu");
     recu->setMinimumHeight(42);
@@ -855,7 +798,6 @@ void MainWindow::setupFiche()
     rl->addWidget(btnGenerer);
     connect(btnGenerer, &QPushButton::clicked, this, &MainWindow::genererRecu);
 
-    // --- caution, penalite de retard & e-mails client (remplace les alertes systeme)
     ui->chkEcheance->hide();
     ui->chkRetard->hide();
     ui->btnConfigurerAlertes->hide();
@@ -904,12 +846,10 @@ void MainWindow::setupFiche()
     al->addLayout(colPrix, 0);
     connect(btnMailClient, &QPushButton::clicked, this, &MainWindow::onPreparerMailClient);
 
-    // le panneau suit le formulaire en direct (tarif, type, dates, statut, caution, client)
     auto majPanneau = [this]() {
         const bool ok = m_current >= 0 && m_current < m_services.size();
         rafraichirAlertes(ok ? m_services[m_current] : Service());
     };
-    // caution proposee automatiquement (30 % du tarif) tant qu'elle n'a pas ete saisie a la main
     auto majCaution = [this, majPanneau]() {
         if (!m_cautionManuelle && ui->cmdType->currentText() == "Location") {
             const QSignalBlocker bloc(spinCaution);
@@ -928,7 +868,6 @@ void MainWindow::setupFiche()
     connect(ui->dateDebutEdit, &QDateEdit::dateChanged, this, majPanneau);
     connect(ui->dateFin,       &QDateEdit::dateChanged, this, majPanneau);
 
-    // --- boutons du bas
     btnEnregistrer = new QPushButton("Enregistrer", f);
     btnEnregistrer->setMinimumHeight(32);
     styliserBouton(btnEnregistrer, kBtnPlein);
@@ -938,7 +877,6 @@ void MainWindow::setupFiche()
     connect(btnEnregistrer, &QPushButton::clicked, this, &MainWindow::onSave);
     connect(btnAnnuler,     &QPushButton::clicked, this, &MainWindow::onCancel);
 
-    // --- champs : grille 2 colonnes qui s'étire avec la largeur du panneau
     auto *grid = new QGridLayout;
     grid->setHorizontalSpacing(16);
     grid->setVerticalSpacing(4);
@@ -987,7 +925,6 @@ void MainWindow::setupFiche()
                               "border-radius:10px; padding:6px 10px; font-size:9pt; font-weight:bold;");
     lblConflit->hide();
 
-    // vérification en direct dès que l'article ou les dates changent
     connect(ui->cmbArticle, &QComboBox::currentTextChanged, this, [this]() { verifierConflit(); });
     connect(ui->dateDebutEdit, &QDateEdit::dateChanged, this, [this]() { verifierConflit(); });
     connect(ui->dateFin,       &QDateEdit::dateChanged, this, [this]() { verifierConflit(); });
@@ -995,8 +932,8 @@ void MainWindow::setupFiche()
     auto *root = new QVBoxLayout(f);
     root->setContentsMargins(20, 10, 20, 12);
     root->setSpacing(5);
-    ui->frameDetails->setTitle(QString());        // le titre est la ligne « titre + filet » ci-dessous
-    ui->dateDebutEdit->setCalendarPopup(true);    // même sélecteur de date que dans les autres modules
+    ui->frameDetails->setTitle(QString());
+    ui->dateDebutEdit->setCalendarPopup(true);
     ui->dateFin->setCalendarPopup(true);
     auto *titreFiche = new QLabel("Fiche service");
     titreFiche->setObjectName("titreFicheService");
@@ -1012,17 +949,16 @@ void MainWindow::setupFiche()
     root->addLayout(cards);
 
     root->addWidget(recu);
-    root->addWidget(ui->frameAlertesEmail, 100);   // absorbe l'espace libre (jusqu'à 180 px)
+    root->addWidget(ui->frameAlertesEmail, 100);
 
     auto *btns = new QHBoxLayout;
     btns->setSpacing(12);
     btns->addWidget(btnEnregistrer, 1);
     btns->addWidget(btnAnnuler, 1);
     root->addLayout(btns);
-    root->addStretch(1);   // sur très grand écran, le surplus va sous les boutons
+    root->addStretch(1);
 }
 
-// ---------- Tableau ----------
 void MainWindow::setupTable()
 {
     auto *t = ui->tableServices;
@@ -1037,12 +973,10 @@ void MainWindow::setupTable()
     t->verticalHeader()->hide();
     t->verticalHeader()->setDefaultSectionSize(27);
 
-    // colonnes : les textes longs se partagent la largeur disponible,
-    // les colonnes courtes (ID, type, date, tarif, statut) s'ajustent à leur contenu
     auto *h = t->horizontalHeader();
     h->setStretchLastSection(false);
     h->setHighlightSections(false);
-    h->setSectionsClickable(true);                 // clic sur un en-tete = tri du tableau
+    h->setSectionsClickable(true);
     h->setCursor(Qt::PointingHandCursor);
     connect(h, &QHeaderView::sectionClicked, this, [this](int col) {
         const Qt::SortOrder o = (col == m_triCol && m_triOrdre == Qt::AscendingOrder)
@@ -1050,14 +984,14 @@ void MainWindow::setupTable()
         trierServices(col, o);
     });
     h->setMinimumSectionSize(70);
-    h->setSectionResizeMode(0, QHeaderView::ResizeToContents);   // ID
-    h->setSectionResizeMode(1, QHeaderView::Stretch);            // Article
-    h->setSectionResizeMode(2, QHeaderView::Stretch);            // Client
-    h->setSectionResizeMode(3, QHeaderView::ResizeToContents);   // Type
-    h->setSectionResizeMode(4, QHeaderView::Stretch);            // Employé
-    h->setSectionResizeMode(5, QHeaderView::ResizeToContents);   // Fin prévue
-    h->setSectionResizeMode(6, QHeaderView::ResizeToContents);   // Tarif
-    h->setSectionResizeMode(7, QHeaderView::ResizeToContents);   // Statut
+    h->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    h->setSectionResizeMode(1, QHeaderView::Stretch);
+    h->setSectionResizeMode(2, QHeaderView::Stretch);
+    h->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    h->setSectionResizeMode(4, QHeaderView::Stretch);
+    h->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    h->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+    h->setSectionResizeMode(7, QHeaderView::ResizeToContents);
 
     t->setItemDelegateForColumn(3, new BadgeDelegate(t));
     t->setItemDelegateForColumn(7, new BadgeDelegate(t));
@@ -1111,14 +1045,10 @@ void MainWindow::applyRowStyle(int r)
             it->setBackground(late ? QBrush(QColor("#FBEEEF")) : QBrush());
 }
 
-// ---------- Tri du tableau (clic sur un en-tete ou liste "Trier par") ----------
-// On trie le vecteur m_services lui-meme puis on reconstruit les lignes : ainsi l'index d'une ligne
-// reste toujours l'index du service dans m_services (selection, enregistrement, suppression...).
 void MainWindow::trierServices(int col, Qt::SortOrder ordre)
 {
     if (m_services.size() < 2) return;
 
-    // service actuellement affiche dans la fiche : on le retrouve apres le tri
     const bool avait = m_current >= 0 && m_current < m_services.size();
     const QString idCur  = avait ? m_services[m_current].id : QString();
     const QString refCur = avait ? m_services[m_current].reference : QString();
@@ -1128,7 +1058,7 @@ void MainWindow::trierServices(int col, Qt::SortOrder ordre)
     std::stable_sort(m_services.begin(), m_services.end(),
                      [&](const Service &a, const Service &b) {
         const bool na = nonEnregistre(a), nb = nonEnregistre(b);
-        if (na || nb) return !na && nb;              // une ligne "Nouveau" reste toujours en bas
+        if (na || nb) return !na && nb;
         int c = 0;
         switch (col) {
         case 0: c = QString::localeAwareCompare(a.reference, b.reference); break;
@@ -1147,7 +1077,6 @@ void MainWindow::trierServices(int col, Qt::SortOrder ordre)
 
     for (int r = 0; r < m_services.size(); ++r) fillRow(r);
 
-    // meme service selectionne, sans recharger la fiche (les saisies en cours sont conservees)
     int idx = -1;
     for (int r = 0; r < m_services.size() && avait; ++r)
         if (m_services[r].id == idCur && m_services[r].reference == refCur) { idx = r; break; }
@@ -1160,7 +1089,6 @@ void MainWindow::trierServices(int col, Qt::SortOrder ordre)
     }
     if (idx >= 0) m_current = idx;
 
-    // fleche dans l'en-tete de la colonne triee
     m_triCol = col;
     m_triOrdre = ordre;
     QStringList titres = {"Référence", "Article", "Client", "Type", "Employé", "Fin prévue", "Tarif", "Statut"};
@@ -1168,10 +1096,9 @@ void MainWindow::trierServices(int col, Qt::SortOrder ordre)
         titres[col] += (ordre == Qt::AscendingOrder) ? QString::fromUtf8(" ▲") : QString::fromUtf8(" ▼");
     ui->tableServices->setHorizontalHeaderLabels(titres);
 
-    onSearch(ui->txtRecherche->text());              // reapplique le filtre de recherche aux nouvelles lignes
+    onSearch(ui->txtRecherche->text());
 }
 
-// ---------- Fiche <-> tableau ----------
 void MainWindow::onRowSelected()
 {
     m_current = ui->tableServices->currentRow();
@@ -1186,7 +1113,7 @@ void MainWindow::fillForm(int i)
         titreFiche->setText(s.reference.isEmpty() ? QString("Fiche service") : "Fiche service · " + s.reference);
     setCombo(ui->cmbArticle, s.article);
     const int ic = ui->cmbClient->findData(s.idClient);
-    ui->cmbClient->setCurrentIndex(ic >= 0 ? ic : 0);   // 0 = ligne vide
+    ui->cmbClient->setCurrentIndex(ic >= 0 ? ic : 0);
     setCombo(ui->cmdType,    s.type);
     setCombo(cmbEmploye,     s.employe);
     setCombo(ui->cmbStatut,  s.statut);
@@ -1214,7 +1141,7 @@ void MainWindow::recalc()
 void MainWindow::onSave()
 {
     if (m_current < 0) return;
-    Service s = m_services[m_current];   // copie : rien n'est modifié tant que tout n'est pas valide
+    Service s = m_services[m_current];
     s.article = ui->cmbArticle->currentText();
     s.client  = ui->cmbClient->currentText();
     s.idClient = ui->cmbClient->currentData().toInt();
@@ -1228,14 +1155,12 @@ void MainWindow::onSave()
     s.acompte = ui->spinAcompte->value();
     s.caution = (s.type == "Location") ? spinCaution->value() : 0.0;
 
-    // Contrôle de saisie AVANT tout enregistrement
     QString erreur;
     if (!s.valider(erreur)) {
         QMessageBox::warning(this, "Contrôle de saisie", erreur);
         return;
     }
 
-    // Métier innovant : un même article ne peut pas être dans deux services qui se chevauchent
     const QVector<int> conflits = trouverConflits(s, m_current);
     if (!conflits.isEmpty()) {
         QStringList lignes;
@@ -1253,7 +1178,6 @@ void MainWindow::onSave()
         return;
     }
 
-    // 1) Base de données d'abord : INSERT si le service n'a pas encore d'ID, sinon UPDATE
     const bool ok = s.id.isEmpty() ? s.ajouter() : s.modifier();
     if (!ok) {
         QMessageBox::critical(this, "Oracle",
@@ -1261,7 +1185,6 @@ void MainWindow::onSave()
         return;
     }
 
-    // 2) Puis l'interface (s.id contient maintenant l'ID généré, jamais affiché)
     m_services[m_current] = s;
     fillRow(m_current);
     ui->tableServices->selectRow(m_current);
@@ -1270,7 +1193,7 @@ void MainWindow::onSave()
     updateCount();
     rafraichirAlertes(s);
     statusBar()->showMessage("Service " + s.reference + " enregistré", 3000);
-    if (m_triCol >= 0)                               // garde le tri actif apres modification
+    if (m_triCol >= 0)
         trierServices(m_triCol, m_triOrdre);
 }
 
@@ -1307,7 +1230,6 @@ void MainWindow::updateBanner()
     for (const Service &s : std::as_const(m_services))
         if (s.statut != QString::fromUtf8("Terminé"))
             penalitesEnCours += Service::calculerPenalite(s).penalite;
-    // carte crème avec un liseré de couleur (bordeaux = retard, vert = tout va bien)
     ui->lblAlerte->setStyleSheet(QString(
         "QLabel#lblAlerte{color:%1; background:#FFFDF9; border:1px solid #EADFD0; border-left:5px solid %1;"
         " border-radius:12px; padding:8px 14px; font-weight:bold; font-size:10pt;}")
@@ -1321,8 +1243,6 @@ void MainWindow::updateBanner()
                                               : QString()));
 }
 
-// ---------- Caution, penalite de retard & e-mails client (panneau de la fiche) ----------
-// Service courant avec les valeurs saisies dans le formulaire (non encore enregistrees)
 Service MainWindow::serviceDepuisFormulaire() const
 {
     const bool ok = m_current >= 0 && m_current < m_services.size();
@@ -1356,7 +1276,6 @@ void MainWindow::rafraichirAlertes(const Service &s)
     } else if (tarif <= 0) {
         html += "<div style='color:#8A8375;'>Saisissez le tarif : la caution proposée est de 30 % du tarif.</div>";
     } else {
-        // une location que l'on vient de passer a "Termine" dans la fiche est simulee comme rendue aujourd'hui
         const bool vientDeTerminer = t.statut == QString::fromUtf8("Terminé")
                                      && s.statut != QString::fromUtf8("Terminé");
         const PenaliteLocation p = Service::calculerPenalite(t, vientDeTerminer ? QDate::currentDate() : QDate());
@@ -1380,7 +1299,6 @@ void MainWindow::rafraichirAlertes(const Service &s)
         }
     }
 
-    // --- controle qualite : anomalies detectees dans les valeurs saisies
     html += "<div style='margin-top:6px;'><b>Contrôle qualité</b></div>";
     const QVector<AlerteService> anomalies = Service::detecterAnomalies(t, m_services);
     if (anomalies.isEmpty()) {
@@ -1418,7 +1336,6 @@ void MainWindow::onPreparerMailClient()
     static const char *noms[4] = {"", "confirmation", "rappel", "retard"};
     const QString nomModele = noms[int(modele)];
 
-    // anti-doublon : meme e-mail deja prepare aujourd'hui ?
     if (Service::dernierMail(t.reference, modele) == QDate::currentDate()) {
         const auto rep = QMessageBox::question(this, "E-mail",
             QString("Un e-mail « %1 » a déjà été préparé aujourd'hui pour %2.\nLe préparer de nouveau ?")
@@ -1446,7 +1363,6 @@ void MainWindow::onPreparerMailClient()
     statusBar()->showMessage(QString("E-mail « %1 » envoyé à %2").arg(nomModele, email), 6000);
 }
 
-// Envoi SMTP direct (sans Outlook). Demande les parametres la premiere fois ou apres un echec.
 bool MainWindow::envoyerMailSmtp(const QString &dest, const QString &sujet, const QString &corps, QString &erreur)
 {
     SmtpConfig cfg = SmtpClient::charger();
@@ -1468,17 +1384,14 @@ bool MainWindow::envoyerMailSmtp(const QString &dest, const QString &sujet, cons
     }
 }
 
-// ---------- Statistiques : 2 boutons -> fenêtre de courbes ----------
 namespace {
-
-// Chiffres de l'année en cours pour un type de statistique (demande ou rentabilité)
 struct StatsAnnee {
     int annee = 0;
     QStringList types;
-    QVector<QVector<double>> val;      // val[type][mois]
-    QVector<double> totaux;            // total par type
-    int meilleur = 0;                  // index du type gagnant
-    double somme = 0;                  // somme de tous les types
+    QVector<QVector<double>> val;
+    QVector<double> totaux;
+    int meilleur = 0;
+    double somme = 0;
     int nbServices = 0;
 };
 
@@ -1504,7 +1417,6 @@ StatsAnnee calculerStats(const QVector<Service> &services, bool profit)
     return st;
 }
 
-// Dessine les courbes (une par type de service) dans un QChart existant
 void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
 {
     static const QStringList mois = {"Jan", "Fév", "Mar", "Avr", "Mai", "Juin",
@@ -1521,7 +1433,6 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
     for (const auto &ligne : st.val)
         for (double v : ligne) { mn = qMin(mn, v); mx = qMax(mx, v); }
 
-    // axe X : mois
     auto *axeX = new QCategoryAxis;
     axeX->setStartValue(0.5);
     for (int m = 0; m < 12; ++m) axeX->append(mois[m], m + 1);
@@ -1532,7 +1443,6 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
     axeX->setLinePenColor(QColor("#CDBF9F"));
     chart->addAxis(axeX, Qt::AlignBottom);
 
-    // axe Y
     auto *axeY = new QValueAxis;
     const double haut = (mx <= 0) ? (profit ? 100.0 : 3.0) : (profit ? mx * 1.2 : mx + 1);
     const double bas  = (mn < 0) ? mn * 1.2 : 0.0;
@@ -1554,7 +1464,7 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
     chart->addAxis(axeY, Qt::AlignLeft);
 
     for (int t = 0; t < st.types.size(); ++t) {
-        auto *ser = new QLineSeries;          // segments droits : pas de dépassement entre les points
+        auto *ser = new QLineSeries;
         ser->setName(st.types[t]);
         QPen pen(couleurs[t]);
         pen.setWidth(t == st.meilleur && st.totaux[t] > 0 ? 4 : 2);
@@ -1568,7 +1478,6 @@ void dessinerCourbes(QChart *chart, const StatsAnnee &st, bool profit)
         ser->attachAxis(axeX);
         ser->attachAxis(axeY);
 
-        // infobulle au survol d'un point
         const QString nom = st.types[t];
         QObject::connect(ser, &QLineSeries::hovered, chart, [nom, profit](const QPointF &p, bool entre) {
             if (!entre) { QToolTip::hideText(); return; }
@@ -1596,7 +1505,6 @@ QString resumeBouton(const StatsAnnee &st, bool profit)
                   : QString("%1 · %2 service(s)").arg(st.types[st.meilleur]).arg(int(st.totaux[st.meilleur]));
 }
 
-// Fenêtre « Statistiques annuelles » : cartes de synthèse + courbes, bascule Demande / Rentabilité
 void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services, bool profitInitial)
 {
     const QString bordeaux = "#8B1E2D", marine = "#1F3A4D", gris = "#5F707D", beige = "#F6EDE4";
@@ -1612,7 +1520,6 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     lay->setContentsMargins(22, 18, 22, 18);
     lay->setSpacing(14);
 
-    // ---- en-tête ----
     auto *titre = new QLabel(QString("Statistiques annuelles %1").arg(stDem.annee), &dlg);
     titre->setStyleSheet(QString("font-family:'Playfair Display'; font-size:20pt; font-weight:bold; color:%1;").arg(marine));
     auto *sous = new QLabel("Demande et rentabilité de chaque type de service, mois par mois", &dlg);
@@ -1620,7 +1527,6 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     lay->addWidget(titre);
     lay->addWidget(sous);
 
-    // ---- cartes de synthèse ----
     auto *cartes = new QHBoxLayout;
     cartes->setSpacing(14);
     auto carte = [&](const QString &titreCarte, const QString &valeur, const QString &detail, const QString &couleur) {
@@ -1655,7 +1561,6 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
           "#C9A66B");
     lay->addLayout(cartes);
 
-    // ---- bascule Demande / Rentabilité ----
     auto *bascule = new QHBoxLayout;
     bascule->setSpacing(8);
     auto *btnDem = new QPushButton("Demande", &dlg);
@@ -1675,7 +1580,6 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     bascule->addStretch(1);
     lay->addLayout(bascule);
 
-    // ---- graphique dans une carte blanche ----
     auto *cadre = new QFrame(&dlg);
     cadre->setStyleSheet("QFrame#cadreCourbes{background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px;}");
     cadre->setObjectName("cadreCourbes");
@@ -1703,7 +1607,6 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     QObject::connect(btnRen, &QPushButton::clicked, &dlg, [&]() { afficher(true); });
     afficher(profitInitial);
 
-    // ---- bas ----
     auto *bas = new QHBoxLayout;
     bas->addStretch(1);
     auto *btnFermer = new QPushButton("Fermer", &dlg);
@@ -1716,12 +1619,11 @@ void ouvrirFenetreStatistiques(QWidget *parent, const QVector<Service> &services
     dlg.exec();
 }
 
-} // namespace
+}
 
-// Dans la page Services : seulement deux gros boutons ; le clic ouvre la fenêtre des courbes.
 void MainWindow::setupChart()
 {
-    ui->frameStats->setTitle(QString());      // le titre est la ligne « titre + filet » ci-dessous
+    ui->frameStats->setTitle(QString());
     for (QWidget *w : {(QWidget *)ui->lblPlusDemande, (QWidget *)ui->lblServiceDemande,
                        (QWidget *)ui->barDemande, (QWidget *)ui->lblPlusRentable,
                        (QWidget *)ui->lblServiceRentable, (QWidget *)ui->barRentabilite})
@@ -1754,7 +1656,6 @@ void MainWindow::setupChart()
     makeBtn("stat_btn_ren", "#1F3A4D", true);
 }
 
-// Met à jour le texte des deux boutons (service gagnant) quand les données changent
 void MainWindow::updateChart()
 {
     const StatsAnnee dem = calculerStats(m_services, false);
@@ -1765,10 +1666,8 @@ void MainWindow::updateChart()
         b->setText("Service le plus rentable  ›  voir les courbes\n" + resumeBouton(ren, true));
 }
 
-// ---------- Assemblage des layouts ----------
 void MainWindow::setupLayout()
 {
-    // colonne centrale : en-tête, tableau, statistiques
     auto *mid = new QWidget(ui->contenuServices);
     mid->setObjectName("colonneCentraleService");
     mid->setStyleSheet("QWidget#colonneCentraleService{background:transparent;}");
@@ -1776,7 +1675,6 @@ void MainWindow::setupLayout()
     vm->setContentsMargins(14, 14, 14, 12);
     vm->setSpacing(12);
 
-    // titre + sous-titre : carte crème, comme les autres modules
     const QString styleCarte = "QFrame#%1{background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px;}";
     auto *carteTitre = new QFrame;
     carteTitre->setObjectName("carteTitreService");
@@ -1787,13 +1685,11 @@ void MainWindow::setupLayout()
     ui->lblTitle->setMinimumHeight(0);
     titres->addWidget(ui->lblTitle);
     titres->addWidget(lblSousTitre);
-    // la carte du titre s'étend sur toute la largeur de la colonne (jusqu'à la fiche), sous-titre sur une ligne
     carteTitre->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto *row1 = new QHBoxLayout;
     row1->addWidget(carteTitre, 1, Qt::AlignTop);
     vm->addLayout(row1);
 
-    // barre d'outils : recherche + tri, puis les boutons d'action
     auto *carteBarre = new QFrame;
     carteBarre->setObjectName("carteBarreService");
     carteBarre->setStyleSheet(styleCarte.arg("carteBarreService"));
@@ -1814,7 +1710,6 @@ void MainWindow::setupLayout()
     barre->addLayout(row3);
     vm->addWidget(carteBarre);
 
-    // bannière d'alerte + envoi des rappels
     ui->lblAlerte->setWordWrap(true);
     ui->lblAlerte->setMinimumWidth(0);
     auto *rowAlerte = new QHBoxLayout;
@@ -1823,7 +1718,6 @@ void MainWindow::setupLayout()
     rowAlerte->addWidget(btnRappels, 0, Qt::AlignVCenter);
     vm->addLayout(rowAlerte);
 
-    // tableau : carte avec « titre + filet », prend toute la hauteur restante
     auto *carteTable = new QFrame;
     carteTable->setObjectName("carteTableService");
     carteTable->setStyleSheet(styleCarte.arg("carteTableService"));
@@ -1836,12 +1730,9 @@ void MainWindow::setupLayout()
     ct->addWidget(lblCount);
     vm->addWidget(carteTable, 1);
 
-    // statistiques : hauteur naturelle, largeur partagée entre les 2 cartes
     ui->frameStats->setMinimumHeight(130);
     vm->addWidget(ui->frameStats, 0);
 
-    // panneau de droite : la fiche reste en place (ni défilement, ni déplacement vers le haut ou le bas),
-    // comme la fiche des autres modules : carte alignée avec la colonne centrale, mêmes marges (14 px)
     colDetails = new ColonneFixe(ui->contenuServices);
     colDetails->setObjectName("colonneDroiteService");
     colDetails->setStyleSheet("QWidget#colonneDroiteService{background:transparent;}");
@@ -1850,7 +1741,6 @@ void MainWindow::setupLayout()
     vd->setSpacing(0);
     vd->addWidget(ui->frameDetails);
 
-    // zone de contenu : horizontale en grand, verticale en très petit (cf. applyResponsive)
     m_content = new QBoxLayout(QBoxLayout::LeftToRight);
     m_content->setSpacing(0);
     m_content->addWidget(mid, 3);
@@ -1862,9 +1752,6 @@ void MainWindow::setupLayout()
     main->addWidget(ui->frameSidebar);
     main->addLayout(m_content, 1);
 
-    // filet de sécurité : si la fenêtre est plus petite que le contenu minimal,
-    // des barres de défilement apparaissent au lieu de déformer l'interface
-    // (le contenu du module Services est maintenant la page PServices du stackedWidget principal)
     auto *scroll = new QScrollArea(ui->PServices);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
@@ -1873,22 +1760,15 @@ void MainWindow::setupLayout()
     pageServices->setContentsMargins(0, 0, 0, 0);
     pageServices->addWidget(scroll);
 
-    // ---- Image de fond de la page Services ----
-    // QScrollArea::setWidget() active l'auto-remplissage du widget : on le désactive,
-    // sinon la couleur unie recouvre l'image.
     scroll->setObjectName("scrollFondService");
     scroll->setStyleSheet("QScrollArea#scrollFondService{background:transparent; border:none;}");
     scroll->viewport()->setAutoFillBackground(false);
     scroll->viewport()->setObjectName("vpFondService");
     scroll->viewport()->setStyleSheet("QWidget#vpFondService{background:transparent;}");
     ui->contenuServices->setAutoFillBackground(false);
-    // Le .ui donnait à contenuServices "background-color:#F5F1E8;" SANS sélecteur : cette règle
-    // s'applique à tous les widgets de la page et cache l'image. On la remplace par des règles ciblées :
-    // fond transparent, étiquettes transparentes, champs de saisie gardant leur crème d'origine.
     ui->contenuServices->setStyleSheet(
         "QWidget#contenuServices{background:transparent;}"
         "QLabel{background:transparent;}"
-        // champs de saisie : même présentation que dans les autres modules
         "QDateEdit, QAbstractSpinBox{background:#FFFFFF; border:1px solid #CDBF9F; border-radius:7px;"
         "  padding:6px 10px; color:#1F3A4D; font-size:10pt;}"
         "QDateEdit:focus, QAbstractSpinBox:focus{border:1px solid #B39B6A;}"
@@ -1901,10 +1781,8 @@ void MainWindow::setupLayout()
     const QPixmap fond = chargerFondService();
     qDebug() << "Fond Services : image" << (fond.isNull() ? "INTROUVABLE (verifier le .qrc)" : "OK");
     if (!fond.isNull())
-        new FondImage(ui->contenuServices, fond, 45, 3, 30);    // voile léger 45 / flou 3 / couleurs adoucies 30 %
+        new FondImage(ui->contenuServices, fond, 45, 3, 30);
 
-    // ---- Style "vitrine" : cartes translucides + boutons en pilule, la photo reste visible autour ----
-    // cartes crème (même présentation que les cartes du module Employés)
     ui->frameDetails->setAutoFillBackground(false);
     ui->frameDetails->setStyleSheet("QGroupBox#frameDetails{background:#FFFDF9; border:1px solid #EADFD0;"
                                     " border-radius:14px; margin-top:0; padding-top:0;}");
@@ -1915,13 +1793,10 @@ void MainWindow::setupLayout()
     applyResponsive();
 }
 
-// ---------- Adaptation selon la largeur de la fenêtre ----------
 void MainWindow::resizeEvent(QResizeEvent *e)
 {
     QMainWindow::resizeEvent(e);
     applyResponsive();
-    // fenêtre peu haute : les statistiques annuelles cèdent la place pour que la fiche reste entière,
-    // sans défilement de la page
     if (ui && ui->frameStats) ui->frameStats->setVisible(m_layoutState == 2 || height() >= 725);
 }
 
@@ -1929,14 +1804,11 @@ void MainWindow::applyResponsive()
 {
     if (!colDetails || !m_content) return;
 
-    // 0 = large (plein écran), 1 = compact, 2 = très étroit (fiche sous le tableau)
     const int w = width();
     const int state = (w < 1150) ? 2 : (w < 1450) ? 1 : 0;
     if (state == m_layoutState) return;
     m_layoutState = state;
 
-    // titre identique à celui des autres modules à toutes les largeurs : Playfair Display gras 20 pt, marine,
-    // sous-titre toujours visible (la carte s'étend sur toute la largeur de la colonne)
     lblSousTitre->setVisible(true);
     ui->lblTitle->setStyleSheet("font-family:'Playfair Display'; font-size:20pt; font-weight:bold;"
                                 " color:#1F3A4D; background:transparent; border:none;");
@@ -1961,8 +1833,6 @@ void MainWindow::applyResponsive()
     }
 }
 
-// ---------- Détection des conflits de dates ----------
-// Un service "Terminé" libère l'article : il n'entre pas en conflit.
 QVector<int> MainWindow::trouverConflits(const Service &s, int ignore) const
 {
     QVector<int> res;
@@ -1997,7 +1867,6 @@ void MainWindow::verifierConflit()
     lblConflit->show();
 }
 
-// ---------- Planning intelligent : calendrier coloré + conflits ----------
 static QColor statutColor(const QString &st)
 {
     if (st == "En retard") return QColor("#8B1E2D");
@@ -2006,8 +1875,6 @@ static QColor statutColor(const QString &st)
     return QColor("#8A8375");
 }
 
-// Calendrier qui dessine, sous chaque jour, un point coloré par service actif
-// et encadre en rouge les jours où un même article est engagé deux fois.
 class PlanningCalendar : public QCalendarWidget
 {
 public:
@@ -2041,7 +1908,7 @@ protected:
 
 void MainWindow::onPlanning()
 {
-    QDialog dlg(ui->PServices);   // garde la feuille de style de la page Services
+    QDialog dlg(ui->PServices);
     dlg.setWindowTitle("Planning intelligent des services");
     dlg.setStyleSheet("QDialog{background:#F5F1E8;}");
     dlg.resize(1000, 720);
@@ -2054,7 +1921,6 @@ void MainWindow::onPlanning()
     cal->setGridVisible(true);
     cal->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    // couleurs de l'interface (beige / bleu marine / bordeaux) à la place du fond sombre
     cal->setStyleSheet(
         "QCalendarWidget{background:#FBF8F1;}"
         "QCalendarWidget QWidget#qt_calendar_navigationbar{background:#1F3A4D; min-height:38px;}"
@@ -2070,7 +1936,6 @@ void MainWindow::onPlanning()
         "                         selection-background-color:#8B1E2D; selection-color:white;"
         "                         gridline-color:#EADFD0; outline:0;}"
         "QCalendarWidget QAbstractItemView:disabled{color:#BDB5A2;}");
-    // flèches de navigation aux couleurs de la charte (les icônes vertes par défaut sont remplacées)
     for (const char *nom : {"qt_calendar_prevmonth", "qt_calendar_nextmonth"})
         if (auto *fl = cal->findChild<QToolButton *>(nom)) {
             fl->setIcon(QIcon());
@@ -2078,22 +1943,21 @@ void MainWindow::onPlanning()
             fl->setStyleSheet("QToolButton{font-size:26px; font-weight:bold; padding:0 14px;}");
         }
     {
-        QTextCharFormat entete;                         // lun. mar. mer. ...
+        QTextCharFormat entete;
         entete.setBackground(QColor("#EFE6D6"));
         entete.setForeground(QColor("#1F3A4D"));
         entete.setFontWeight(QFont::Bold);
         cal->setHeaderTextFormat(entete);
-        QTextCharFormat semaine;                        // jours de semaine
+        QTextCharFormat semaine;
         semaine.setForeground(QColor("#1F3A4D"));
         for (Qt::DayOfWeek j : {Qt::Monday, Qt::Tuesday, Qt::Wednesday, Qt::Thursday, Qt::Friday})
             cal->setWeekdayTextFormat(j, semaine);
-        QTextCharFormat weekend;                        // samedi, dimanche
+        QTextCharFormat weekend;
         weekend.setForeground(QColor("#8B1E2D"));
         cal->setWeekdayTextFormat(Qt::Saturday, weekend);
         cal->setWeekdayTextFormat(Qt::Sunday, weekend);
     }
 
-    // 1) un point coloré par service actif, chaque jour
     for (const Service &sv : std::as_const(m_services)) {
         if (!sv.debut.isValid() || !sv.fin.isValid()) continue;
         int garde = 0;
@@ -2101,7 +1965,6 @@ void MainWindow::onPlanning()
             cal->points[d].append(statutColor(sv.statut));
     }
 
-    // 2) conflits : même article, deux services non terminés qui se chevauchent
     QStringList resumes;
     QDate premier;
     for (int i = 0; i < m_services.size(); ++i)
@@ -2120,7 +1983,6 @@ void MainWindow::onPlanning()
                                 qMax(a.fin, b.fin).addDays(1).toString("dd/MM/yyyy"));
         }
 
-    // panneau de droite
     auto *banner = new QLabel;
     banner->setWordWrap(true);
     if (resumes.isEmpty()) {
@@ -2154,7 +2016,6 @@ void MainWindow::onPlanning()
     btnFermer->setCursor(Qt::PointingHandCursor);
     connect(btnFermer, &QPushButton::clicked, &dlg, &QDialog::accept);
 
-    // liste des services du jour sélectionné
     auto refresh = [this, cal, liste, titreListe]() {
         const QDate d = cal->selectedDate();
         titreListe->setText("Services du " + QLocale(QLocale::French).toString(d, "dddd d MMMM yyyy"));
@@ -2183,7 +2044,6 @@ void MainWindow::onPlanning()
     };
     connect(cal, &QCalendarWidget::selectionChanged, &dlg, refresh);
 
-    // ---- charge des employés : une jauge par employé pour le jour sélectionné ----
     const QStringList employesPlanning = Service::listerEmployes();
     auto *titreCharge = new QLabel;
     titreCharge->setStyleSheet("font-family:'Playfair Display'; font-size:12pt; font-weight:bold; color:#1F3A4D;");
@@ -2258,7 +2118,6 @@ void MainWindow::onPlanning()
     };
     connect(cal, &QCalendarWidget::selectionChanged, &dlg, majCharge);
 
-    // double-clic : ouvrir le service dans le tableau principal
     connect(liste, &QListWidget::itemDoubleClicked, &dlg, [this, &dlg](QListWidgetItem *it) {
         if (!it->data(Qt::UserRole).isValid()) return;
         ui->tableServices->selectRow(it->data(Qt::UserRole).toInt());
@@ -2281,14 +2140,12 @@ void MainWindow::onPlanning()
     side->addWidget(btnFermer);
     root->addLayout(side, 2);
 
-    // on ouvre directement sur le premier conflit, sinon sur aujourd'hui
     cal->setSelectedDate(premier.isValid() ? premier : QDate::currentDate());
     refresh();
     majCharge();
     dlg.exec();
 }
 
-// ---------- Barre d'état ----------
 void MainWindow::setupStatusBar()
 {
     statusBar()->showMessage("Base Oracle : connectée   ·   Rôle : Responsable des services");
@@ -2297,13 +2154,10 @@ void MainWindow::setupStatusBar()
     statusBar()->addPermanentWidget(l);
 }
 
-// ---------- Export PDF, reçu, rappels ----------
-// Feuille de style commune (aperçu + PDF) : texte toujours foncé, jamais hérité du thème sombre
 static const char *kStyleFacture =
     "body, p, td, th, div { color:#1F3A4D; font-family:'Lato', 'Segoe UI', Arial, sans-serif; font-size:10.5pt; }"
     "h1, h2, h3 { margin:0; }";
 
-// Une facture (une par service). 'saut' = nouvelle page avant la facture.
 static QString htmlFacture(const Service &s, bool saut)
 {
     const auto esc = [](const QString &t) { return t.isEmpty() ? QString("—") : t.toHtmlEscaped(); };
@@ -2315,10 +2169,8 @@ static QString htmlFacture(const Service &s, bool saut)
     QString h;
     if (saut) h += "<div style='page-break-before:always;'>&nbsp;</div>";
 
-    // cadre beige autour de la facture
     h += QString("<table width='100%' cellspacing='0' cellpadding='16' bgcolor='%1'><tr><td>").arg(beige);
 
-    // ---- bandeau d'en-tête ----
     h += QString("<table width='100%' cellspacing='0' cellpadding='14' bgcolor='%1'><tr>"
                  "<td valign='middle'><span style='color:white; font-size:18pt; font-weight:bold;'>Atelier Vintage Couture</span><br>"
                  "<span style='color:#DCCFB0; font-size:9pt; letter-spacing:2px;'>ÉLÉGANCE &amp; TRADITION</span></td>"
@@ -2328,7 +2180,6 @@ static QString htmlFacture(const Service &s, bool saut)
 
     h += "<br>";
 
-    // ---- informations : client / facture ----
     h += QString("<table width='100%' cellspacing='0' cellpadding='0'><tr>"
                  "<td width='49%' valign='top'>"
                  "<table width='100%' cellspacing='0' cellpadding='10' bgcolor='%1'><tr><td>"
@@ -2345,7 +2196,6 @@ static QString htmlFacture(const Service &s, bool saut)
 
     h += "<br>";
 
-    // ---- lignes de la facture ----
     h += QString("<table width='100%' cellspacing='0' cellpadding='9' bgcolor='%1'>"
                  "<tr bgcolor='%2'>"
                  "<th align='left'><span style='color:white;'>Désignation</span></th>"
@@ -2362,7 +2212,6 @@ static QString htmlFacture(const Service &s, bool saut)
 
     h += "<br>";
 
-    // ---- totaux (alignés à droite) ----
     h += QString("<table width='100%' cellspacing='0' cellpadding='0'><tr><td width='50%'></td><td width='50%'>"
                  "<table width='100%' cellspacing='0' cellpadding='8' bgcolor='%1'>"
                  "<tr><td>Total</td><td align='right'><b>%2</b></td></tr>"
@@ -2374,7 +2223,6 @@ static QString htmlFacture(const Service &s, bool saut)
 
     h += "<br>";
 
-    // ---- état du paiement + pied de page ----
     h += QString("<table width='100%' cellspacing='0' cellpadding='10' bgcolor='%1'><tr>"
                  "<td><b>État du paiement :</b> <span style='color:%2; font-weight:bold;'>%3</span></td>"
                  "<td align='right'><span style='color:%4;'>Merci de votre confiance.</span></td></tr></table>")
@@ -2384,11 +2232,9 @@ static QString htmlFacture(const Service &s, bool saut)
     return h;
 }
 
-// Export PDF : affiche d'abord les factures (une par service) dans une fenêtre d'aperçu aux couleurs
-// de l'interface ; le bouton "Enregistrer en PDF" crée ensuite le fichier.
 void MainWindow::exportPdf()
 {
-    QVector<int> lignes;                     // services visibles dans le tableau (filtre de recherche respecté)
+    QVector<int> lignes;
     for (int r = 0; r < ui->tableServices->rowCount() && r < m_services.size(); ++r)
         if (!ui->tableServices->isRowHidden(r))
             lignes << r;
@@ -2401,7 +2247,6 @@ void MainWindow::exportPdf()
     for (int i = 0; i < lignes.size(); ++i)
         html += htmlFacture(m_services[lignes[i]], i > 0);
 
-    // ---- fenêtre d'aperçu (fond beige comme l'interface) ----
     QDialog dlg(this);
     dlg.setWindowTitle("Aperçu — factures des services");
     dlg.setStyleSheet("QDialog{background:#F5F1E8;}");
@@ -2492,7 +2337,6 @@ void MainWindow::genererRecu()
 
 void MainWindow::envoyerRappels()
 {
-    // services en retard ayant un client lie
     QVector<Service> aEnvoyer;
     for (const Service &s : std::as_const(m_services))
         if (s.statut == "En retard" && s.idClient > 0)
@@ -2535,10 +2379,9 @@ void MainWindow::envoyerRappels()
     QMessageBox::information(this, "Rappels", msg);
 }
 
-// ---------- Ajouter / Modifier / Supprimer ----------
 void MainWindow::onAjouter()
 {
-    Service s;               // id vide : l'ID Oracle est généré à l'enregistrement
+    Service s;
     s.type    = "Location";
     s.employe = cmbEmploye->itemText(0);
     s.debut   = QDate::currentDate();
@@ -2574,7 +2417,6 @@ void MainWindow::onSupprimer()
         QMessageBox::information(this, "Supprimer", "Sélectionnez d'abord un service dans le tableau.");
         return;
     }
-    // Un service encore rattaché à des employés ou des articles ne peut pas être supprimé (Oracle l'interdit)
     {
         const QString idSvc = m_services[m_current].id;
         int nbEmp = 0, nbArt = 0;
@@ -2593,7 +2435,6 @@ void MainWindow::onSupprimer()
     if (QMessageBox::question(this, "Supprimer", "Supprimer ce service ?") != QMessageBox::Yes)
         return;
 
-    // Base d'abord (un service jamais enregistré n'a pas d'ID : rien à supprimer dans Oracle)
     const QString id = m_services[m_current].id;
     if (!id.isEmpty()) {
         Service svc;
@@ -2621,13 +2462,7 @@ void MainWindow::onSupprimer()
 }
 // === FIN MODULE SERVICE ===
 
-
-// ====================================================================================
 // === MODULE EMPLOYE ===
-// ====================================================================================
-// Note : plus aucune requete SQL ni acces direct a la base dans cette classe (Vue) --
-// tout est delegue aux classes Modele Employe / PosteTravail, cf. consigne de l'atelier
-// CRUD du tuteur ("Aucune requete SQL... en dehors de la classe C++").
 
 void MainWindow::initialiserModuleEmploye()
 {
@@ -2648,20 +2483,16 @@ void MainWindow::initialiserModuleEmploye()
 
     ui->champMotDePasse->setEchoMode(QLineEdit::Password);
 
-    // 7e colonne : presence (Present / Absent), mise a jour a chaque passage de badge. Creee avant
-    // le premier chargement, sinon actualiserTableauEmployes() ecrirait hors du tableau.
     ui->tableEmployes->setColumnCount(7);
     ui->tableEmployes->setHorizontalHeaderItem(6, new QTableWidgetItem("Présence"));
 
     viderFormulaireEmploye();
-    chargerEmployesDepuisBase(); // charge les employes existants depuis Oracle (construit aussi le graphique)
+    chargerEmployesDepuisBase();
 
-    // Plan de l'atelier : un seul tableau de bord, en lecture seule pour le gerant, avec
-    // "Prendre / Liberer mon poste" pour les autres employes.
     m_planPostesGerant = new PlanPostes(false);
-    m_planPostesGerant->setDefilementInterne(false); // la page Gerant defile deja en entier
+    m_planPostesGerant->setDefilementInterne(false);
     m_planPostesEmploye = new PlanPostes(true);
-    m_planPostesEmploye->setDefilementInterne(false); // pas de defilement : le plan prend la hauteur de ses cartes
+    m_planPostesEmploye->setDefilementInterne(false);
     connect(m_planPostesEmploye, &PlanPostes::changerPosteDemande, this, &MainWindow::changerMonPosteTravail);
     adapterMiseEnPageEmploye();
     configurerFormulaireEmploye();
@@ -2671,18 +2502,12 @@ void MainWindow::initialiserModuleEmploye()
     remplirComboPostesTravail();
     construirePlanDisponibilitePostes();
 
-    // Plusieurs instances de l'application (un employe par poste) partagent la meme base :
-    // le plan se met a jour tout seul toutes les 15 s, en plus du rafraichissement fait
-    // juste apres chaque ajout/modification/suppression locale. Parente a "this" : le timer
-    // est detruit avec la fenetre.
     m_timerPostes = new QTimer(this);
     m_timerPostes->setInterval(15000);
     connect(m_timerPostes, &QTimer::timeout, this, &MainWindow::rafraichirPostesTravail);
     m_timerPostes->start();
 
     ui->tableEmployes->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    // Statut et Presence ne contiennent qu'un mot : elles gardent leur largeur, les autres colonnes
-    // se partagent le reste (sinon "Telephone" est coupe quand la fenetre est etroite).
     ui->tableEmployes->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
     ui->tableEmployes->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
 
@@ -2691,15 +2516,11 @@ void MainWindow::initialiserModuleEmploye()
 
 void MainWindow::appliquerRestrictionsSelonPosteEmploye()
 {
-    // 2 pages dans "SMEmpl" :
-    //  - index 0 ("pageGestionEmpl") : gestion complete des employes -> reservee au Gerant
-    //  - index 1 ("pageEspaceEmpl") : espace personnel generique (Couturier, Vendeur, Styliste)
     const QString poste = m_employeConnecte.poste();
 
     const bool estGerant = poste.compare("Gérant", Qt::CaseInsensitive) == 0
                             || poste.compare("Gerant", Qt::CaseInsensitive) == 0;
 
-    // Affiche dans la barre laterale, pour tout le monde (remplace le "Mouna Ayari" fige du .ui)
     ui->labelUtilisateurEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
     if (m_lblRoleEmpl)
         m_lblRoleEmpl->setText(poste);
@@ -2712,8 +2533,6 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
         return;
     }
 
-    // Couturier / Vendeur / Styliste : espace personnel generique.
-    // Seul le Gerant peut aller vers les autres modules : on masque ces boutons du menu lateral.
     ui->navArticlesEmpl->hide();
     ui->navServicesEmpl->hide();
     ui->navClientsEmpl->hide();
@@ -2724,10 +2543,6 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
     if (auto *sous = ui->PEmpl->findChild<QLabel *>("sousTitreEmpl"))
         sous->setText("Votre profil, vos documents RH et vos statistiques");
 
-    // "Mon profil" : affichage en lecture seule des infos de l'employe connecte. On
-    // s'assure que son poste exact est bien dans la liste du combo avant de le
-    // selectionner (la liste pre-remplie dans le .ui peut differer legerement,
-    // ex. anciennes donnees "Couturier").
     ui->lineProfilNomEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
     ui->lineProfilNomEmpl->setReadOnly(true);
     if (ui->comboProfilPosteEmpl->findText(poste) < 0)
@@ -2740,7 +2555,6 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
     ui->lineProfilTelEmpl->setText(m_employeConnecte.telephone());
     ui->lineProfilTelEmpl->setReadOnly(true);
 
-    // Mes documents RH : conge par defaut du lendemain a +4 jours.
     ui->dateDebutConge->setMinimumDate(QDate::currentDate());
     ui->dateDebutConge->setDate(QDate::currentDate().addDays(1));
     ui->dateFinConge->setMinimumDate(QDate::currentDate());
@@ -2751,10 +2565,8 @@ void MainWindow::appliquerRestrictionsSelonPosteEmploye()
 
 void MainWindow::construireGraphiqueStatistiquesEmploye()
 {
-    // Repartition des employes par poste (role), calculee sur la liste chargee depuis la
-    // table EMPLOYE : une part par poste autorise, dans l'ordre des postes de la base.
     if (!m_repartition)
-        return;   // la page n'est pas encore construite (constructeur) : adapterMiseEnPageEmploye() le rappelle
+        return;
 
     QMap<QString, int> nombreParPoste;
     for (const Employe &e : m_employes)
@@ -2763,7 +2575,7 @@ void MainWindow::construireGraphiqueStatistiquesEmploye()
     QList<QPair<QString, int>> parts;
     for (const QString &poste : Employe::postes())
         parts.append({poste, nombreParPoste.take(poste)});
-    for (auto it = nombreParPoste.constBegin(); it != nombreParPoste.constEnd(); ++it)   // ancienne valeur hors liste
+    for (auto it = nombreParPoste.constBegin(); it != nombreParPoste.constEnd(); ++it)
         parts.append({it.key().isEmpty() ? QString("Non renseigné") : it.key(), it.value()});
     m_repartition->setDonnees(parts);
 }
@@ -2794,7 +2606,6 @@ void MainWindow::actualiserTableauEmployes()
         ui->tableEmployes->setItem(row, 4, new QTableWidgetItem(e.telephone()));
         ui->tableEmployes->setItem(row, 5, new QTableWidgetItem(e.statut()));
 
-        // presence : vide tant que la base n'a pas les colonnes de badge
         auto *presence = new QTableWidgetItem(e.presence() == "Present" ? "Présent"
                                               : e.presence() == "Absent" ? "Absent" : QString());
         presence->setForeground(e.presence() == "Present" ? QColor("#2E7D32") : QColor("#5F707D"));
@@ -2808,9 +2619,9 @@ void MainWindow::viderFormulaireEmploye()
 {
     ui->champNom->clear();
     ui->champPrenom->clear();
-    ui->comboPoste->setCurrentIndex(-1);   // "Choisir..." : rien n'est choisi au depart
+    ui->comboPoste->setCurrentIndex(-1);
     ui->comboStatut->setCurrentIndex(-1);
-    ui->comboPosteTravail->setCurrentIndex(0); // "Aucun"
+    ui->comboPosteTravail->setCurrentIndex(0);
     if (m_comboServiceEmploye)
         m_comboServiceEmploye->setCurrentIndex(-1);
     ui->champEmail->clear();
@@ -2820,8 +2631,6 @@ void MainWindow::viderFormulaireEmploye()
     m_modeModificationEmploye = false;
     ui->tableEmployes->clearSelection();
 
-    // formulaire vierge : pas de message d'erreur affiche, mais Enregistrer reste desactive
-    // tant que les champs obligatoires ne sont pas remplis
     if (m_validationEmploye) {
         m_validationEmploye->effacerMessages();
         m_validationEmploye->evaluer();
@@ -2832,17 +2641,17 @@ void MainWindow::chargerFormulaireDepuisEmploye(const Employe &e)
 {
     ui->champNom->setText(e.nom());
     ui->champPrenom->setText(e.prenom());
-    ui->comboPoste->setCurrentIndex(ui->comboPoste->findData(e.poste()));     // -1 si valeur inconnue
+    ui->comboPoste->setCurrentIndex(ui->comboPoste->findData(e.poste()));
     ui->comboStatut->setCurrentIndex(ui->comboStatut->findData(e.statut()));
     const int indexPoste = ui->comboPosteTravail->findData(e.posteTravail());
     ui->comboPosteTravail->setCurrentIndex(indexPoste >= 0 ? indexPoste : 0);
     m_comboServiceEmploye->setCurrentIndex(m_comboServiceEmploye->findData(QString::number(e.idService())));
     ui->champEmail->setText(e.email());
     ui->champTelephone->setText(e.telephone());
-    ui->champMotDePasse->clear(); // on ne réaffiche jamais un mot de passe existant
+    ui->champMotDePasse->clear();
 }
 
-void MainWindow::onLigneEmployeSelectionnee(int row, int /*column*/)
+void MainWindow::onLigneEmployeSelectionnee(int row, int )
 {
     m_ligneEmployeSelectionnee = row;
 }
@@ -2860,8 +2669,8 @@ void MainWindow::onModifierEmployeClicked()
         return;
     }
     chargerFormulaireDepuisEmploye(m_employes.at(m_ligneEmployeSelectionnee));
-    m_modeModificationEmploye = true;   // le mot de passe devient facultatif (vide = on garde l'ancien)
-    m_validationEmploye->revalider();   // signale tout de suite une ancienne donnee devenue invalide
+    m_modeModificationEmploye = true;
+    m_validationEmploye->revalider();
 }
 
 void MainWindow::onSupprimerEmployeClicked()
@@ -2884,15 +2693,12 @@ void MainWindow::onSupprimerEmployeClicked()
     }
 
     chargerEmployesDepuisBase();
-    rafraichirPostesTravail(); // un employe supprime libere son poste
+    rafraichirPostesTravail();
     viderFormulaireEmploye();
 }
 
 void MainWindow::onEnregistrerEmployeClicked()
 {
-    // Normalement le bouton est desactive tant que la fiche est invalide ; on revalide quand
-    // meme (touche Entree, etat change entre-temps) et on place le curseur sur le premier
-    // champ en erreur.
     if (!m_validationEmploye->revalider()) {
         if (QWidget *fautif = m_validationEmploye->premierEnErreur())
             fautif->setFocus();
@@ -2905,21 +2711,19 @@ void MainWindow::onEnregistrerEmployeClicked()
     const QString statut = ui->comboStatut->currentData().toString();
     const QString email = ui->champEmail->text().trimmed();
     const QString telephone = ui->champTelephone->text().trimmed();
-    const QString motDePasse = ui->champMotDePasse->text(); // en clair : Employe se charge du hachage
-    const QString posteTravail = ui->comboPosteTravail->currentData().toString(); // "" = "Aucun"
-    const int idService = m_comboServiceEmploye->currentData().toString().toInt();       // 0 = rien de choisi
+    const QString motDePasse = ui->champMotDePasse->text();
+    const QString posteTravail = ui->comboPosteTravail->currentData().toString();
+    const int idService = m_comboServiceEmploye->currentData().toString().toInt();
 
     QString erreur;
-    QString champ;   // champ concerne par l'erreur, quand le Modele le sait
+    QString champ;
     bool succes;
 
     if (m_modeModificationEmploye && m_ligneEmployeSelectionnee >= 0 && m_ligneEmployeSelectionnee < m_employes.size()) {
-        // --- MODIFICATION d'un employe existant (UPDATE) ---
         int id = m_employes.at(m_ligneEmployeSelectionnee).id();
         Employe e(id, nom, prenom, poste, email, telephone, statut, motDePasse, posteTravail, idService);
         succes = e.modifier(&erreur, &champ);
     } else {
-        // --- AJOUT d'un nouvel employe (INSERT), l'ID vient de la sequence Oracle ---
         Employe e(-1, nom, prenom, poste, email, telephone, statut, motDePasse, posteTravail, idService);
         succes = e.ajouter(&erreur, &champ);
     }
@@ -2929,15 +2733,13 @@ void MainWindow::onEnregistrerEmployeClicked()
         return;
     }
 
-    chargerEmployesDepuisBase(); // on recharge tout depuis Oracle pour rester synchronise
-    rafraichirPostesTravail();   // l'affectation a pu changer le plan
+    chargerEmployesDepuisBase();
+    rafraichirPostesTravail();
     viderFormulaireEmploye();
 }
 
 void MainWindow::afficherErreurModeleEmploye(const QString &champ, const QString &message)
 {
-    // Le Modele renvoie un message lisible (jamais d'erreur Oracle brute) et, s'il le sait, le
-    // champ concerne : on l'affiche sous ce champ plutot que dans une fenetre.
     QWidget *cible = nullptr;
     if (champ == "nom")               cible = ui->champNom;
     else if (champ == "prenom")       cible = ui->champPrenom;
@@ -2959,32 +2761,27 @@ void MainWindow::afficherErreurModeleEmploye(const QString &champ, const QString
 
 void MainWindow::configurerFormulaireEmploye()
 {
-    // Longueurs alignees sur les colonnes de la table EMPLOYE
     ui->champNom->setMaxLength(100);
     ui->champPrenom->setMaxLength(100);
     ui->champEmail->setMaxLength(100);
     ui->champTelephone->setMaxLength(8);
     ui->champMotDePasse->setMaxLength(100);
 
-    // Listes : valeurs exactement egales aux contraintes CHECK de la base ; rien n'est
-    // choisi au depart ("Choisir...").
     ui->comboPoste->clear();
     for (const QString &poste : Employe::postes())
         ui->comboPoste->addItem(poste, poste);
     ui->comboStatut->clear();
     ui->comboStatut->addItem("Actif", "Actif");
     ui->comboStatut->addItem("Inactif", "Inactif");
-    ui->comboStatut->addItem("Congé", "Conge");   // affiche avec accent, enregistre sans (comme le CHECK)
+    ui->comboStatut->addItem("Congé", "Conge");
     ui->comboPoste->setPlaceholderText("Choisir...");
     ui->comboStatut->setPlaceholderText("Choisir...");
 
     m_validationEmploye = new ValidationFormulaire(this);
 
-    // Les regles vivent dans le Modele (Employe::...Valide) : la Vue les branche seulement.
     m_validationEmploye->attacherChamp(ui->champNom, [](const QString &v, QString *e) { return Employe::nomValide(v, e); });
     m_validationEmploye->attacherChamp(ui->champPrenom, [](const QString &v, QString *e) { return Employe::prenomValide(v, e); });
 
-    // chaque liste a sa propre cellule : son message se place juste sous elle
     QLabel *erreurPoste = ValidationFormulaire::creerEtiquette(ui->groupFiche);
     QLabel *erreurStatut = ValidationFormulaire::creerEtiquette(ui->groupFiche);
     ValidationFormulaire::placerSous(ui->comboPoste, erreurPoste);
@@ -3005,12 +2802,10 @@ void MainWindow::configurerFormulaireEmploye()
     ValidationFormulaire::placerSous(ui->comboPosteTravail, erreurPosteTravail);
     m_validationEmploye->attacherCombo(ui->comboPosteTravail, [](const QString &v, QString *e) { return Employe::posteTravailValide(v, e); }, erreurPosteTravail);
 
-    // en modification, un mot de passe vide est accepte (on garde l'ancien)
     m_validationEmploye->attacherChamp(ui->champMotDePasse, [this](const QString &v, QString *e) {
         return Employe::motDePasseValide(v, e, !m_modeModificationEmploye);
     });
 
-    // Enregistrer n'est actif que lorsque tous les champs sont valides
     connect(m_validationEmploye, &ValidationFormulaire::etatChange, ui->btnEnregistrerEmploye, &QPushButton::setEnabled);
     viderFormulaireEmploye();
 }
@@ -3022,7 +2817,7 @@ void MainWindow::onAnnulerEmployeClicked()
 
 void MainWindow::onRechercheEmployeChanged(const QString &texte)
 {
-    QString type = ui->comboTriEmploye->currentText(); // "Nom" ou "Poste"
+    QString type = ui->comboTriEmploye->currentText();
     int colonne = (type == "Poste") ? 2 : 0;
     for (int row = 0; row < ui->tableEmployes->rowCount(); ++row) {
         auto *item = ui->tableEmployes->item(row, colonne);
@@ -3031,29 +2826,16 @@ void MainWindow::onRechercheEmployeChanged(const QString &texte)
     }
 }
 
-// --- Plan de disponibilite des postes de travail ---------------------------------
-//
-// Nouvelle fonctionnalite : chaque poste de travail (table POSTE_TRAVAIL) est libre
-// ou occupe selon qu'un employe a ce moment-la son EMPLOYE.POSTE_TRAVAIL egal a ce poste
-// dessus (contrainte UNIQUE cote base : un poste ne peut avoir qu'un seul occupant a
-// la fois). Reutilise l'emplacement et le groupBox de l'ancienne "File d'attente
-// intelligente" (retiree sur demande de la prof, jugee trop basique).
-
 void MainWindow::chargerPostesTravailDepuisBase()
 {
-    // Les 6 postes sont une liste fixe (PosteTravail::tous()) ; seule la table EMPLOYE dit
-    // qui occupe quoi : un poste absent de ce resultat est libre.
     QString erreur;
     m_occupants = Employe::occupantsParPoste(&erreur);
     if (!erreur.isEmpty() && !m_erreurPostesSignalee) {
-        m_erreurPostesSignalee = true; // le timer rappelle cette methode : un seul avertissement
+        m_erreurPostesSignalee = true;
         QMessageBox::warning(this, "Postes de travail",
                               "Impossible de lire les postes de travail : " + erreur);
     }
 
-    // Le poste de l'employe connecte a pu etre change ailleurs (par le gerant, ou depuis
-    // une autre instance de l'application) : on le relit pour que les boutons "Prendre /
-    // Liberer mon poste" restent justes.
     QString monPoste;
     for (auto it = m_occupants.constBegin(); it != m_occupants.constEnd(); ++it) {
         if (it.value().id() == m_employeConnecte.id()) {
@@ -3066,7 +2848,6 @@ void MainWindow::chargerPostesTravailDepuisBase()
 
 void MainWindow::remplirComboServicesEmploye()
 {
-    // La liste vient de la table SERVICE, via le Modele : "ID - TYPE_SERVICE" s'affiche, l'ID est memorise.
     const QString selection = m_comboServiceEmploye->currentData().toString();
     QString erreur;
     QSqlQueryModel *services = Employe::listerServices(&erreur);
@@ -3075,17 +2856,16 @@ void MainWindow::remplirComboServicesEmploye()
     {
         const QString id = services->data(services->index(i, 0)).toString();
         const QString type = services->data(services->index(i, 1)).toString();
-        m_comboServiceEmploye->addItem(id + " - " + type, id);   // affiche "1 - Nettoyage", memorise l'ID
+        m_comboServiceEmploye->addItem(id + " - " + type, id);
     }
     delete services;
-    m_comboServiceEmploye->setCurrentIndex(m_comboServiceEmploye->findData(selection));   // -1 = "Choisir..."
+    m_comboServiceEmploye->setCurrentIndex(m_comboServiceEmploye->findData(selection));
     if (!erreur.isEmpty())
         QMessageBox::warning(this, "Services", "Impossible de lire les services : " + erreur);
 }
 
 void MainWindow::remplirComboPostesTravail()
 {
-    // Conserve la selection en cours (le plan se rafraichit pendant qu'on edite le formulaire).
     const QString selection = ui->comboPosteTravail->currentData().toString();
 
     ui->comboPosteTravail->clear();
@@ -3101,7 +2881,6 @@ void MainWindow::remplirComboPostesTravail()
 
     const int index = ui->comboPosteTravail->findData(selection);
     ui->comboPosteTravail->setCurrentIndex(index >= 0 ? index : 0);
-    // le champ garde la meme largeur que les autres ; la liste deroulante, elle, s'elargit pour montrer le libelle en entier
     ui->comboPosteTravail->view()->setMinimumWidth(ui->comboPosteTravail->view()->sizeHintForColumn(0) + 36);
 }
 
@@ -3114,28 +2893,22 @@ void MainWindow::rafraichirPostesTravail()
 
 void MainWindow::construirePlanDisponibilitePostes()
 {
-    // Les deux tableaux de bord (gerant / employe) recoivent les memes donnees ; PlanPostes
-    // ne reconstruit ses cartes que si quelque chose a change.
     m_planPostesGerant->setDonnees(PosteTravail::tous(), m_occupants, QString());
     m_planPostesEmploye->setDonnees(PosteTravail::tous(), m_occupants, m_employeConnecte.posteTravail());
 }
 
-// Carte de section : fond creme arrondi, titre en Playfair suivi d'un filet dore, puis le contenu.
-// Libelle + champ empiles dans une cellule (le message de validation vient se glisser dessous).
 static QWidget *creerCellule(QLabel *libelle, QWidget *champ)
 {
     auto *cellule = new QWidget();
     auto *v = new QVBoxLayout(cellule);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(4);
-    libelle->setSizePolicy(libelle->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);   // seul le champ s'etire
+    libelle->setSizePolicy(libelle->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
     v->addWidget(libelle);
     v->addWidget(champ);
     return cellule;
 }
 
-// "compact" : marges et titre reduits, pour les cartes qui doivent rester basses.
-// "icone" : pictogramme optionnel affiche a gauche du titre.
 static QFrame *creerCarteSection(const QString &titre, QWidget *contenu, bool compact = false,
                                  const Icone *icone = nullptr)
 {
@@ -3172,10 +2945,6 @@ static QFrame *creerCarteSection(const QString &titre, QWidget *contenu, bool co
 
 void MainWindow::adapterMiseEnPageEmploye()
 {
-    // Le .ui place tout en positions absolues pour une fenetre de 1499 x 872 : trop grand
-    // pour beaucoup d'ecrans (contenu coupe en bas) et avec des vides en plein ecran. On
-    // remplace ces positions par des layouts qui suivent la taille de la fenetre.
-    // (taille minimale de la fenetre : geree par MainWindow)
     ui->menubar->hide();
     ui->PEmpl->setAutoFillBackground(false);
     ui->PEmpl->setStyleSheet(ui->PEmpl->styleSheet() +
@@ -3199,7 +2968,6 @@ void MainWindow::adapterMiseEnPageEmploye()
                             m_employeConnecte.prenom() + " " + m_employeConnecte.nom(),
                             m_employeConnecte.poste());
 
-    // --- fenetre : barre laterale a gauche, titre + pages a droite ---
     auto *principal = new QHBoxLayout(ui->PEmpl);
     principal->setContentsMargins(0, 0, 0, 0);
     principal->setSpacing(0);
@@ -3207,7 +2975,6 @@ void MainWindow::adapterMiseEnPageEmploye()
     auto *droite = new QVBoxLayout(zoneDroite);
     droite->setContentsMargins(28, 22, 28, 18);
     droite->setSpacing(10);
-    // titre de page : carte crème (titre + sous-titre), comme dans Clients, Événements et Articles
     auto *carteTitre = new QFrame;
     carteTitre->setObjectName("carteTitreEmpl");
     carteTitre->setStyleSheet("QFrame#carteTitreEmpl { background:#FFFDF9; border:1px solid #EADFD0; border-radius:14px; }"
@@ -3232,8 +2999,6 @@ void MainWindow::adapterMiseEnPageEmploye()
     principal->addWidget(ui->sidebarEmpl);
     principal->addWidget(zoneDroite, 1);
 
-    // --- page Gerant : cartes "Gestion des employes" / "Statistiques" a gauche, fiche a droite,
-    // plan de l'atelier compact en bas ; la page defile verticalement si l'ecran est petit ---
     auto *defilement = new QScrollArea(ui->pageGestionEmpl);
     defilement->setWidgetResizable(true);
     defilement->setFrameShape(QFrame::NoFrame);
@@ -3246,10 +3011,8 @@ void MainWindow::adapterMiseEnPageEmploye()
     lPage->setContentsMargins(0, 0, 0, 0);
     lPage->addWidget(defilement);
 
-    // loupe dans le champ de recherche
     ui->champRecherche->addAction(QIcon(pixmapIcone(Icone::Loupe, QColor("#5F707D"), 18)), QLineEdit::LeadingPosition);
 
-    // carte 1 : recherche + boutons + tableau
     auto *contenuEmployes = new QWidget();
     auto *lEmployes = new QVBoxLayout(contenuEmployes);
     lEmployes->setContentsMargins(0, 0, 0, 0);
@@ -3281,17 +3044,11 @@ void MainWindow::adapterMiseEnPageEmploye()
     ui->tableEmployes->verticalHeader()->setDefaultSectionSize(34);
     QFrame *carteEmployes = creerCarteSection("Liste des employés", contenuEmployes);
 
-    // carte 2 : repartition par poste (a la place de l'ancien histogramme)
     m_repartition = new RepartitionPostes();
     ui->groupStatistiques->hide();
     const Icone iconeStatistiques = Icone::Repartition;
     QFrame *carteStatistiques = creerCarteSection("Statistiques des employés", m_repartition, true, &iconeStatistiques);
 
-    // carte 3 : fiche employe sur deux colonnes. Chaque champ est range avec son libelle dans
-    // une cellule ; le message de validation vient se glisser sous le champ, dans la cellule.
-    // Le libelle garde sa hauteur (jamais etire) et le champ reste colle en dessous ; l'espace libre de la
-    // ligne est en bas de la cellule. Ainsi les champs d'une meme ligne sont toujours alignes, meme quand
-    // un message de validation apparait sous l'un d'eux, et l'ecart libelle / champ est le meme partout.
     auto cellule = [](QLabel *libelle, QWidget *champ) {
         auto *c = new QWidget();
         auto *v = new QVBoxLayout(c);
@@ -3299,9 +3056,6 @@ void MainWindow::adapterMiseEnPageEmploye()
         v->setSpacing(4);
         libelle->setSizePolicy(libelle->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
         champ->setSizePolicy(champ->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
-        // La largeur d'une cellule ne depend jamais de son contenu : sinon un libelle long dans une liste
-        // (« Poste de couture 1 (occupe : prenom nom) ») elargit toute la colonne et les deux colonnes
-        // deviennent inegales. Les deux colonnes se partagent la largeur a parts egales (setColumnStretch).
         c->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         if (auto *liste = qobject_cast<QComboBox *>(champ)) {
             liste->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -3312,7 +3066,7 @@ void MainWindow::adapterMiseEnPageEmploye()
         v->addStretch(1);
         return c;
     };
-    delete ui->groupFiche->layout();   // l'ancienne pile verticale ; les widgets restent dans le groupe
+    delete ui->groupFiche->layout();
     ui->groupFiche->setTitle(QString());
     ui->groupFiche->setStyleSheet("QGroupBox { border: none; margin: 0; padding: 0; background: transparent; }");
     auto *fiche = new QGridLayout(ui->groupFiche);
@@ -3340,7 +3094,6 @@ void MainWindow::adapterMiseEnPageEmploye()
     ui->btnAnnulerEmploye->setMinimumHeight(40);
     boutons->addWidget(ui->btnEnregistrerEmploye, 1);
     boutons->addWidget(ui->btnAnnulerEmploye, 1);
-    // l'espace libre se repartit entre les lignes de champs ; les boutons restent en bas
     for (int ligne = 0; ligne < 5; ++ligne)
         fiche->setRowStretch(ligne, 1);
     fiche->addLayout(boutons, 5, 0, 1, 2);
@@ -3350,7 +3103,6 @@ void MainWindow::adapterMiseEnPageEmploye()
         champ->setMinimumHeight(38);
     QFrame *carteFiche = creerCarteSection("Fiche employé", ui->groupFiche);
 
-    // plan de l'atelier : version compacte, sur toute la largeur
     m_planPostesGerant->setCompact(true);
 
     auto *grille = new QGridLayout(contenu);
@@ -3364,18 +3116,15 @@ void MainWindow::adapterMiseEnPageEmploye()
     grille->setColumnStretch(0, 3);
     grille->setColumnStretch(1, 2);
     grille->setColumnMinimumWidth(1, 440);
-    grille->setRowStretch(0, 1);   // le tableau prend toute la place libre, les statistiques restent basses
+    grille->setRowStretch(0, 1);
     grille->setRowStretch(1, 0);
     construireGraphiqueStatistiquesEmploye();
 
-    // --- page employe : tout tient a l'ecran, sans defilement. Le plan est compact (une seule
-    // ligne de cartes) et les trois blocs du bas rangent leurs champs par layouts : ils
-    // s'adaptent a la largeur de la fenetre au lieu d'avoir une taille fixe. ---
-    ui->groupFileAttenteEmpl->hide();   // ancienne "File d'attente intelligente", remplacee par le plan
+    ui->groupFileAttenteEmpl->hide();
     m_planPostesEmploye->setCompact(true);
 
     auto neutraliser = [](QGroupBox *groupe) {
-        groupe->setTitle(QString());   // la carte porte le titre
+        groupe->setTitle(QString());
         groupe->setStyleSheet("QGroupBox { border: none; margin: 0; padding: 0; background: transparent; }");
     };
     auto grilleDe = [](QWidget *parent) {
@@ -3386,7 +3135,6 @@ void MainWindow::adapterMiseEnPageEmploye()
         return g;
     };
 
-    // Mon profil : 2 x 2 champs en lecture seule
     neutraliser(ui->groupProfilEmpl);
     auto *profil = grilleDe(ui->groupProfilEmpl);
     profil->addWidget(creerCellule(ui->labelProfilNomEmpl, ui->lineProfilNomEmpl), 0, 0);
@@ -3394,9 +3142,8 @@ void MainWindow::adapterMiseEnPageEmploye()
     profil->addWidget(creerCellule(ui->labelProfilEmailEmpl, ui->lineProfilEmailEmpl), 1, 0, 1, 2);
     profil->addWidget(creerCellule(ui->labelProfilTelEmpl, ui->lineProfilTelEmpl), 2, 0, 1, 2);
 
-    // Mes documents RH : liste, dates, motif, bouton
     neutraliser(ui->groupDocumentsRHEmpl);
-    ui->labelDocumentRHEmpl->hide();   // "Document pre-rempli..." : la liste se suffit a elle-meme
+    ui->labelDocumentRHEmpl->hide();
     auto *documents = grilleDe(ui->groupDocumentsRHEmpl);
     documents->addWidget(ui->comboDocumentRHEmpl, 0, 0, 1, 2);
     documents->addWidget(creerCellule(ui->labelDebutConge, ui->dateDebutConge), 1, 0);
@@ -3404,7 +3151,6 @@ void MainWindow::adapterMiseEnPageEmploye()
     documents->addWidget(ui->champMotifConge, 2, 0, 1, 2);
     documents->addWidget(ui->btnExporterDocument, 3, 0, 1, 2);
 
-    // Mes statistiques : le diagramme araignee remplit la carte
     neutraliser(ui->groupStatistiquesEmployeEmpl);
     if (ui->groupStatistiquesEmployeEmpl->layout())
         ui->groupStatistiquesEmployeEmpl->layout()->setContentsMargins(0, 0, 0, 0);
@@ -3436,8 +3182,8 @@ void MainWindow::adapterMiseEnPageEmploye()
     lEmploye->setColumnStretch(0, 3);
     lEmploye->setColumnStretch(1, 3);
     lEmploye->setColumnStretch(2, 4);
-    lEmploye->setRowStretch(0, 0);   // le plan prend sa hauteur naturelle
-    lEmploye->setRowStretch(1, 1);   // les trois cartes se partagent le reste de la hauteur
+    lEmploye->setRowStretch(0, 0);
+    lEmploye->setRowStretch(1, 1);
 }
 
 void MainWindow::changerMonPosteTravail(const QString &poste)
@@ -3461,7 +3207,6 @@ void MainWindow::construireRadarStatistiques()
     for (int n : parType)
         total += n;
 
-    // Vide l'ancien contenu (au cas ou la methode est rappelee) avant d'ajouter le graphique.
     while (QLayoutItem *item = ui->layoutStatistiquesEmploye->takeAt(0)) {
         delete item->widget();
         delete item;
@@ -3492,7 +3237,7 @@ void MainWindow::onExporterDocumentRHClicked()
     const QString chemin = QFileDialog::getSaveFileName(
         this, "Exporter la demande de congé", QDir::home().filePath(nomFichier), "Documents PDF (*.pdf)");
     if (chemin.isEmpty())
-        return; // annule par l'utilisateur
+        return;
 
     QString erreur;
     if (!DocumentRH::exporterDemandeConge(m_employeConnecte, debut, fin,
@@ -3509,12 +3254,8 @@ void MainWindow::onExporterDocumentRHClicked()
 }
 // === FIN MODULE EMPLOYE ===
 
-
-// ====================================================================================
 // === MODULE CLIENT ===
-// ====================================================================================
 
-// Item qui se trie selon un nombre (stocké dans Qt::UserRole)
 class ItemTri : public QTableWidgetItem
 {
 public:
@@ -3531,7 +3272,7 @@ static int rangNiveau(const QString &niveau)
     const QString n = niveau.trimmed().toLower();
     if (n == "or")     return 3;
     if (n == "argent") return 2;
-    return 1;               // bronze
+    return 1;
 }
 
 static void colorerNiveaux(QTableWidget *t)
@@ -3540,7 +3281,7 @@ static void colorerNiveaux(QTableWidget *t)
         QTableWidgetItem *it = t->item(r, 5);
         if (!it) continue;
         const QString n = it->text().trimmed().toLower();
-        QColor fond("#F4D9C2"), texte("#8A4B1F");                   // bronze
+        QColor fond("#F4D9C2"), texte("#8A4B1F");
         if (n == "or")          { fond = QColor("#F7E3A1"); texte = QColor("#8A6D1F"); }
         else if (n == "argent") { fond = QColor("#E4E7EB"); texte = QColor("#4A5560"); }
         it->setBackground(fond);
@@ -3554,8 +3295,8 @@ void MainWindow::initialiserModuleClient()
     connect(ui->btnDeconnexionClient, &QPushButton::clicked, this, &MainWindow::onDeconnexionClientClicked);
 
     QTableWidget *t = ui->cli_tableWidget;
-    t->verticalHeader()->setVisible(false);                         // enlève les numéros 1, 2, 3
-    t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); // toutes les colonnes tiennent
+    t->verticalHeader()->setVisible(false);
+    t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     t->horizontalHeader()->setHighlightSections(false);
     t->verticalHeader()->setDefaultSectionSize(26);
     t->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -3597,22 +3338,20 @@ void MainWindow::initialiserModuleClient()
     connect(ui->cli_pushButton_3, &QPushButton::clicked,
             this, &MainWindow::onModifierClientClicked);
 
-    // date et heure automatiques
     ui->cli_dateTimeEdit->setDisplayFormat("dd.MM.yyyy HH:mm");
     ui->cli_dateTimeEdit->setDateTime(QDateTime::currentDateTime());
-    ui->cli_dateTimeEdit->setReadOnly(true);                             // l'utilisateur ne la modifie pas
-    ui->cli_dateTimeEdit->setButtonSymbols(QAbstractSpinBox::NoButtons); // enlève les flèches ^ v
+    ui->cli_dateTimeEdit->setReadOnly(true);
+    ui->cli_dateTimeEdit->setButtonSymbols(QAbstractSpinBox::NoButtons);
 
     m_timerHorlogeClient = new QTimer(this);
     connect(m_timerHorlogeClient, &QTimer::timeout, this, [this]() {
         ui->cli_dateTimeEdit->setDateTime(QDateTime::currentDateTime());
     });
-    m_timerHorlogeClient->start(1000);   // mise à jour chaque seconde
+    m_timerHorlogeClient->start(1000);
 
     connect(ui->cli_pushButton_5, &QPushButton::clicked,
             this, &MainWindow::exporterListeClientsPdf);
 
-    // m_diagrammeClient dans le cadre "Répartition"
     m_diagrammeClient = new DiagrammeWidget(ui->cli_groupBox_2);
     m_diagrammeClient->setGeometry(8, 22, ui->cli_groupBox_2->width() - 16,
                            ui->cli_groupBox_2->height() - 30);
@@ -3621,7 +3360,6 @@ void MainWindow::initialiserModuleClient()
     connect(ui->cli_tableWidget, &QTableWidget::currentCellChanged,
             this, [this](int, int, int, int){ majDiagrammeClient(); });
 
-    // couleurs du menu définies directement ici
     m_styleMenuActifClient =
         "QPushButton { background:#8B1E2D; color:#FFFFFF;"
         " border:1px solid #8B1E2D; border-radius:4px; padding:4px; }";
@@ -3644,15 +3382,10 @@ void MainWindow::initialiserModuleClient()
     for (QPushButton *b : m_boutonsMenuClient)
         connect(b, &QPushButton::clicked, this, [this, b]() { activerMenuClient(b); });
 
-    for (QPushButton *b : m_boutonsMenuClient)                       // "Client" actif au démarrage
+    for (QPushButton *b : m_boutonsMenuClient)
         if (b->text().trimmed().toLower() == "client")
             activerMenuClient(b);
 
-    // (les clients sont charges a chaque affichage de la page : voir connecterNavigation)
-
-    // =====================================================================
-    //  NOUVELLE INTERFACE : vrais layouts, occupe toute la fenêtre
-    // =====================================================================
     const QString cadreCarte =
         "#carte { background:#FFFFFF; border:1px solid #D9CFB8; border-radius:8px; }";
     auto carte = [cadreCarte]() {
@@ -3688,7 +3421,6 @@ void MainWindow::initialiserModuleClient()
         "  padding:6px 10px; color:#1F3A4D; }"
         "QLineEdit:focus { border:1px solid #8B1E2D; }";
 
-    // cache les anciens widgets posés à la main dans un conteneur
     auto nettoyer = [](QWidget *conteneur, const QList<QWidget*> &garder) {
         const auto enfants = conteneur->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
         for (QWidget *w : enfants)
@@ -3702,7 +3434,6 @@ void MainWindow::initialiserModuleClient()
     delete ui->cli_groupBox->layout();
     delete ui->cli_groupBox_2->layout();
 
-    // un champ de saisie avec son libellé et son message d'erreur
     auto ajouterChamp = [this, styleChamp](QVBoxLayout *lay, const QString &libelle,
                                            QLineEdit *champ,
                                            std::function<QString(const QString &)> verif) {
@@ -3733,7 +3464,6 @@ void MainWindow::initialiserModuleClient()
     principal->setContentsMargins(0, 0, 0, 0);
     principal->setSpacing(0);
 
-    // ---------------- barre latérale ----------------
     QFrame *side = new QFrame;
     side->setObjectName("side");
     auto *userName = new QLabel(side);
@@ -3750,7 +3480,6 @@ void MainWindow::initialiserModuleClient()
                             m_employeConnecte.poste());
     principal->addWidget(side);
 
-    // styles du menu (texte aligné à gauche)
     m_styleMenuActifClient =
         "QPushButton { background:#8B1E2D; color:#FFFFFF; border:none; border-radius:8px;"
         "  padding:0 14px; text-align:left; font-size:14px; font-weight:bold; }";
@@ -3762,13 +3491,11 @@ void MainWindow::initialiserModuleClient()
         if (bm->text().trimmed().toLower() == "client")
             activerMenuClient(bm);
 
-    // ---------------- colonne principale ----------------
     QVBoxLayout *colonne = new QVBoxLayout;
     colonne->setContentsMargins(20, 16, 20, 10);
     colonne->setSpacing(12);
     principal->addLayout(colonne, 1);
 
-    // en-tête
     QHBoxLayout *entete = new QHBoxLayout;
     QVBoxLayout *blocTitre = new QVBoxLayout;
     QLabel *lblTitre = new QLabel("Gestion des clients");
@@ -3794,13 +3521,11 @@ void MainWindow::initialiserModuleClient()
     entete->addLayout(blocDate);
     colonne->addLayout(entete);
 
-    // corps : colonne gauche + fiche client
     QHBoxLayout *corps = new QHBoxLayout;
     corps->setSpacing(14);
     QVBoxLayout *gauche = new QVBoxLayout;
     gauche->setSpacing(12);
 
-    // barre d'outils
     QFrame *barre = carte();
     QHBoxLayout *lb = new QHBoxLayout(barre);
     lb->setContentsMargins(10, 8, 10, 8);
@@ -3827,7 +3552,6 @@ void MainWindow::initialiserModuleClient()
     lb->addWidget(ui->cli_pushButton_5);
     gauche->addWidget(barre);
 
-    // tableau
     QFrame *cTable = carte();
     QVBoxLayout *lt = new QVBoxLayout(cTable);
     lt->setContentsMargins(10, 10, 10, 8);
@@ -3838,7 +3562,6 @@ void MainWindow::initialiserModuleClient()
     lt->addWidget(ui->cli_lblCount);
     gauche->addWidget(cTable, 3);
 
-    // répartition + recommandations
     QHBoxLayout *bas = new QHBoxLayout;
     bas->setSpacing(12);
 
@@ -3890,7 +3613,6 @@ void MainWindow::initialiserModuleClient()
     gauche->addLayout(bas, 2);
     corps->addLayout(gauche, 3);
 
-    // ---------------- fiche client ----------------
     ui->cli_groupBox->setStyleSheet(styleGroupe);
     ui->cli_groupBox->setMinimumWidth(300);
     ui->cli_groupBox->setMaximumWidth(430);
@@ -3917,7 +3639,6 @@ void MainWindow::initialiserModuleClient()
         return re.match(v).hasMatch() ? QString()
                                       : QString("Le téléphone doit contenir 8 à 12 chiffres");
     });
-    // niveau et statut : listes fermees (valeurs acceptees par la base)
     const QString styleListe =
         "QComboBox { background:#FFFFFF; border:1px solid #D9CFB8; border-radius:6px;"
         "  padding:6px 10px; color:#1F3A4D; }";
@@ -3936,7 +3657,6 @@ void MainWindow::initialiserModuleClient()
     ajouterListe("Statut", m_cmbStatutClient, Client::statutsAutorises());
     lf->addSpacing(6);
 
-    // carte reçu
     QFrame *cRecu = carte();
     QHBoxLayout *lrc = new QHBoxLayout(cRecu);
     lrc->setContentsMargins(12, 10, 12, 10);
@@ -3953,7 +3673,6 @@ void MainWindow::initialiserModuleClient()
     lrc->addWidget(ui->cli_pushButton_6);
     lf->addWidget(cRecu);
 
-    // carte contrat
     QFrame *cContrat = carte();
     QHBoxLayout *lcc = new QHBoxLayout(cContrat);
     lcc->setContentsMargins(12, 10, 12, 10);
@@ -3985,18 +3704,14 @@ void MainWindow::initialiserModuleClient()
     corps->addWidget(ui->cli_groupBox, 1);
     colonne->addLayout(corps, 1);
 
-    // intégration : la nouvelle interface Clients remplit la page "PClient"
     const auto anciens = ui->PClient->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
     for (QWidget *w : anciens)
-        w->hide();                                   // anciens widgets posés à la main
+        w->hide();
     QVBoxLayout *layClients = new QVBoxLayout(ui->PClient);
     layClients->setContentsMargins(0, 0, 0, 0);
     layClients->addWidget(racine);
-}   // <-- fin du constructeur
+}
 
-// Nouvelle interface Clients (dossier Clients/) : remplace la colonne principale de l'ancienne page.
-// Le menu lateral de la page (objet "side") est conserve : il permet de changer de page.
-// Creee au premier affichage de la page, puis relue dans Oracle a chaque affichage.
 void MainWindow::ouvrirModuleClients()
 {
     if (m_moduleClients) {
@@ -4007,9 +3722,8 @@ void MainWindow::ouvrirModuleClients()
     QWidget *racine = ui->PClient->findChild<QWidget *>("racine");
     QHBoxLayout *principal = racine ? qobject_cast<QHBoxLayout *>(racine->layout()) : nullptr;
     if (!principal || principal->count() < 2)
-        return;                                   // structure inattendue : on garde l'ancienne page
+        return;
 
-    // masque tout sauf le menu lateral, puis retire l'ancienne colonne de la mise en page
     const QList<QWidget *> anciens = racine->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
     for (QWidget *w : anciens)
         if (w->objectName() != "side")
@@ -4037,7 +3751,6 @@ void MainWindow::on_cli_pushButtonEnregistrer_clicked()
              ui->cli_lineEditEmail->text(), ui->cli_lineEditTel->text(),
              m_cmbNiveauClient->currentText(), m_cmbStatutClient->currentText());
 
-    // controle de saisie : fait par la classe Client (memes regles que les contraintes Oracle)
     QString message;
     if (!c.valider(&message)) {
         QMessageBox::warning(this, "Saisie invalide", message);
@@ -4125,7 +3838,7 @@ void MainWindow::on_cli_pushButton_4_clicked()
         return;
     }
 
-    chargerClients();                   // recharge aussi le m_diagrammeClient
+    chargerClients();
     QMessageBox::information(this, "Succès", "Client supprimé.");
 }
 
@@ -4134,9 +3847,8 @@ void MainWindow::rechercherClients(const QString &texte)
     const QString recherche = texte.trimmed().toLower();
     int visibles = 0;
     for (int r = 0; r < ui->cli_tableWidget->rowCount(); ++r) {
-        bool trouve = recherche.isEmpty();   // champ vide : tout afficher
+        bool trouve = recherche.isEmpty();
 
-        // colonnes : 1 = nom, 2 = prénom, 3 = email
         const int colonnes[] = {1, 2, 3};
         for (int c : colonnes) {
             QTableWidgetItem *it = ui->cli_tableWidget->item(r, c);
@@ -4156,12 +3868,11 @@ void MainWindow::rechercherClients(const QString &texte)
 
 void MainWindow::on_cli_pushButtonOuvrir_clicked()
 {
-    // infos du formulaire, sinon du client sélectionné dans le tableau
     QString nom   = ui->cli_lineEditNom->text().trimmed();
     QString email = ui->cli_lineEditEmail->text().trimmed();
     QString tel   = ui->cli_lineEditTel->text().trimmed();
     QString prenom = ui->cli_lineEditPrenom->text().trimmed();
-    QString ref = (m_idModifClient > 0)                         // numero de client (ex. C005)
+    QString ref = (m_idModifClient > 0)
                       ? QString("C%1").arg(m_idModifClient, 3, 10, QChar('0'))
                       : QString("à attribuer");
 
@@ -4286,13 +3997,11 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
     doc.setHtml(html);
     doc.setPageSize(QSizeF(pdf.width(), pdf.height()));
 
-    // fond crème sur toute la page
     QTextFrameFormat ff = doc.rootFrame()->frameFormat();
     ff.setBackground(QColor("#F5F1E8"));
     ff.setMargin(0);
     doc.rootFrame()->setFrameFormat(ff);
 
-    // échelle : si le contenu dépasse la page, on le réduit pour tenir sur 1 page
     const qreal hauteurDoc  = doc.size().height();
     const qreal hauteurPage = pdf.height();
     qreal echelle = 1.0;
@@ -4310,10 +4019,9 @@ void MainWindow::on_cli_pushButtonOuvrir_clicked()
 
 void MainWindow::on_cli_pushButton_6_clicked()
 {
-    // infos du formulaire, sinon du client sélectionné dans le tableau
     QString nom = ui->cli_lineEditNom->text().trimmed();
     QString prenom = ui->cli_lineEditPrenom->text().trimmed();
-    QString ref = (m_idModifClient > 0)                         // numero de client (ex. C005)
+    QString ref = (m_idModifClient > 0)
                       ? QString("C%1").arg(m_idModifClient, 3, 10, QChar('0'))
                       : QString("à attribuer");
 
@@ -4334,7 +4042,6 @@ void MainWindow::on_cli_pushButton_6_clicked()
         return;
     }
 
-    // montant
     bool ok = false;
     const double montant = QInputDialog::getDouble(
         this, "Reçu de paiement", "Montant payé (DT) :",
@@ -4345,7 +4052,6 @@ void MainWindow::on_cli_pushButton_6_clicked()
         return;
     }
 
-    // mode de paiement
     const QStringList modes = {"Espèces", "Carte bancaire", "Chèque", "Virement"};
     const QString mode = QInputDialog::getItem(
         this, "Reçu de paiement", "Mode de paiement :", modes, 0, false, &ok);
@@ -4482,7 +4188,7 @@ void MainWindow::onDeconnexionClientClicked()
         QMessageBox::Yes | QMessageBox::No);
 
     if (rep == QMessageBox::Yes)
-        emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
+        emit deconnexionDemandee();
 }
 
 void MainWindow::onAjouterClientClicked()
@@ -4490,8 +4196,8 @@ void MainWindow::onAjouterClientClicked()
     m_modeModifClient = false;
     m_ligneModifClient = -1;
     m_modeAjoutClient = true;
-    viderChampsClient();                       // vide les champs + focus sur "nom et prenom"
-    ui->cli_tableWidget->clearSelection();   // désélectionne la ligne du tableau
+    viderChampsClient();
+    ui->cli_tableWidget->clearSelection();
 
     ui->cli_groupBox->setTitle("Fiche client  (nouveau)");
     m_idModifClient = -1;
@@ -4511,7 +4217,6 @@ void MainWindow::onModifierClientClicked()
         return it ? it->text() : QString();
     };
 
-    // remplir la fiche avec les coordonnées du client
     ui->cli_lineEditNom->setText(texte(1));
     ui->cli_lineEditPrenom->setText(texte(2));
     ui->cli_lineEditEmail->setText(texte(3));
@@ -4524,7 +4229,7 @@ void MainWindow::onModifierClientClicked()
     m_modeAjoutClient = false;
     m_modeModifClient = true;
     m_ligneModifClient = row;
-    m_idModifClient = texte(0).mid(1).toInt();   // l'id du client, ex. "C005" -> 5
+    m_idModifClient = texte(0).mid(1).toInt();
 
     ui->cli_groupBox->setTitle("Fiche client  " + texte(0) + "  (modification)");
     ui->cli_lineEditNom->setFocus();
@@ -4532,7 +4237,7 @@ void MainWindow::onModifierClientClicked()
 
 void MainWindow::majDiagrammeClient()
 {
-    const QStringList niveaux = Client::niveauxAutorises();      // Bronze, Argent, Or
+    const QStringList niveaux = Client::niveauxAutorises();
     QVector<int> comptes(niveaux.size(), 0);
     for (int r = 0; r < ui->cli_tableWidget->rowCount(); ++r) {
         QTableWidgetItem *it = ui->cli_tableWidget->item(r, 5);
@@ -4553,7 +4258,7 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    QStringList etiquettes = noms;                      // noms des barres (ex. Bronze, Argent, Or)
+    QStringList etiquettes = noms;
     while (etiquettes.size() < comptes.size())
         etiquettes << QString::number(etiquettes.size() + 1);
     int maxVal = 4;
@@ -4563,7 +4268,6 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
     const QRect zone(margeG, margeH, width() - margeG - margeD,
                      height() - margeH - margeB);
 
-    // lignes de repère
     p.setPen(ThemeGlobal::trait("#D9CFB8"));
     for (int i = 0; i <= 4; ++i) {
         const int y = zone.bottom() - i * zone.height() / 4;
@@ -4574,7 +4278,6 @@ void DiagrammeWidget::paintEvent(QPaintEvent *)
         p.setPen(ThemeGlobal::trait("#D9CFB8"));
     }
 
-    // barres
     const int n = comptes.size();
     const int largeurCase = zone.width() / n;
     const int largeurBarre = largeurCase * 6 / 10;
@@ -4608,9 +4311,9 @@ void MainWindow::trierClients()
 
     const bool parNiveau = ui->cli_comboBox->currentText().toLower().contains("niveau");
     if (parNiveau)
-        ui->cli_tableWidget->sortItems(5, Qt::DescendingOrder);   // Or, Argent, Bronze
+        ui->cli_tableWidget->sortItems(5, Qt::DescendingOrder);
     else
-        ui->cli_tableWidget->sortItems(1, Qt::AscendingOrder);    // par nom
+        ui->cli_tableWidget->sortItems(1, Qt::AscendingOrder);
     ui->cli_tableWidget->scrollToTop();
     colorerNiveaux(ui->cli_tableWidget);
 }
@@ -4649,14 +4352,11 @@ void MainWindow::chargerClients()
     colorerNiveaux(ui->cli_tableWidget);
     const int total = ui->cli_tableWidget->rowCount();
     ui->cli_lblCount->setText(QString("%1 clients affichés sur %2").arg(total).arg(total));
-    //trierClients();                                           // réapplique le tri choisi
-    //rechercherClients(ui->cli_lineEditRecherche->text());         // réapplique le filtre
     majDiagrammeClient();
 }
 
 void MainWindow::exporterListeClientsPdf()
 {
-    // lignes visibles du tableau (respecte la recherche et le tri)
     QString lignes;
     int nb = 0;
     for (int r = 0; r < ui->cli_tableWidget->rowCount(); ++r) {
@@ -4669,7 +4369,7 @@ void MainWindow::exporterListeClientsPdf()
         };
 
         const QString niv = txt(5).toLower();
-        QString fond = "#F4D9C2", couleur = "#8A4B1F";            // bronze
+        QString fond = "#F4D9C2", couleur = "#8A4B1F";
         if (niv == "or")          { fond = "#F7E3A1"; couleur = "#8A6D1F"; }
         else if (niv == "argent") { fond = "#E4E7EB"; couleur = "#4A5560"; }
 
@@ -4768,16 +4468,13 @@ void MainWindow::exporterListeClientsPdf()
     ff.setMargin(0);
     doc.rootFrame()->setFrameFormat(ff);
 
-    doc.print(&pdf);        // gère aussi plusieurs pages si la liste est longue
+    doc.print(&pdf);
 
     QDesktopServices::openUrl(QUrl::fromLocalFile(fichier));
 }
 
 void MainWindow::activerMenuClient(QPushButton *)
 {
-    // Le menu latéral est le menu commun à tous les modules (appliquerSidebarAtelier) : le bouton actif est
-    // fixé à la construction. On ne le restylise plus ici, sinon la surbrillance restait sur le dernier
-    // bouton cliqué au lieu de « Clients » quand on revenait sur la page.
 }
 
 void MainWindow::collecterGeometriesClient(QWidget *parent)
@@ -4789,14 +4486,12 @@ void MainWindow::collecterGeometriesClient(QWidget *parent)
 
         m_geomOrigClient.insert(w, w->geometry());
 
-        // on descend seulement dans les simples conteneurs
         const QString classe = w->metaObject()->className();
         if (classe == "QWidget" || classe == "QFrame" || classe == "QGroupBox")
             collecterGeometriesClient(w);
     }
 }
 
-// UNE SEULE version de appliquerEchelleClient (géométrie + polices)
 void MainWindow::appliquerEchelleClient()
 {
     static QHash<QWidget*, qreal> fontOrig;
@@ -4806,7 +4501,7 @@ void MainWindow::appliquerEchelleClient()
     const QSize s = ui->PClient->size();
     const qreal sx = qreal(s.width())  / m_baseSizeClient.width();
     const qreal sy = qreal(s.height()) / m_baseSizeClient.height();
-    const qreal sf = qMin(sx, sy);                       // échelle des polices
+    const qreal sf = qMin(sx, sy);
 
     for (auto it = m_geomOrigClient.cbegin(); it != m_geomOrigClient.cend(); ++it) {
         QWidget *w = it.key();
@@ -4825,14 +4520,7 @@ void MainWindow::appliquerEchelleClient()
 }
 // === FIN MODULE CLIENT ===
 
-
-// ====================================================================================
 // === MODULE ARTICLE ===   (Aziz)
-// ====================================================================================
-// Donnees : table Oracle ARTICLE, via la classe entite Article (Articles/article.h/.cpp).
-// Cette zone ne contient AUCUNE requete SQL. L'interface (onglets Catalogue / Statistiques /
-// Estimation et certificat) est le widget Art::ModuleArticles du dossier Articles/ : il est
-// place dans la page PArticle, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleArticle()
 {
     ui->PArticle->setAutoFillBackground(false);
@@ -4850,7 +4538,6 @@ void MainWindow::initialiserModuleArticle()
                              {ui->btnNavArticlesArt, {"Articles", "👗"}},
                              {ui->btnNavEvenementsArt, {"Événements", "🗓️"}}},
                             ui->btnNavArticlesArt, name, role);
-    // le widget du module est cree au premier affichage de la page (voir ouvrirModuleArticle)
 }
 
 void MainWindow::ouvrirModuleArticle()
@@ -4861,13 +4548,12 @@ void MainWindow::ouvrirModuleArticle()
             "QWidget#artRoot,QWidget#artPage,QWidget#artScrollInner{background:transparent;}"
             "QScrollArea#artScroll{background:transparent;}");
         ui->contentLayoutArt->addWidget(m_moduleArticles);
-        m_moduleArticles->charger();      // premiere lecture de la table Oracle
+        m_moduleArticles->charger();
         return;
     }
-    m_moduleArticles->rafraichir();       // relit la table (modifications faites depuis un autre poste)
+    m_moduleArticles->rafraichir();
 }
 
-// Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
 void MainWindow::onDeconnexionArticleClicked()
 {
     QMessageBox::StandardButton rep = QMessageBox::question(
@@ -4876,18 +4562,11 @@ void MainWindow::onDeconnexionArticleClicked()
         QMessageBox::Yes | QMessageBox::No);
 
     if (rep == QMessageBox::Yes)
-        emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
+        emit deconnexionDemandee();
 }
 // === FIN MODULE ARTICLE ===
 
-
-// ====================================================================================
 // === MODULE MATIERE PREMIERE ===   (Ahmed)
-// ====================================================================================
-// Donnees : table Oracle MATIERE_PREMIERE, via la classe entite Matiere (Matieres/matiere.h/.cpp).
-// Cette zone ne contient AUCUNE requete SQL. L'interface (onglets Tableau de bord / Matieres
-// premieres / Mouvements de stock) est le widget Mat::ModuleMatieres du dossier Matieres/ : il est
-// place dans la page PMatiere, a cote du menu lateral dessine dans Qt Designer.
 void MainWindow::initialiserModuleMatiere()
 {
     const QString name = m_employeConnecte.prenom() + " " + m_employeConnecte.nom();
@@ -4906,7 +4585,6 @@ void MainWindow::ouvrirModuleMatiere()
 {
     if (!m_materialsStandaloneWindow) {
         m_materialsStandaloneWindow = new MaterialsStandaloneWindow(QString(), this, true);
-        // même photo de fond que les autres modules (la fenêtre du module ne dessine plus la sienne)
         QWidget *vueMatiere = m_materialsStandaloneWindow->embeddedView();
         vueMatiere->setProperty("fondExterne", true);
         new FondImage(vueMatiere, chargerFondService(), 45, 3, 30);
@@ -4919,10 +4597,9 @@ void MainWindow::ouvrirModuleMatiere()
             });
         });
     }
-    m_materialsStandaloneWindow->showPage(1); // relit/affiche la page MatiÃ¨res premiÃ¨res dans la coque partagÃ©e
+    m_materialsStandaloneWindow->showPage(1);
 }
 
-// Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
 void MainWindow::onDeconnexionMatiereClicked()
 {
     QMessageBox::StandardButton rep = QMessageBox::question(
@@ -4931,32 +4608,22 @@ void MainWindow::onDeconnexionMatiereClicked()
         QMessageBox::Yes | QMessageBox::No);
 
     if (rep == QMessageBox::Yes)
-        emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
+        emit deconnexionDemandee();
 }
 // === FIN MODULE MATIERE PREMIERE ===
 
-
-// ====================================================================================
 // === MODULE EVENEMENT ===   (Melek : ex-projet GEvents, version "fond Atelier")
-// ====================================================================================
-// Donnees : tables Oracle EVENEMENT et CLIENT, via la classe Evenement (Evenements/evenement.h/.cpp)
-// et la classe Client du module Clients (ajout / modification / suppression d'un client).
-// Cette zone ne contient AUCUNE requete SQL : elle affiche et saisit, les classes font le reste.
-// Fichiers du module : Evenements/ (evenement, posterservice = affiche IA, appdialogs = fenetres,
-// themeswitch = interrupteur clair / sombre, fond_atelier.jpg = photo de fond).
 namespace {
 
 const QStringList kTypesEvenement = Evenement::typesAutorises();
-const char *kFormatDateEvenement = "yyyy-MM-dd";   // affichage de la date dans le tableau
+const char *kFormatDateEvenement = "yyyy-MM-dd";
 
-// Nom de l'evenement : uniquement des lettres (accents compris), espaces, apostrophe et tiret
 const QString kRegexNomEvenement = QStringLiteral("^[\\p{L}\\s'’\\-]*$");
 bool nomEvenementValide(const QString &t)
 {
     return QRegularExpression(kRegexNomEvenement).match(t).hasMatch();
 }
 
-// clé utilisée par le QSS : QLabel[badge="programme"] { ... }
 QString cleBadgeEvenement(const QString &statut)
 {
     static const QHash<QString, QString> map = {
@@ -4966,10 +4633,6 @@ QString cleBadgeEvenement(const QString &statut)
     return map.value(statut, "termine");
 }
 
-// ----------------------------------------------------------------------
-//  Thème sombre : la feuille de style claire de la page est convertie couleur
-//  par couleur (selon la propriété : fond, texte, bordure, sélection).
-// ----------------------------------------------------------------------
 QString remplacerHexEvenement(const QString &value, const QHash<QString, QString> &map)
 {
     static const QRegularExpression hex(QStringLiteral("#[0-9a-fA-F]{6}"));
@@ -5026,7 +4689,6 @@ QString styleSombreEvenement(const QString &clair)
     }
     out += clair.mid(last);
 
-    // boîtes de dialogue du module, info-bulles, barres du graphique
     out += QStringLiteral(
         "\nQDialog, QMessageBox { background: #1a2433; }"
         "\nQCalendarWidget QAbstractItemView { alternate-background-color: #1e2a3a; }"
@@ -5041,7 +4703,6 @@ QString styleSombreEvenement(const QString &clair)
     return out;
 }
 
-// nom de fichier sûr : lettres / chiffres, le reste devient « _ »
 QString nomFichierSurEvenement(const QString &s)
 {
     QString r = s.simplified();
@@ -5051,7 +4712,6 @@ QString nomFichierSurEvenement(const QString &s)
     return r.isEmpty() ? QStringLiteral("Client") : r;
 }
 
-// dossier « Téléchargements » du PC, sans écraser un fichier existant
 QString cheminTelechargementEvenement(const QString &nomBase)
 {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
@@ -5064,11 +4724,6 @@ QString cheminTelechargementEvenement(const QString &nomBase)
     return path;
 }
 
-// ----------------------------------------------------------------------
-//  Fond « Atelier » : la photo est peinte derrière toute la page Événements (barre latérale
-//  comprise), en « cover » (recadrage centré, sans déformation), avec un voile léger sur la
-//  zone de contenu. Les conteneurs de la page sont transparents (voir styleFondEvenement).
-// ----------------------------------------------------------------------
 class FondEvenement : public QObject
 {
 public:
@@ -5090,19 +4745,18 @@ protected:
             QWidget *w = static_cast<QWidget *>(o);
             const QSize cible = w->size();
             const QSize voulu = m_src.size().scaled(cible, Qt::KeepAspectRatioByExpanding);
-            if (m_cache.isNull() || m_cache.size() != voulu)    // recalcul seulement si la taille change
+            if (m_cache.isNull() || m_cache.size() != voulu)
                 m_cache = m_src.scaled(cible, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
             QPainter p(w);
             p.setRenderHint(QPainter::SmoothPixmapTransform);
             p.drawPixmap((cible.width() - m_cache.width()) / 2, (cible.height() - m_cache.height()) / 2, m_cache);
-            // voile sur la zone de contenu (0 = photo pure, 255 = fond uni)
             constexpr int kVoileClair = 35, kVoileSombre = 190;
             const bool sombre = m_sombre && m_sombre();
             if (m_contenu)
                 p.fillRect(m_contenu->geometry(),
                            sombre ? QColor(17, 24, 35, kVoileSombre) : QColor(250, 246, 240, kVoileClair));
         }
-        return false;   // le widget et ses enfants se dessinent ensuite normalement
+        return false;
     }
 
 private:
@@ -5111,25 +4765,19 @@ private:
     std::function<bool()> m_sombre;
 };
 
-} // namespace
+}
 
-// ------------------------------------------------------------------------------------
-// Initialisation du module (ex-constructeur de la fenetre GEvents de Melek)
-// ------------------------------------------------------------------------------------
 void MainWindow::initialiserModuleEvenement()
 {
-    // Feuille de style claire d'origine (page PEvenement du .ui) : base du theme clair / sombre
     m_qssClairEvenement = ThemeGlobal::feuilleOriginale(ui->PEvenement);
-    ui->PEvenement->setProperty("themeGeree", true);   // cette page fait sa propre conversion clair / sombre
+    ui->PEvenement->setProperty("themeGeree", true);
 
-    // Fond atelier : photo derriere le contenu, avec le voile gere par le theme clair/sombre.
     ui->scrollEvenement->viewport()->setAutoFillBackground(false);
     ui->contenuEvenement->setAutoFillBackground(false);
     ui->scrollRightEvt->viewport()->setAutoFillBackground(false);
     ui->scrollContentsEvt->setAutoFillBackground(false);
     new FondEvenement(ui->contenuEvenement, ui->contentFrameEvt, [this]() { return m_themeSombreEvenement; });
 
-    // Conserver le placement demande : Calendrier sur la ligne d'actions, apres Supprimer.
     auto *actionsEvenement = ui->pageEvenementsEvt->findChild<QHBoxLayout *>("layout7Evt");
     auto *ligneOutilsEvenement = ui->pageEvenementsEvt->findChild<QHBoxLayout *>("layoutCalendrierEvt");
     if (actionsEvenement && ligneOutilsEvenement) {
@@ -5139,8 +4787,6 @@ void MainWindow::initialiserModuleEvenement()
         actionsEvenement->addWidget(ui->btnCalendrierEvt);
     }
 
-    // Présentation commune à tous les modules (modèle : Employés) : titre de page dans une carte crème,
-    // panneaux avec « titre + filet », tableaux dans une carte. Le style vient de styleFondEvenement().
     for (const char *nomLayout : {"layout4Evt", "layout36Evt", "parTypeLayoutTitlesEvt",
                                   "parLieuLayoutTitlesEvt", "clientsTitlesEvt"})
         if (auto *l = ui->PEvenement->findChild<QBoxLayout *>(nomLayout))
@@ -5167,7 +4813,6 @@ void MainWindow::initialiserModuleEvenement()
     ui->calendarEvt->setLocale(fr);
     ui->dateEditEvt->setLocale(fr);
 
-    // Statuts : ceux autorises par la base (contrainte CHECK CK_EVENEMENT_STATUT)
     {
         const QStringList statuts = Evenement::statutsAutorises();
         const QString tous = ui->comboStatutEvt->count() ? ui->comboStatutEvt->itemText(0) : QStringLiteral("Tous");
@@ -5179,14 +4824,12 @@ void MainWindow::initialiserModuleEvenement()
         ui->comboStatutFormEvt->addItems(statuts);
     }
 
-    // Fiche : « Nom » n'accepte que des lettres (la saisie de chiffres est bloquee)
     ui->lineNomEvt->setValidator(new QRegularExpressionValidator(QRegularExpression(kRegexNomEvenement), this));
 
     ui->tableEventsEvt->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     connect(ui->tableEventsEvt->horizontalHeader(), &QHeaderView::sectionResized, this,
             [this](int col, int, int) { if (col == 7) ajusterLignesEvenements(); });
 
-    // Connexions vers les slots de MainWindow (celles entre widgets restent dans le .ui)
     connect(ui->btnEnregistrerEvt,  &QPushButton::clicked, this, &MainWindow::enregistrerEvenement);
     connect(ui->btnSupprimerEvt,    &QPushButton::clicked, this, &MainWindow::supprimerEvenement);
     connect(ui->btnModifierEvt,     &QPushButton::clicked, this, &MainWindow::modifierEvenement);
@@ -5204,56 +4847,43 @@ void MainWindow::initialiserModuleEvenement()
     connect(ui->calendarEvt,         &QCalendarWidget::clicked,           this, &MainWindow::onCalendrierEvenementClicked);
     connect(ui->calendarEvt,         &QCalendarWidget::selectionChanged,  this, &MainWindow::majListeJourEvenement);
 
-    // Navigation interne : menu lateral "Evenements" (tableau de bord) / boutons sous la recherche
     connect(ui->btnNavEvenementsEvt,     &QPushButton::clicked, this, &MainWindow::afficherListeEvenements);
     connect(ui->btnCalendrierEvt,        &QPushButton::clicked, this, &MainWindow::afficherCalendrierEvenements);
     connect(ui->btnParTypeEvt,           &QPushButton::clicked, this, &MainWindow::afficherEvenementsParType);
     connect(ui->btnParLieuEvt,           &QPushButton::clicked, this, &MainWindow::afficherEvenementsParLieu);
     connect(ui->btnClientsInvitesEvt,    &QPushButton::clicked, this, &MainWindow::afficherClientsEvenement);
-    // Page "Calendrier" : ouvrir un evenement du jour dans la fiche
     connect(ui->listJourEvt,             &QListWidget::itemDoubleClicked, this, &MainWindow::onJourEvenementActivated);
     connect(ui->btnOuvrirFicheEvt,       &QPushButton::clicked,           this, &MainWindow::ouvrirEvenementDuJour);
 
-    // Exports PDF : bon de reservation (evenement selectionne / client selectionne) et liste des clients
     connect(ui->btnExportPdfEventsEvt, &QPushButton::clicked, this, &MainWindow::exporterInvitationEvenement);
     connect(ui->btnExportPdfEvt,       &QPushButton::clicked, this, &MainWindow::exporterInvitationClient);
     connect(ui->btnTousClientsEvt,     &QPushButton::clicked, this, &MainWindow::onTousLesClientsEvenement);
     ui->tableClientsEvt->horizontalHeader()->setStretchLastSection(true);
     connect(ui->lineSearchClientsEvt, &QLineEdit::textChanged, this, [this]() { remplirClientsEvenement(); });
 
-    // Clients partages avec le module Clients (table CLIENT)
     connect(ui->btnAjouterClientEvt,   &QPushButton::clicked, this, &MainWindow::ajouterClientEvenement);
     connect(ui->btnModifierClientEvt,  &QPushButton::clicked, this, &MainWindow::modifierClientEvenement);
     connect(ui->btnSupprimerClientEvt, &QPushButton::clicked, this, &MainWindow::supprimerClientEvenement);
     connect(ui->btnNouveauClientEvt,   &QPushButton::clicked, this, &MainWindow::nouveauClientDepuisFicheEvenement);
     connect(ui->tableClientsEvt, &QTableWidget::cellDoubleClicked, this, [this]() { modifierClientEvenement(); });
 
-    // Affiche generee par IA
     m_afficheService = new PosterService(this);
     connect(m_afficheService, &PosterService::finished, this, &MainWindow::onAfficheEvenementTerminee);
     connect(ui->btnGenererAfficheEvt, &QPushButton::clicked, this, &MainWindow::genererAfficheEvenement);
     connect(ui->btnVoirAfficheEvt,    &QPushButton::clicked, this, &MainWindow::voirAfficheEvenement);
     connect(ui->btnParamIAEvt,        &QPushButton::clicked, this, &MainWindow::parametresIAEvenement);
 
-    // Le theme jour / nuit est desormais commun a toute l'application : l'interrupteur est dans le menu lateral
-    // de chaque module (ThemeGlobal) ; celui de la barre d'outils est masque et la page suit le theme global.
     ui->btnThemeEvt->hide();
     connect(&ThemeGlobal::instance(), &ThemeGlobal::changed, this, [this](bool sombre) {
         appliquerThemeEvenement(sombre);
     });
 
-    // Le modele relationnel valide n'a pas de relation Evenement - Client (pas de colonne EVENEMENT.ID_CLIENT) :
-    // un evenement a plusieurs invites, un seul client dans la fiche n'a pas de sens. Le choix d'un client,
-    // sa colonne et son filtre ne sont donc jamais proposes, meme si une ancienne base a encore la colonne ;
-    // les clients sont invites par « Invitation PDF » (coordonnees + evenement + code d'acces).
     ui->lblFClientEvt->hide();
     ui->comboClientFormEvt->hide();
     ui->btnNouveauClientEvt->hide();
     ui->comboClientEvt->hide();
     ui->tableEventsEvt->setColumnHidden(5, true);
 
-    // A chaque retour sur cette page : menu lateral sur "Evenements", tableau de bord, et donnees
-    // relues (un client a pu etre ajoute ou renomme dans le module Clients)
     connect(ui->SWSmartStitch, &QStackedWidget::currentChanged, this, [this](int index) {
         if (index == PageEvenement) {
             ui->btnNavEvenementsEvt->setChecked(true);
@@ -5264,7 +4894,6 @@ void MainWindow::initialiserModuleEvenement()
         }
     });
 
-    // Borne Arduino : avant viderFicheEvenement(), qui met deja a jour le bandeau
     initialiserBorneEvenement();
 
     chargerClientsEvenement();
@@ -5275,14 +4904,9 @@ void MainWindow::initialiserModuleEvenement()
     if (ui->tableEventsEvt->rowCount() > 0)
         ui->tableEventsEvt->selectRow(0);
 
-    // theme enregistre (clair par defaut) : applique aussi la feuille de style du fond
     appliquerThemeEvenement(ThemeGlobal::sombre());
 }
 
-// ======================================================================
-//  Données : tables Oracle EVENEMENT et CLIENT (via les classes Evenement et Client)
-// ======================================================================
-// Dossier de l'application : copies locales des images, des affiches et des photos des clients.
 QString MainWindow::dossierDonneesEvenement() const
 {
     QString d = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -5304,7 +4928,7 @@ void MainWindow::chargerEvenements()
 
 void MainWindow::chargerClientsEvenement()
 {
-    Cli::Client::preparerBase();                       // le module Clients donne un code d'acces a ceux qui n'en ont pas
+    Cli::Client::preparerBase();
     m_clientsEvenement = Evenement::listerClients();
     if (m_clientsEvenement.isEmpty() && !Evenement::derniereErreur().isEmpty())
         qWarning() << "Evenements : lecture des clients impossible :" << Evenement::derniereErreur();
@@ -5328,9 +4952,6 @@ const ClientEvenement *MainWindow::trouverClientEvenement(int id) const
     return nullptr;
 }
 
-// ======================================================================
-//  Rafraîchissement de l'affichage
-// ======================================================================
 void MainWindow::rafraichirEvenements(int selectId)
 {
     majComboClientsEvenement();
@@ -5362,13 +4983,12 @@ QVector<Evenement> MainWindow::evenementsFiltresTries() const
         res.push_back(e);
     }
 
-    // ----- tri -----
     const int mode = ui->comboTriEvt->currentIndex();
     const QDate today = QDate::currentDate();
-    QHash<QString, int> perLieu;                       // = page « Événements par lieu »
+    QHash<QString, int> perLieu;
     for (const Evenement &e : m_evenements)
         ++perLieu[e.lieu()];
-    QCollator col{ QLocale(QLocale::French) };         // départage les lieux ex æquo (é = e)
+    QCollator col{ QLocale(QLocale::French) };
     col.setCaseSensitivity(Qt::CaseInsensitive);
 
     auto dist = [&](const Evenement &e) {
@@ -5377,19 +4997,19 @@ QVector<Evenement> MainWindow::evenementsFiltresTries() const
     };
     auto less = [&](const Evenement &a, const Evenement &b) -> bool {
         switch (mode) {
-        case 0:                                         // Ordre d'ajout : chaque nouvel événement à la fin
+        case 0:
             return a.id() < b.id();
-        case 3:                                         // Lieu : le plus d'événements d'abord
+        case 3:
             if (perLieu[a.lieu()] != perLieu[b.lieu()]) return perLieu[a.lieu()] > perLieu[b.lieu()];
             if (a.lieu() != b.lieu()) return col.compare(a.lieu(), b.lieu()) < 0;
             return a.date() < b.date();
-        default:                                        // Date (1 : proche → lointaine, 2 : inverse)
+        default:
             if (dist(a) != dist(b)) return dist(a) < dist(b);
             if (a.date() != b.date()) return a.date() < b.date();
             return a.heure() < b.heure();
         }
     };
-    const bool reverse = (mode == 2);                   // Date : la plus lointaine → la plus proche
+    const bool reverse = (mode == 2);
     std::stable_sort(res.begin(), res.end(), [&](const Evenement &a, const Evenement &b) {
         return reverse ? less(b, a) : less(a, b);
     });
@@ -5398,18 +5018,18 @@ QVector<Evenement> MainWindow::evenementsFiltresTries() const
 
 int MainWindow::largeurBadgeEvenement(const QString &statut)
 {
-    QFont f;                                           // même police que le badge (QSS : 12px, gras)
+    QFont f;
     f.setPixelSize(12);
     f.setBold(true);
-    return QFontMetrics(f).horizontalAdvance(statut) + 24 /* padding 2×12 */ + 16 /* marge de sécurité */;
+    return QFontMetrics(f).horizontalAdvance(statut) + 24 + 16 ;
 }
 
 QWidget *MainWindow::creerBadgeEvenement(const QString &statut)
 {
     auto *lbl = new QLabel(statut);
     lbl->setAlignment(Qt::AlignCenter);
-    lbl->setProperty("badge", cleBadgeEvenement(statut));       // stylé par le QSS de la page
-    lbl->setMinimumWidth(largeurBadgeEvenement(statut));        // le mot s'affiche toujours en entier
+    lbl->setProperty("badge", cleBadgeEvenement(statut));
+    lbl->setMinimumWidth(largeurBadgeEvenement(statut));
     auto *wrap = new QWidget;
     wrap->setObjectName("badgeWrapEvt");
     wrap->setStyleSheet("QWidget#badgeWrapEvt { background: transparent; }");
@@ -5421,7 +5041,6 @@ QWidget *MainWindow::creerBadgeEvenement(const QString &statut)
 
 void MainWindow::remplirTableEvenements(int selectId)
 {
-    // Colonnes : 0 Nom | 1 Type | 2 Date | 3 Heure | 4 Lieu | 5 Client (+ photo) | 6 Statut | 7 Description
     QTableWidget *t = ui->tableEventsEvt;
     m_evenementsVisibles = evenementsFiltresTries();
 
@@ -5435,17 +5054,16 @@ void MainWindow::remplirTableEvenements(int selectId)
         const QStringList cells = { e.nom(), e.type(), e.date().toString(kFormatDateEvenement), e.heure(),
                                     e.lieu(), e.nomClient(), QString(), e.description() };
         for (int c = 0; c < cells.size(); ++c) {
-            if (c == 6) continue;                          // Statut : badge (widget)
+            if (c == 6) continue;
             auto *it = new QTableWidgetItem(cells[c]);
-            it->setToolTip(cells[c]);                      // texte complet au survol
+            it->setToolTip(cells[c]);
             it->setTextAlignment((c == 2 || c == 3 ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter);
-            if (c == 0) {                                  // le nom ressort
+            if (c == 0) {
                 QFont f = it->font();
                 f.setBold(true);
                 it->setFont(f);
             }
             if (c == 5 && !e.nomClient().isEmpty()) {
-                // photo du client (sinon image de l'événement), affichée avec son nom
                 QString photo = photoClientEvenement(e.idClient());
                 if (photo.isEmpty() && !e.imageAffiche().isEmpty() && QFileInfo::exists(e.imageAffiche()))
                     photo = e.imageAffiche();
@@ -5460,16 +5078,15 @@ void MainWindow::remplirTableEvenements(int selectId)
             target = r;
     }
 
-    // largeurs : tout est visible (défilement horizontal si la fenêtre est étroite)
     QHeaderView *h = t->horizontalHeader();
     for (int c = 0; c < 6; ++c)
         h->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-    int badgeW = 0;                                        // Statut : largeur du plus long mot
+    int badgeW = 0;
     for (const QString &s : Evenement::statutsAutorises())
         badgeW = std::max(badgeW, largeurBadgeEvenement(s));
     h->setSectionResizeMode(6, QHeaderView::Interactive);
-    h->resizeSection(6, std::max(badgeW + 8 /* marges du widget */ + 28 /* padding cellule */, 120));
-    h->setSectionResizeMode(7, QHeaderView::Interactive);  // Description : large, avec retour à la ligne
+    h->resizeSection(6, std::max(badgeW + 8 + 28 , 120));
+    h->setSectionResizeMode(7, QHeaderView::Interactive);
     h->resizeSection(7, std::max(h->sectionSize(7), 380));
     ajusterLignesEvenements();
 
@@ -5482,7 +5099,6 @@ void MainWindow::remplirTableEvenements(int selectId)
 
 void MainWindow::ajusterLignesEvenements()
 {
-    // hauteur des lignes : s'adapte à la description complète (min 44 px)
     QTableWidget *t = ui->tableEventsEvt;
     t->resizeRowsToContents();
     for (int r = 0; r < t->rowCount(); ++r)
@@ -5491,7 +5107,6 @@ void MainWindow::ajusterLignesEvenements()
 
 void MainWindow::majCombosFiltreEvenement()
 {
-    // listes des lieux et des clients : valeurs distinctes des événements (premier item = « Tous… »)
     struct Spec { QComboBox *combo; QString (Evenement::*champ)() const; };
     const Spec specs[] = { { ui->comboLieuEvt, &Evenement::lieu }, { ui->comboClientEvt, &Evenement::nomClient } };
     for (const Spec &s : specs) {
@@ -5516,7 +5131,6 @@ void MainWindow::majCombosFiltreEvenement()
 
 void MainWindow::majCartesEvenement()
 {
-    // "A venir" = date a partir d'aujourd'hui, hors evenements termines ou annules
     int aVenir = 0, programme = 0, planifie = 0;
     const QDate today = QDate::currentDate();
     for (const Evenement &e : m_evenements) {
@@ -5532,7 +5146,6 @@ void MainWindow::majCartesEvenement()
 
 void MainWindow::majBarresEvenement()
 {
-    // --- événements par type ---
     QHash<QString, int> byType;
     int maxT = 1;
     for (const Evenement &e : m_evenements)
@@ -5577,7 +5190,7 @@ QDate MainWindow::dateInitialeCalendrierEvenement() const
 
 void MainWindow::majMarquesCalendrierEvenement()
 {
-    ui->calendarEvt->setDateTextFormat(QDate(), QTextCharFormat());   // efface tout
+    ui->calendarEvt->setDateTextFormat(QDate(), QTextCharFormat());
     QTextCharFormat fmt;
     fmt.setBackground(QColor(m_themeSombreEvenement ? "#2b4468" : "#F4DFE2"));
     fmt.setForeground(QColor(m_themeSombreEvenement ? "#cfe3fa" : "#1F3A4D"));
@@ -5589,31 +5202,21 @@ void MainWindow::majMarquesCalendrierEvenement()
     }
 }
 
-// ======================================================================
-//  Fond « Atelier » et thème clair / sombre (page Événements uniquement)
-// ======================================================================
 QString MainWindow::styleFondEvenement() const
 {
-    // Rendu « photo d'atelier » : la photo couvre toute la page ; la barre latérale devient une
-    // vitre bleu marine translucide, les panneaux vides sont transparents, les cartes / champs / lignes
-    // du tableau restent des surfaces crème légèrement translucides.
     QString qss = QStringLiteral(
         "\nQWidget#PEvenement, QWidget#contenuEvenement, QScrollArea#scrollEvenement, QFrame#contentFrameEvt,"
         " QStackedWidget#stackPagesEvt { background: transparent; }"
         "\nQScrollArea#scrollEvenement > QWidget { background: transparent; }"
         "\nQScrollArea#scrollRightEvt, QScrollArea#scrollRightEvt > QWidget, QScrollArea#scrollRightEvt > QWidget > QWidget,"
         " QWidget#scrollContentsEvt { background: transparent; }");
-    // titres de page : posés dans une carte (carteTitreEvt, voir initialiserModuleEvenement)
     const QString titresPage = QStringLiteral(
         "QLabel#lblTitleEvt, QLabel#lblClientsPageTitleEvt, QLabel#lblCalPageTitleEvt, QLabel#lblTypePageTitleEvt,"
         " QLabel#lblLieuPageTitleEvt");
     const QString sousTitresPage = QStringLiteral(
         "QLabel#lblSubtitleEvt, QLabel#lblCalPageSubtitleEvt, QLabel#lblTypePageSubtitleEvt, QLabel#lblLieuPageSubtitleEvt,"
         " QLabel#lblClientsPageSubtitleEvt");
-    // petites étiquettes posées directement sur la photo (« Trier par », nombre de clients)
     const QString puces = QStringLiteral("QLabel#lblTriEvt, QLabel#lblNbClientsEvt");
-    // titre de page : identique à celui de tous les autres modules (carte crème, Playfair Display gras 20 pt marine,
-    // sous-titre Lato gras 9 pt gris-bleu), quel que soit le thème clair / sombre de la page
     const QString styleTitreCharte =
         QString(m_themeSombreEvenement
                     ? "\nQFrame#carteTitreEvt { background: rgba(26,36,51,226); border: 1px solid #2A3647; border-radius: 14px; }\n"
@@ -5630,23 +5233,16 @@ QString MainWindow::styleFondEvenement() const
         return qss + QLatin1Char('\n');
     }
     qss += "\nQFrame#sidebarEvt { background: rgba(23, 55, 94, 185); }"
-           // titre + sous-titre de la page : carte crème (comme les cartes du module Employés)
            + styleTitreCharte +
-           // filet qui suit le titre d'une carte
            "\nQFrame#filetEvt { background: #E2D5BF; border: none; min-height: 1px; max-height: 1px; }"
-           // petites étiquettes posées sur la photo : pastille crème pour rester lisibles
            "\n" + puces + " { background: rgba(255, 252, 247, 215); border-radius: 8px; padding: 2px 10px;"
            " color: #1F2933; font-weight: 700; }"
-           // cartes : crème plein, comme les cartes d'Employés
            "\nQFrame[cssClass=\"card\"] { background: rgba(255,253,249,226); }"
-           // fiche (panneau de droite)
            "\nQFrame#frameFicheEvt { background: rgba(255,253,249,226); border: 1px solid #EADFD0; }"
            "\nQLabel#lblFNomEvt, QLabel#lblFTypeEvt, QLabel#lblFStatutEvt, QLabel#lblFDateEvt,"
            " QLabel#lblFHeureEvt, QLabel#lblFLieuEvt, QLabel#lblFCapaciteEvt, QLabel#lblFClientEvt, QLabel#lblFDescEvt,"
            " QLabel#lblFImageEvt, QLabel#lblFAfficheEvt { color: #5F707D; font-weight: 700; }"
-           // champs : crème
            "\nQLineEdit, QComboBox, QDateEdit, QTimeEdit, QSpinBox#spinCapaciteEvt, QPlainTextEdit { background: rgba(253, 249, 243, 240); }"
-           // tableaux : corps transparent (la photo se voit sous les lignes), lignes crème
            "\nQTableWidget { background: transparent; alternate-background-color: rgba(250, 244, 236, 235); }"
            "\nQTableWidget::item { background: rgba(255, 252, 247, 235); }"
            "\nQTableWidget::item:alternate { background: rgba(250, 244, 236, 235); }"
@@ -5658,8 +5254,6 @@ void MainWindow::appliquerThemeEvenement(bool sombre)
 {
     m_themeSombreEvenement = sombre;
 
-    // palette de la page seulement (flèches des listes, boutons des champs…) : les autres modules
-    // gardent la leur
     QPalette pal = style()->standardPalette();
     if (sombre) {
         pal.setColor(QPalette::Window,          QColor("#111823"));
@@ -5679,22 +5273,19 @@ void MainWindow::appliquerThemeEvenement(bool sombre)
     }
     ui->PEvenement->setPalette(pal);
 
-    ui->PEvenement->setStyleSheet(QString());                  // force le recalcul du style
+    ui->PEvenement->setStyleSheet(QString());
     ui->PEvenement->setStyleSheet((sombre ? styleSombreEvenement(m_qssClairEvenement) : m_qssClairEvenement)
                                   + styleFondEvenement());
     ui->contenuEvenement->update();
 
     {
-        const QSignalBlocker bloque(ui->btnThemeEvt);          // pas de boucle toggled -> appliquerTheme
-        ui->btnThemeEvt->setDark(sombre, m_themeEvenementPret); // sans animation au démarrage
+        const QSignalBlocker bloque(ui->btnThemeEvt);
+        ui->btnThemeEvt->setDark(sombre, m_themeEvenementPret);
     }
     m_themeEvenementPret = true;
     majMarquesCalendrierEvenement();
 }
 
-// ======================================================================
-//  Fiche événement
-// ======================================================================
 int MainWindow::idEvenementSelectionne() const
 {
     const int row = ui->tableEventsEvt->currentRow();
@@ -5719,7 +5310,7 @@ void MainWindow::viderFicheEvenement()
     definirApercuEvenement(QString());
     ui->lblFicheTitleEvt->setText("Fiche événement");
     majAfficheEvenementUi();
-    actualiserComptageEvenement();                     // plus d'événement actif sur la borne
+    actualiserComptageEvenement();
 }
 
 void MainWindow::remplirFicheEvenement(const Evenement &e)
@@ -5741,7 +5332,7 @@ void MainWindow::remplirFicheEvenement(const Evenement &e)
     if (d.isValid())
         ui->calendarEvt->setSelectedDate(d);
     majAfficheEvenementUi();
-    actualiserComptageEvenement();                     // la borne affiche le compteur de cet événement
+    actualiserComptageEvenement();
 }
 
 Evenement MainWindow::donneesFicheEvenement()
@@ -5755,7 +5346,7 @@ Evenement MainWindow::donneesFicheEvenement()
     e.setLieu(ui->lineLieuEvt->text().trimmed());
     e.setCapacite(ui->spinCapaciteEvt->value());
     const ClientEvenement *cl = trouverClientEvenement(ui->comboClientFormEvt->currentData().toInt());
-    e.setIdClient(cl ? cl->id : 0);                    // le nom vient toujours de la table CLIENT
+    e.setIdClient(cl ? cl->id : 0);
     e.setNomClient(cl ? cl->nomComplet() : QString());
     e.setDescription(ui->textDescriptionEvt->toPlainText().trimmed());
     e.setImageAffiche(copierImageEvenement(m_imageEvenementCourante));
@@ -5777,7 +5368,6 @@ void MainWindow::definirApercuEvenement(const QString &path)
 
 QString MainWindow::copierImageEvenement(const QString &path) const
 {
-    // copie l'image dans le dossier de données pour que le chemin reste valide
     if (path.isEmpty() || !QFileInfo::exists(path))
         return QString();
     const QString dir = dossierDonneesEvenement() + "/images";
@@ -5790,9 +5380,6 @@ QString MainWindow::copierImageEvenement(const QString &path) const
     return dest;
 }
 
-// ======================================================================
-//  Slots : boutons et widgets
-// ======================================================================
 void MainWindow::onSelectionEvenementChanged()
 {
     const int id = idEvenementSelectionne();
@@ -5805,7 +5392,6 @@ void MainWindow::onSelectionEvenementChanged()
 
 void MainWindow::onCalendrierEvenementClicked(const QDate &date)
 {
-    // (le .ui met déjà à jour le champ Date) – sélectionne l'événement de ce jour s'il existe
     for (int r = 0; r < m_evenementsVisibles.size(); ++r) {
         if (m_evenementsVisibles[r].date() == date) {
             ui->tableEventsEvt->selectRow(r);
@@ -5814,9 +5400,6 @@ void MainWindow::onCalendrierEvenementClicked(const QDate &date)
     }
 }
 
-// ======================================================================
-//  Navigation : tableau de bord, Calendrier, par type, par lieu, clients invités
-// ======================================================================
 void MainWindow::afficherListeEvenements()
 {
     ui->stackPagesEvt->setCurrentWidget(ui->pageEvenementsEvt);
@@ -5895,9 +5478,9 @@ void MainWindow::ouvrirEvenementDansFiche(int id)
     for (const Evenement &v : std::as_const(m_evenementsVisibles))
         if (v.id() == id) { visible = true; break; }
     if (!visible)
-        onReinitialiserEvenementClicked();                   // un filtre ou une recherche masque l'événement
+        onReinitialiserEvenementClicked();
 
-    ui->btnNavEvenementsEvt->setChecked(true);               // retour au tableau de bord
+    ui->btnNavEvenementsEvt->setChecked(true);
     ui->stackPagesEvt->setCurrentWidget(ui->pageEvenementsEvt);
     for (int r = 0; r < m_evenementsVisibles.size(); ++r) {
         if (m_evenementsVisibles[r].id() == id) {
@@ -5906,7 +5489,7 @@ void MainWindow::ouvrirEvenementDansFiche(int id)
         }
     }
     m_idEvenementCourant = id;
-    remplirFicheEvenement(*e);                               // la fiche affiche l'événement choisi
+    remplirFicheEvenement(*e);
 }
 
 void MainWindow::onAjouterEvenementClicked()
@@ -5919,7 +5502,6 @@ void MainWindow::onAjouterEvenementClicked()
 
 void MainWindow::onAnnulerEvenementClicked()
 {
-    // le .ui vide d'abord les champs ; on restaure ensuite l'événement courant
     if (const Evenement *e = trouverEvenementParId(m_idEvenementCourant))
         remplirFicheEvenement(*e);
     else
@@ -5967,7 +5549,6 @@ void MainWindow::supprimerEvenement()
         QMessageBox::critical(ui->PEvenement, "Supprimer", "La suppression a échoué.\n" + Evenement::derniereErreur());
         return;
     }
-    // l'affiche générée disparaît avec l'événement
     if (m_afficheService && m_afficheService->isRunning() && m_afficheService->runningEventId() == id)
         m_afficheService->cancel();
     QFile::remove(cheminAfficheEvenement(id));
@@ -5984,13 +5565,10 @@ void MainWindow::enregistrerEvenement()
     sauvegarderFicheEvenement(false);
 }
 
-// Enregistre la fiche (création ou modification). silencieux = true : pas de message « Enregistré »
-// et pas de génération automatique (utilisé par « Générer l'affiche »). Renvoie false si la fiche est invalide.
 bool MainWindow::sauvegarderFicheEvenement(bool silencieux)
 {
     Evenement e = donneesFicheEvenement();
 
-    // controle de saisie (memes regles que les contraintes de la table, cf. Evenement::valider)
     if (e.nom().isEmpty()) {
         QMessageBox::warning(ui->PEvenement, "Champ obligatoire", "Le nom de l'événement est obligatoire.");
         ui->lineNomEvt->setFocus();
@@ -6015,10 +5593,10 @@ bool MainWindow::sauvegarderFicheEvenement(bool silencieux)
     const bool nouveau = (m_idEvenementCourant < 0);
     bool ok;
     if (nouveau) {
-        ok = e.ajouter();                       // INSERT : renseigne e.id()
+        ok = e.ajouter();
     } else {
         e.setId(m_idEvenementCourant);
-        ok = e.modifier();                      // UPDATE (l'affiche déjà générée est conservée)
+        ok = e.modifier();
     }
     if (!ok) {
         qWarning() << "Evenements : enregistrement impossible :" << Evenement::derniereErreur();
@@ -6030,12 +5608,11 @@ bool MainWindow::sauvegarderFicheEvenement(bool silencieux)
     chargerEvenements();
     rafraichirEvenements(e.id());
     ui->lblFicheTitleEvt->setText(QString("Fiche événement  #%1").arg(e.id()));
-    actualiserComptageEvenement();                     // la capacité a pu changer : mise à jour de la borne
+    actualiserComptageEvenement();
     if (silencieux)
         return true;
     QMessageBox::information(ui->PEvenement, "Enregistré", "L'événement a été enregistré avec succès.");
 
-    // Création d'un événement : l'affiche est générée automatiquement (si l'IA est configurée)
     const PosterSettings reglagesIA = PosterSettings::load();
     if (nouveau && reglagesIA.configured() && reglagesIA.autoGenerate && !m_afficheService->isRunning()) {
         if (const Evenement *enregistre = trouverEvenementParId(e.id()))
@@ -6057,9 +5634,6 @@ void MainWindow::rechercherEvenements(const QString &)   { remplirTableEvenement
 void MainWindow::trierEvenements(int)                    { remplirTableEvenements(m_idEvenementCourant); }
 void MainWindow::filtrerEvenements(int)                  { remplirTableEvenements(m_idEvenementCourant); }
 
-// ======================================================================
-//  Clients invités : table CLIENT partagée avec le module Clients
-// ======================================================================
 QString MainWindow::photoClientEvenement(int idClient) const
 {
     if (idClient <= 0)
@@ -6084,7 +5658,6 @@ void MainWindow::definirPhotoClientEvenement(int idClient, const QString &photo)
     }
     if (photo == ancienne)
         return;
-    // copie dans le dossier de données (le chemin reste valide si l'original est déplacé)
     QDir().mkpath(dir);
     const QString dest = QString("%1/%2_%3").arg(dir).arg(QDateTime::currentMSecsSinceEpoch()).arg(QFileInfo(photo).fileName());
     const QString garde = QFile::copy(photo, dest) ? dest : photo;
@@ -6095,7 +5668,6 @@ void MainWindow::definirPhotoClientEvenement(int idClient, const QString &photo)
 
 QVector<ClientInviteEvenement> MainWindow::construireClientsEvenement() const
 {
-    // Un client = une ligne de la table CLIENT : coordonnees et code d'acces (genere par le module Clients)
     QVector<ClientInviteEvenement> res;
     for (const ClientEvenement &cl : m_clientsEvenement) {
         ClientInviteEvenement ci;
@@ -6129,7 +5701,6 @@ void MainWindow::remplirClientsEvenement()
             m_clientsInvitesAffiches.push_back(ci);
     }
 
-    // Colonnes : 0 Client (photo + nom) | 1 E-mail | 2 Téléphone | 3 Niveau | 4 Code d'accès | 5 Statut
     QTableWidget *t = ui->tableClientsEvt;
     t->setRowCount(0);
     t->setRowCount(m_clientsInvitesAffiches.size());
@@ -6201,7 +5772,6 @@ void MainWindow::selectionnerLigneClientEvenement(int idClient)
     }
 }
 
-// Fenêtre « Nouveau client » / « Modifier le client » : mêmes contrôles que le module Clients
 bool MainWindow::dialogueClientEvenement(ClientEvenement &c, QString &photo, bool nouveau)
 {
     ClientDialog dlg(nouveau ? "Nouveau client" : "Modifier le client", ui->PEvenement);
@@ -6231,7 +5801,6 @@ bool MainWindow::dialogueClientEvenement(ClientEvenement &c, QString &photo, boo
     return true;
 }
 
-// INSERT / UPDATE dans la table CLIENT (classe Client du module Clients) ; renseigne c.id
 bool MainWindow::enregistrerClientEvenement(ClientEvenement &c, bool nouveau)
 {
     Client cl(nouveau ? 0 : c.id, c.nom, c.prenom, c.email, c.telephone, c.niveau, c.statut);
@@ -6242,10 +5811,10 @@ bool MainWindow::enregistrerClientEvenement(ClientEvenement &c, bool nouveau)
         return false;
     }
     chargerClientsEvenement();
-    if (nouveau) {                                   // l'ID vient de CLIENT_SEQ : on le retrouve par l'email (unique)
+    if (nouveau) {
         for (const ClientEvenement &x : std::as_const(m_clientsEvenement))
             if (x.email.compare(c.email, Qt::CaseInsensitive) == 0) { c.id = x.id; break; }
-        if (c.id > 0) {                              // le module Clients lui genere aussitot son code d'acces
+        if (c.id > 0) {
             Cli::Client::codePourClient(c.id);
             chargerClientsEvenement();
         }
@@ -6261,7 +5830,7 @@ void MainWindow::ajouterClientEvenement()
         return;
     definirPhotoClientEvenement(c.id, photo);
     ui->lineSearchClientsEvt->clear();
-    rafraichirEvenements();                          // le client est aussitôt disponible dans la fiche événement
+    rafraichirEvenements();
     selectionnerLigneClientEvenement(c.id);
 }
 
@@ -6281,7 +5850,7 @@ void MainWindow::modifierClientEvenement()
     if (!dialogueClientEvenement(modifie, photo, false) || !enregistrerClientEvenement(modifie, false))
         return;
     definirPhotoClientEvenement(id, photo);
-    chargerEvenements();                             // le nouveau nom apparaît dans tous les événements du client
+    chargerEvenements();
     rafraichirEvenements();
     selectionnerLigneClientEvenement(id);
 }
@@ -6320,20 +5889,15 @@ void MainWindow::nouveauClientDepuisFicheEvenement()
     if (!dialogueClientEvenement(c, photo, true) || !enregistrerClientEvenement(c, true))
         return;
     definirPhotoClientEvenement(c.id, photo);
-    rafraichirEvenements();                          // met à jour la liste des clients (fiche, filtres, page Clients)
-    selectionnerClientFicheEvenement(c.id);          // et sélectionne le nouveau client dans la fiche
+    rafraichirEvenements();
+    selectionnerClientFicheEvenement(c.id);
 }
 
-// ======================================================================
-//  Page « Clients invités » : « Tous les clients » et exports PDF
-// ======================================================================
 void MainWindow::onTousLesClientsEvenement()
 {
-    // 1) affiche tous les clients (efface la recherche en cours)
     ui->lineSearchClientsEvt->clear();
     remplirClientsEvenement();
     ui->stackPagesEvt->setCurrentWidget(ui->pageClientsEvt);
-    // 2) génère Tous_Les_Clients.pdf : toutes les lignes et toutes les colonnes du tableau
     telechargerPdfClientsEvenement(m_clientsInvitesAffiches, "Tous_Les_Clients", QString());
 }
 
@@ -6382,7 +5946,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
     p.setRenderHint(QPainter::TextAntialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    const qreal dpmm = 150.0 / 25.4;                          // pixels par millimètre
+    const qreal dpmm = 150.0 / 25.4;
     auto mm = [dpmm](qreal v) { return v * dpmm; };
     const qreal pageW = pdf.width(), pageH = pdf.height();
     const qreal margin = mm(12);
@@ -6390,7 +5954,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
 
     QFont base; base.setPointSizeF(9.5);
     QFont bold = base; bold.setBold(true);
-    const QFontMetricsF fm(base, &pdf);                       // métriques liées au PDF (150 dpi)
+    const QFontMetricsF fm(base, &pdf);
 
     const QStringList heads = { "Client", "E-mail", "Téléphone", "Niveau", "Code d'accès", "Statut" };
     const qreal wr[] = { 0.22, 0.28, 0.14, 0.10, 0.14, 0.12 };
@@ -6419,9 +5983,8 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
         rowH[r] = hmax + 2 * padY;
     }
 
-    // pagination : l'en-tête de page occupe 30 mm, le pied 12 mm
     const qreal top = mm(30), bottom = pageH - mm(14);
-    QVector<QPair<int, int>> pages;                           // [début, fin[ de chaque page
+    QVector<QPair<int, int>> pages;
     for (int r = 0; r < rows.size();) {
         qreal y = top + headH;
         int start = r;
@@ -6436,7 +5999,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
         if (pg > 0)
             pdf.newPage();
 
-        p.setPen(Qt::NoPen);                                  // --- bandeau de titre ---
+        p.setPen(Qt::NoPen);
         p.setBrush(navy);
         p.drawRect(QRectF(0, 0, pageW, mm(22)));
         p.setBrush(QColor("#8B1E2D"));
@@ -6459,7 +6022,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
         p.setPen(grey);
         p.drawText(QRectF(margin, mm(25), tableW, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, sub);
 
-        qreal y = top;                                        // --- en-tête du tableau (chaque page) ---
+        qreal y = top;
         p.setPen(Qt::NoPen);
         p.setBrush(navy);
         p.drawRoundedRect(QRectF(margin, y, tableW, headH), mm(1.5), mm(1.5));
@@ -6473,7 +6036,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
         }
         y += headH;
 
-        for (int r = pages[pg].first; r < pages[pg].second; ++r) {   // --- lignes ---
+        for (int r = pages[pg].first; r < pages[pg].second; ++r) {
             const ClientInviteEvenement &c = rows[r];
             const qreal rh = rowH[r];
             p.setPen(Qt::NoPen);
@@ -6482,7 +6045,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
             p.setPen(QPen(line, 1));
             p.drawLine(QPointF(margin, y + rh), QPointF(margin + tableW, y + rh));
 
-            const QRectF ph(margin + padX, y + (rh - photo) / 2, photo, photo);   // photo (ou initiales) + nom
+            const QRectF ph(margin + padX, y + (rh - photo) / 2, photo, photo);
             QPainterPath circle;
             circle.addEllipse(ph);
             QPixmap px;
@@ -6522,7 +6085,7 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
             y += rh;
         }
 
-        p.setPen(QPen(line, 1));                              // --- pied de page ---
+        p.setPen(QPen(line, 1));
         p.drawLine(QPointF(margin, pageH - mm(11)), QPointF(margin + tableW, pageH - mm(11)));
         p.setFont(sf);
         p.setPen(grey);
@@ -6534,17 +6097,8 @@ bool MainWindow::ecrirePdfClientsEvenement(const QString &path, const QVector<Cl
     return QFileInfo::exists(path);
 }
 
-// ======================================================================
-//  Invitation (export PDF) : coordonnées du client + événement + code d'accès personnel
-//
-//  Aucune table de plus : l'invitation est composée à la demande avec la table CLIENT (coordonnées et
-//  CODE_ACCES, généré par le module Clients et vérifié par le clavier de contrôle d'accès) et la table
-//  EVENEMENT. Le modèle relationnel valide n'a pas de relation Client - Événement : la liste des invités
-//  n'est donc pas conservée, le PDF est simplement regénéré quand on en a besoin.
-// ======================================================================
 void MainWindow::exporterInvitationClient()
 {
-    // page « Clients » : client sélectionné, événement au choix
     const int row = ui->tableClientsEvt->currentRow();
     if (row < 0 || row >= m_clientsInvitesAffiches.size() || ui->tableClientsEvt->selectedItems().isEmpty()) {
         QMessageBox::information(ui->PEvenement, "Invitation",
@@ -6560,7 +6114,6 @@ void MainWindow::exporterInvitationClient()
         return;
     }
 
-    // événements à venir d'abord (du plus proche au plus lointain), puis les passés (du plus récent au plus ancien)
     QVector<const Evenement *> liste;
     for (const Evenement &e : std::as_const(m_evenements))
         liste.push_back(&e);
@@ -6586,14 +6139,13 @@ void MainWindow::exporterInvitationClient()
     const int idx = libelles.indexOf(texte);
     if (!ok || idx < 0)
         return;
-    const Evenement evenement = *liste[idx];           // copies : la liste des clients peut être relue pendant l'export
+    const Evenement evenement = *liste[idx];
     const ClientEvenement client = *cl;
     telechargerInvitation(evenement, client);
 }
 
 void MainWindow::exporterInvitationEvenement()
 {
-    // page « Événements » : événement sélectionné, client au choix
     const int id = idEvenementSelectionne();
     const Evenement *e = id >= 0 ? trouverEvenementParId(id) : nullptr;
     if (!e) {
@@ -6624,7 +6176,6 @@ void MainWindow::exporterInvitationEvenement()
 
 void MainWindow::telechargerInvitation(const Evenement &e, const ClientEvenement &c)
 {
-    // Le code vient de la table CLIENT ; s'il manque, le module Clients le génère et l'enregistre.
     QString code = c.codeAcces;
     if (code.isEmpty()) {
         code = Cli::Client::codePourClient(c.id);
@@ -6634,7 +6185,7 @@ void MainWindow::telechargerInvitation(const Evenement &e, const ClientEvenement
                                  "Vérifiez que la colonne CLIENT.CODE_ACCES existe (script SQL de l'équipe).");
             return;
         }
-        chargerClientsEvenement();                     // le tableau de la page Clients affiche le nouveau code
+        chargerClientsEvenement();
         remplirClientsEvenement();
     }
 
@@ -6677,7 +6228,7 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     p.setRenderHint(QPainter::TextAntialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    const qreal dpmm = 150.0 / 25.4;                          // pixels par millimètre
+    const qreal dpmm = 150.0 / 25.4;
     auto mm = [dpmm](qreal v) { return v * dpmm; };
     const qreal W = pdf.width(), H = pdf.height();
     const qreal margin = mm(15), cw = W - 2 * margin;
@@ -6695,7 +6246,6 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     const QPixmap logo(QStringLiteral(":/matieres/images/logo_atelier.png"));
     const QString issued = QDateTime::currentDateTime().toString("dd/MM/yyyy");
 
-    // texte à la ligne, tronqué par « … » s'il dépasse la hauteur disponible (rien ne déborde sur le bloc suivant)
     auto fitWrapped = [](const QFontMetricsF &fm, QString txt, qreal w, qreal maxH, qreal *usedH) {
         auto hOf = [&](const QString &s) {
             return fm.boundingRect(QRectF(0, 0, w, 100000), Qt::TextWordWrap, s).height();
@@ -6717,7 +6267,6 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     const QString ref = QString("INV-%1-%2-%3").arg(year).arg(e.id(), 4, 10, QChar('0')).arg(c.id, 4, 10, QChar('0'));
     const QString client = c.nomComplet();
 
-    // ---------- bandeau d'en-tête ----------
     p.setPen(Qt::NoPen);
     p.setBrush(navy);
     p.drawRect(QRectF(0, 0, W, mm(40)));
@@ -6734,14 +6283,12 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     p.setPen(QColor("#D9CFB8"));
     p.drawText(QRectF(margin, mm(24), cw, mm(8)), Qt::AlignVCenter | Qt::AlignRight, "N° " + ref);
 
-    // ---------- sous-en-tête ----------
     p.setFont(font(9.5));
     p.setPen(grey);
     p.drawText(QRectF(margin, mm(46), cw * 0.65, mm(7)), Qt::AlignVCenter | Qt::AlignLeft,
                "Atelier Vintage Couture — Gestion des événements");
     p.drawText(QRectF(margin, mm(46), cw, mm(7)), Qt::AlignVCenter | Qt::AlignRight, "Émise le " + issued);
 
-    // ---------- carte « Invité(e) » : coordonnées du client ----------
     qreal y = mm(58);
     const qreal cardH1 = mm(40);
     p.setPen(QPen(line, mm(0.3)));
@@ -6794,39 +6341,35 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     p.drawText(QRectF(tx, y + mm(28.5), tw, mm(7)), Qt::AlignVCenter | Qt::AlignLeft,
                coordFm.elidedText(tel.join("     ·     "), Qt::ElideRight, tw));
 
-    // ---------- bloc « Code d'accès » ----------
     const qreal codeH = mm(34);
 
-    // ---------- conditions ----------
     const QStringList conditions = {
         "Cette invitation est strictement personnelle et nominative.",
         "Le code d'accès est à saisir sur le clavier de contrôle d'accès à l'entrée ; il ne doit pas être communiqué.",
         "En cas d'empêchement, merci de prévenir l'Atelier Vintage Couture dans les meilleurs délais."
     };
     const QFont condF = font(9);
-    const QFontMetricsF condFm(condF, &pdf);              // métriques liées au PDF (150 dpi), pas à l'écran
+    const QFontMetricsF condFm(condF, &pdf);
     const qreal condTextW = cw - mm(4);
-    QVector<qreal> condH;                                 // hauteur de chaque condition (retour à la ligne compris)
-    qreal condBlockH = mm(7);                             // titre « CONDITIONS » + lignes
+    QVector<qreal> condH;
+    qreal condBlockH = mm(7);
     for (const QString &s : conditions) {
         const qreal ch = condFm.boundingRect(QRectF(0, 0, condTextW, 100000), Qt::TextWordWrap, s).height();
         condH.push_back(ch);
         condBlockH += ch + mm(1.8);
     }
 
-    // ---------- carte « Événement » (hauteur calculée) ----------
     y += cardH1 + mm(8);
     const QFont nameF = font(16, true), valF = font(11.5, true), descF = font(10);
     const QFontMetricsF nameFm(nameF, &pdf), valFm(valF, &pdf), descFm(descF, &pdf);
     const qreal innerW = cw - mm(12);
     qreal nameH = 0;
-    const QString nameTxt = fitWrapped(nameFm, e.nom().trimmed(), innerW, 2 * nameFm.lineSpacing(), &nameH);  // 2 lignes max
+    const QString nameTxt = fitWrapped(nameFm, e.nom().trimmed(), innerW, 2 * nameFm.lineSpacing(), &nameH);
     const qreal rowH = mm(9.5);
     const QStringList labels = { "Type", "Date", "Heure", "Lieu" };
     const QString descRaw = e.description().trimmed();
     const bool hasDesc = !descRaw.isEmpty();
     const qreal fixedH = mm(11) + nameH + mm(4) + labels.size() * rowH + mm(4) + (hasDesc ? mm(9) : 0);
-    // espace restant entre la carte, le code d'accès et les conditions : la description s'y adapte
     const qreal descAvail = (H - mm(16)) - (y + fixedH + mm(8) + codeH + mm(8) + condBlockH);
     QString descTxt;
     qreal descH = 0;
@@ -6837,7 +6380,7 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     p.setPen(QPen(line, mm(0.3)));
     p.setBrush(Qt::white);
     p.drawRoundedRect(QRectF(margin, y, cw, cardH2), mm(2.5), mm(2.5));
-    p.setPen(Qt::NoPen);                                         // liseré rouge à gauche
+    p.setPen(Qt::NoPen);
     p.setBrush(red);
     p.drawRoundedRect(QRectF(margin, y, mm(2.2), cardH2), mm(1.1), mm(1.1));
 
@@ -6882,11 +6425,10 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     }
     y += cardH2 + mm(8);
 
-    // ---------- code d'accès personnel ----------
     p.setPen(QPen(navy, mm(0.5)));
     p.setBrush(Qt::white);
     p.drawRoundedRect(QRectF(margin, y, cw, codeH), mm(2.5), mm(2.5));
-    p.setPen(Qt::NoPen);                                         // liseré bordeaux à gauche
+    p.setPen(Qt::NoPen);
     p.setBrush(red);
     p.drawRoundedRect(QRectF(margin, y, mm(2.2), codeH), mm(1.1), mm(1.1));
     p.setFont(font(8.5, true));
@@ -6905,7 +6447,6 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
                "Ce code est généré par le module Clients et reste le même d'une invitation à l'autre.");
     y += codeH + mm(8);
 
-    // ---------- conditions ----------
     p.setFont(font(8.5, true));
     p.setPen(red);
     p.drawText(QRectF(margin, y, cw, mm(6)), Qt::AlignVCenter | Qt::AlignLeft, "CONDITIONS");
@@ -6920,7 +6461,6 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
         y += ch + mm(1.8);
     }
 
-    // ---------- pied de page ----------
     p.setPen(QPen(line, mm(0.3)));
     p.drawLine(QPointF(margin, H - mm(11)), QPointF(margin + cw, H - mm(11)));
     p.setFont(font(10));
@@ -6931,9 +6471,6 @@ bool MainWindow::ecrireInvitationPdf(const QString &path, const Evenement &e, co
     return QFileInfo::exists(path);
 }
 
-// ======================================================================
-//  Affiche générée par IA (fichier affiches/affiche_<id>.png ; empreinte et mode dans les réglages)
-// ======================================================================
 QString MainWindow::dossierAffichesEvenement() const
 {
     const QString d = dossierDonneesEvenement() + "/affiches";
@@ -6980,14 +6517,12 @@ void MainWindow::lancerAfficheEvenement(const Evenement &e, bool forcerLocal)
 
 void MainWindow::genererAfficheEvenement()
 {
-    if (m_afficheService->isRunning()) {               // le bouton sert d'« Annuler » pendant la génération
+    if (m_afficheService->isRunning()) {
         m_afficheService->cancel();
         return;
     }
-    // L'affiche est créée à partir des données de la fiche : on l'enregistre d'abord (création ou
-    // modification), puis on génère. Aucune étape manuelle à refaire.
     if (!sauvegarderFicheEvenement(true))
-        return;                                        // champ obligatoire manquant : message déjà affiché
+        return;
     const Evenement *e = trouverEvenementParId(m_idEvenementCourant);
     if (!e)
         return;
@@ -7016,7 +6551,6 @@ void MainWindow::genererAfficheEvenement()
     }
 
     if (!local) {
-        // première utilisation : les données de l'événement partent vers un service externe
         QSettings st("AtelierVintage", "GEvents");
         if (!st.value("ai/consent", false).toBool()) {
             QMessageBox box(QMessageBox::Question, "Affiche par IA",
@@ -7039,7 +6573,7 @@ void MainWindow::onAfficheEvenementTerminee(int idEvenement, const QImage &affic
                                             const QString &message)
 {
     if (mode == QLatin1String("annule") || affiche.isNull() || !trouverEvenementParId(idEvenement)) {
-        majAfficheEvenementUi();                         // annulée, ou événement supprimé entre-temps
+        majAfficheEvenementUi();
         return;
     }
     const QString path = cheminAfficheEvenement(idEvenement);
@@ -7105,7 +6639,7 @@ void MainWindow::parametresIAEvenement()
 
 void MainWindow::majAfficheEvenementUi()
 {
-    if (!m_afficheService)                               // appelé avant la fin de l'initialisation
+    if (!m_afficheService)
         return;
     const Evenement *e = trouverEvenementParId(m_idEvenementCourant);
     const bool enCours = m_afficheService->isRunning();
@@ -7144,9 +6678,6 @@ void MainWindow::majAfficheEvenementUi()
     ui->lblAfficheStatusEvt->setText(status);
 }
 
-// ------------------------------------------------------------------------------------
-// Deconnexion (bouton du menu lateral) : confirmation puis retour a l'ecran de connexion
-// ------------------------------------------------------------------------------------
 void MainWindow::onDeconnexionEvenementClicked()
 {
     QMessageBox::StandardButton rep = QMessageBox::question(
@@ -7155,24 +6686,8 @@ void MainWindow::onDeconnexionEvenementClicked()
         QMessageBox::Yes | QMessageBox::No);
 
     if (rep == QMessageBox::Yes)
-        emit deconnexionDemandee();      // main.cpp ferme la fenêtre et rouvre l'écran de connexion
+        emit deconnexionDemandee();
 }
-// ------------------------------------------------------------------------------------
-//  Borne Arduino : comptage des entrees (capteur + LCD), repris du projet GEvents
-//
-//  Protocole serie (une ligne par message) :
-//      Arduino -> PC : READY            la carte vient de demarrer
-//                      PASSAGE          une personne est passee devant le capteur
-//      PC -> Arduino : EVENT:Nom        evenement selectionne (sans accents)
-//                      COUNT:12/40      clients entres / capacite (0/0 = aucun evenement)
-//                      RES:OK           client compte
-//                      RES:MAX          client compte, la capacite vient d'etre atteinte
-//                      RES:FULL         refuse : l'evenement est deja complet
-//                      RES:NOEVENT      aucun evenement selectionne
-//
-//  Le maximum est la CAPACITE de l'evenement (table EVENEMENT). Le nombre d'entrees n'a pas de colonne
-//  dans la base : il est conserve dans les reglages de ce PC (cle evenements/entres/<id>).
-// ------------------------------------------------------------------------------------
 void MainWindow::initialiserBorneEvenement()
 {
     m_borne = new Arduino(this);
@@ -7187,17 +6702,15 @@ void MainWindow::initialiserBorneEvenement()
         ui->btnBorneEvt->setText(connecte ? "Déconnecter la borne (" + m_borne->portUtilise() + ")"
                                           : QString("Connecter la borne…"));
         if (connecte)
-            afficherCompteurEvenement();         // la carte redemarre : l'etat part a la reception de READY
+            afficherCompteurEvenement();
         else if (m_portBorne.isEmpty())
-            afficherCompteurEvenement();         // deconnexion demandee
+            afficherCompteurEvenement();
         else
             notifierBorne("Borne Arduino débranchée : reconnexion automatique dès qu'elle revient", "refus");
     });
-    // en file d'attente : le port du lecteur ne doit pas etre ferme pendant qu'il est lu
     if (m_pointage)
         connect(m_pointage, &PointageBadge::borneDetectee, this, &MainWindow::onBorneDetectee, Qt::QueuedConnection);
 
-    // Port memorise : reserve tout de suite, avant la recherche automatique du lecteur et de la porte
     m_portBorne = QSettings().value("evenements/portBorne").toString();
     Arduino::reserverPort(m_portBorne);
     m_timerBorne = new QTimer(this);
@@ -7238,7 +6751,7 @@ void MainWindow::onBoutonBorneEvenement()
 {
     if (m_borne->estConnecte()) {
         m_borneArretee = true;
-        m_portBorne.clear();                     // la carte n'est plus reservee : le pointage peut la reprendre
+        m_portBorne.clear();
         QSettings().remove("evenements/portBorne");
         m_borne->deconnecter();
         Arduino::reserverPort(QString());
@@ -7269,7 +6782,6 @@ void MainWindow::onBoutonBorneEvenement()
                              "la connexion se fera ensuite automatiquement.");
 }
 
-// Le pointage avait pris la borne pour le lecteur de badges : elle est reprise, et ce passage est compte.
 void MainWindow::onBorneDetectee(const QString &port)
 {
     if (port.isEmpty() || m_borneArretee || m_borne->estConnecte())
@@ -7283,7 +6795,6 @@ int MainWindow::clientsEntresEvenement(int id) const
     return QSettings().value(QString("evenements/entres/%1").arg(id), 0).toInt();
 }
 
-// Bandeau colore : "ok" (vert), "max" (orange), "refus" (rouge) ou "info" (bleu)
 void MainWindow::notifierBorne(const QString &texte, const QString &type)
 {
     static const QHash<QString, QString> styles = {
@@ -7318,7 +6829,7 @@ void MainWindow::envoyerEtatBorne()
     if (!m_borne->estConnecte())
         return;
     const Evenement *e = trouverEvenementParId(m_idEvenementCourant);
-    m_borne->envoyer("EVENT:" + (e ? e->nom() : QString("Aucun evenement")));     // envoyer() retire les accents
+    m_borne->envoyer("EVENT:" + (e ? e->nom() : QString("Aucun evenement")));
     m_borne->envoyer(e ? QString("COUNT:%1/%2").arg(clientsEntresEvenement(e->id())).arg(e->capacite())
                        : QString("COUNT:0/0"));
 }
@@ -7331,7 +6842,7 @@ void MainWindow::actualiserComptageEvenement()
 
 void MainWindow::traiterMessageBorne(const QString &ligne)
 {
-    if (ligne == "READY")                        // la carte a (re)demarre : elle ne connait plus rien
+    if (ligne == "READY")
         envoyerEtatBorne();
     else if (ligne == "PASSAGE")
         onPassageBorne();
@@ -7348,7 +6859,7 @@ void MainWindow::onPassageBorne()
         return;
     }
     int entres = clientsEntresEvenement(e->id());
-    if (entres >= e->capacite()) {               // deja complet : refuse, pas compte
+    if (entres >= e->capacite()) {
         envoyerEtatBorne();
         m_borne->envoyer("RES:FULL");
         notifierBorne(QString("Refusé : « %1 » est complet (%2 / %3)")
@@ -7356,7 +6867,7 @@ void MainWindow::onPassageBorne()
         return;
     }
     QSettings().setValue(QString("evenements/entres/%1").arg(e->id()), ++entres);
-    envoyerEtatBorne();                          // le LCD affiche 12/40
+    envoyerEtatBorne();
     const bool complet = (entres == e->capacite());
     m_borne->envoyer(complet ? "RES:MAX" : "RES:OK");
     notifierBorne(QString(complet ? "Capacité maximale atteinte : %1 / %2" : "Client entré : %1 / %2")
@@ -7364,9 +6875,7 @@ void MainWindow::onPassageBorne()
 }
 // === FIN MODULE EVENEMENT ===
 
-// ==========================================================================
 // === MODULE POINTAGE : badge RFID -> Oracle -> notification ===
-// ==========================================================================
 void MainWindow::notifierPointage(const Employe &employe, Employe::ResultatPointage resultat,
                                   const QString &message)
 {
@@ -7388,7 +6897,6 @@ void MainWindow::notifierPointage(const Employe &employe, Employe::ResultatPoint
     afficherNotification(texte, entree ? "#2e9e5b" : "#d9822b");
 }
 
-// Bandeau en haut a droite, visible depuis n'importe quelle page
 void MainWindow::afficherNotification(const QString &texte, const QString &couleur)
 {
     QLabel *n = new QLabel(texte, this);

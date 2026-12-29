@@ -1,14 +1,10 @@
-/* Feuille de style du module Matières premières : charte graphique commune (modèle : module Employés).
-   Polices : Lato (texte) et Playfair Display (titres). Couleurs : marine #1F3A4D, bordeaux #8B1E2D,
-   doré #B39B6A, crème #F5F1E8, cartes #FFFDF9 (bord #EADFD0). */
 * { font-family: "Lato", "Segoe UI", sans-serif; font-size: 10pt; color: #1F2933; }
 QMainWindow { background: #F5F1E8; }
-QWidget#central, QWidget#page, QWidget#scrollInner { background: transparent; }   /* la photo de fond passe derrière */
+QWidget#central, QWidget#page, QWidget#scrollInner { background: transparent; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: 0; }
 QToolTip { background: #FBF8F1; color: #1F2933; border: 1px solid #1F3A4D; }
 QLabel { font-weight: normal; background: transparent; }
 
-/* ---- barre latérale (utilisée seulement par la version autonome du module) ---- */
 QFrame#sidebar { background: #1F3A4D; border: 0; }
 QLabel#logo { background: transparent; margin: 0 10px 14px 10px; padding: 0; }
 QLabel#brand { color: white; background: transparent; font-family: "Playfair Display"; font-size: 13pt; font-weight: bold; padding: 0 16px 22px 16px; }
@@ -17,7 +13,6 @@ QFrame#sidebar QPushButton { background: transparent; color: white; border: 0; b
 QFrame#sidebar QPushButton:hover { background: #2B4F68; }
 QFrame#sidebar QPushButton:checked { background: #8B1E2D; }
 
-/* ---- titres, textes ---- */
 QLabel#h1 { font-family: "Playfair Display"; font-size: 20pt; font-weight: bold; color: #1F3A4D; }
 QLabel#subtitle { font-weight: bold; font-size: 9pt; color: #5F707D; }
 QFrame#carteTitre { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }
@@ -33,7 +28,6 @@ QLabel#mvInfo[invalid="true"] { color: #8B1E2D; border-color: #8B1E2D; }
 QLabel#estResult { background: #FBF8F1; border: 1px solid #1F3A4D; border-radius: 10px; padding: 8px; }
 QLabel#estResult[error="true"] { background: #FBEEEF; border-color: #8B1E2D; color: #8B1E2D; }
 
-/* ---- cartes ---- */
 QFrame#panel { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 14px; }
 QFrame#panel QLabel { background: transparent; }
 QFrame#kpi { background: #FFFDF9; border: 1px solid #EADFD0; border-radius: 12px; }
@@ -42,7 +36,6 @@ QLabel#kpiHead { background: #1F3A4D; color: white; padding: 4px 10px; font-weig
 QLabel#kpiValue { font-size: 16pt; font-weight: bold; padding: 6px 10px 0 10px; background: transparent; }
 QLabel#kpiSub { color: #5F707D; padding: 2px 10px 8px 10px; background: transparent; }
 
-/* ---- boutons : ajouter / enregistrer = bordeaux, modifier = marine, supprimer = blanc bordeaux, annuler = blanc marine ---- */
 QPushButton { background: #1F3A4D; color: white; border: 0; border-radius: 7px; padding: 7px 16px; font-weight: bold; }
 QPushButton:hover { background: #2B4F68; }
 QPushButton:disabled { background: #E6DFCC; color: #8A8375; }
@@ -55,12 +48,10 @@ QPushButton[variant="danger"]:hover { background: #FBEEEF; }
 QPushButton[variant="outline"], QPushButton[variant="light"] { background: white; color: #1F3A4D; border: 1px solid #1F3A4D; }
 QPushButton[variant="outline"]:hover, QPushButton[variant="light"]:hover { background: #EEF1F4; }
 QTableView QPushButton { padding: 3px 12px; }
-/* bannière d'alerte : carte avec un liseré bordeaux */
 QPushButton#banner { background: #FFFDF9; color: #8B1E2D; border: 1px solid #EADFD0; border-left: 5px solid #8B1E2D;
     border-radius: 12px; text-align: left; padding: 9px 14px; }
 QPushButton#banner:hover { background: #FBEEEF; }
 
-/* ---- champs de saisie ---- */
 QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit {
     background: #FFFFFF; border: 1px solid #CDBF9F; border-radius: 7px; padding: 6px 10px; color: #1F3A4D; min-height: 20px;
     selection-background-color: #1F3A4D; selection-color: white; }
@@ -78,7 +69,6 @@ QRadioButton { background: transparent; spacing: 6px; }
 QRadioButton::indicator { width: 12px; height: 12px; border-radius: 7px; border: 1px solid #5F707D; background: white; }
 QRadioButton::indicator:checked { border-color: #1F3A4D; background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #8B1E2D, stop:0.55 #8B1E2D, stop:0.65 white, stop:1 white); }
 
-/* ---- tableaux ---- */
 QTableView { background: white; alternate-background-color: #FBF8F1; border: 1px solid #DCCFB0; border-radius: 6px;
     gridline-color: #ECE4D0; selection-background-color: #F4DFE2; selection-color: #1F3A4D; }
 QTableView::item:selected { background: #F4DFE2; color: #1F3A4D; }
@@ -91,7 +81,6 @@ QScrollBar:horizontal { background: #EFE6D6; height: 12px; margin: 0; }
 QScrollBar::handle:horizontal { background: #CDBF9F; min-width: 24px; border-radius: 5px; margin: 2px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 
-/* ---- messages flottants et fenêtres ---- */
 QLabel#toast { color: white; padding: 9px 14px; border-radius: 7px; font-weight: bold; }
 QLabel#toast[type="ok"] { background: #4F7857; }
 QLabel#toast[type="err"] { background: #8B1E2D; }

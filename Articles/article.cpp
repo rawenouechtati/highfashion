@@ -7,14 +7,12 @@
 #include <QVariant>
 #include <cmath>
 
-// ---- Oracle : séquence, dernier ID et conversion de date (redéfinis seulement par la base de test SQLite) ----
 #ifndef ART_NEXT_ID
 #define ART_NEXT_ID  "ARTICLE_SEQ.NEXTVAL"
 #define ART_LAST_ID  "SELECT ARTICLE_SEQ.CURRVAL FROM DUAL"
 #define ART_DATE(p)  "TO_DATE(" p ", 'YYYY-MM-DD')"
 #endif
 
-// ---- table ARTICLE (v5) : ID, NOM, MAISON, DECENNIE, ETAT, PRIX, CATEGORIE, ORIGINE, STATUT, ID_SERVICE, DATE_ARTICLE ----
 #define LISTE_COLONNES "ID, NOM, MAISON, DECENNIE, ETAT, PRIX, CATEGORIE, ORIGINE, STATUT, ID_SERVICE, DATE_ARTICLE"
 
 Article::Article(int id, const QString &nom, const QString &maison, int decennie, const QString &etat, double prix,
@@ -24,14 +22,9 @@ Article::Article(int id, const QString &nom, const QString &maison, int decennie
       origine(origine), statut(statut), idService(idService), date(date)
 {}
 
-// ----------------------------------------------------------------------------------------------------------
-// CRUD
-// ----------------------------------------------------------------------------------------------------------
-
 bool Article::ajouter()
 {
     erreur_.clear();
-    // C++11 : Saisie a des valeurs par defaut, donc pas d'initialisation { } -> on remplit champ par champ
     Saisie s;
     s.nom = nom;            s.maison = maison;
     s.decennie = QString::number(decennie);
@@ -58,7 +51,7 @@ bool Article::ajouter()
     query.bindValue(":date", date.toString("yyyy-MM-dd"));
     if (!query.exec()) { erreur_ = messageErreur(query.lastError().text()); return false; }
 
-    QSqlQuery q2;                      // ID que la séquence vient de donner (même session Oracle)
+    QSqlQuery q2;
     if (q2.exec(ART_LAST_ID) && q2.next()) id = q2.value(0).toInt();
     return true;
 }
@@ -76,7 +69,6 @@ bool Article::modifier()
 {
     erreur_.clear();
     if (id <= 0) { erreur_ = "Aucun article sélectionné."; return false; }
-    // C++11 : Saisie a des valeurs par defaut, donc pas d'initialisation { } -> on remplit champ par champ
     Saisie s;
     s.nom = nom;            s.maison = maison;
     s.decennie = QString::number(decennie);
@@ -119,10 +111,6 @@ bool Article::supprimer(int idArticle)
     return true;
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Lectures
-// ----------------------------------------------------------------------------------------------------------
-
 QVector<Article> Article::tous(QString *erreur)
 {
     QVector<Article> liste;
@@ -146,8 +134,6 @@ QVector<Article> Article::tous(QString *erreur)
 
 bool Article::tableAccessible(QString *erreur)
 {
-    // La table ARTICLE est creee par le script SQL de l'equipe (modele relationnel valide). Le programme
-    // ne modifie jamais la structure des tables (aucun ALTER TABLE) : on verifie seulement qu'elle est lisible.
     QSqlQuery q;
     if (q.exec("SELECT " LISTE_COLONNES " FROM ARTICLE WHERE 1 = 0")) return true;
     if (erreur) {
@@ -200,13 +186,6 @@ QString Article::messageErreur(const QString &t)
     return t.simplified();
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Listes proposées
-// ----------------------------------------------------------------------------------------------------------
-
-// Valeurs acceptées par les contraintes CHECK de la table (ex. ETAT IN ('Neuf','Bon',...)) : elles sont LUES dans
-// USER_CONSTRAINTS pour que les listes de l'interface ne proposent jamais une valeur refusée par Oracle.
-// Si la lecture est impossible, on retombe sur les valeurs par défaut ci-dessous.
 static QMap<QString, QStringList> &contraintesCheck(bool relire = false)
 {
     static QMap<QString, QStringList> m;
@@ -225,7 +204,6 @@ static QMap<QString, QStringList> &contraintesCheck(bool relire = false)
 
 void Article::analyserCondition(const QString &condition, QMap<QString, QStringList> &out)
 {
-    // « COLONNE IN ('a', 'b', 'c') »  (éventuellement UPPER(COLONNE) IN (...))
     static const QRegularExpression re(R"RE((?:UPPER\(|LOWER\()?\s*"?(\w+)"?\s*\)?\s+IN\s*\(([^)]*)\))RE",
                                        QRegularExpression::CaseInsensitiveOption);
     QRegularExpressionMatchIterator it = re.globalMatch(condition);
@@ -262,7 +240,6 @@ QStringList Article::categories()
     return v.isEmpty() ? QStringList{"Robe", "Costume", "Manteau", "Tailleur", "Veste", "Jupe", "Accessoire"} : v;
 }
 bool Article::categoriesFermees() { return !valeursAutorisees("CATEGORIE").isEmpty(); }
-// Grandes maisons de haute couture proposees dans la liste "Maison de couture"
 QStringList Article::maisons()
 {
     return {"Alexander McQueen", "Armani", "Balenciaga", "Balmain", "Céline", "Chanel", "Christian Lacroix",
@@ -270,10 +247,6 @@ QStringList Article::maisons()
             "Louis Vuitton", "Pierre Cardin", "Prada", "Schiaparelli", "Valentino", "Versace", "Yves Saint Laurent"};
 }
 QList<int> Article::decennies()   { return {1920, 1930, 1940, 1950, 1960, 1970, 1980, 1990, 2000}; }
-
-// ----------------------------------------------------------------------------------------------------------
-// Contrôle de saisie
-// ----------------------------------------------------------------------------------------------------------
 
 static bool contientLettre(const QString &s)
 {
@@ -357,15 +330,10 @@ QMap<QString, QString> Article::verifier(const Saisie &s, Article *out)
     return e;
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Métier innovant : estimation du prix d'un article vintage selon la maison, la décennie et l'état
-// ----------------------------------------------------------------------------------------------------------
-
 Article::Estimation Article::estimerPrix(const QString &maisonTexte, int decennie, const QString &etatTexte)
 {
     Estimation e;
     e.base = 1000;
-    // cote de la maison sur le marche du vintage (3 niveaux + autres maisons)
     const QStringList niveau1 = {"Chanel", "Hermès", "Hermes", "Schiaparelli"};
     const QStringList niveau2 = {"Dior", "Louis Vuitton", "Balenciaga", "Givenchy"};
     const QStringList niveau3 = {"Yves", "YSL", "Valentino", "Versace", "Jean Paul Gaultier", "Alexander McQueen",
@@ -390,10 +358,6 @@ Article::Estimation Article::estimerPrix(const QString &maisonTexte, int decenni
     e.total = e.base + e.maison + e.decennie + e.etat;
     return e;
 }
-
-// Prescription d'entretien ajoutee pour le catalogue illustre.
-// Prescription d'entretien (matière première, lavage, repassage, mode d'emploi)
-// ----------------------------------------------------------------------------------------------------------
 
 Article::Prescription Article::prescriptionEntretien(const Article &a)
 {

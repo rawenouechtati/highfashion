@@ -12,11 +12,6 @@
 #include <QWidget>
 
 namespace {
-
-// ---------------------------------------------------------------------------------------------------
-//  Équivalents sombres des couleurs de la charte. Chaque entrée : couleur claire (minuscules) -> couleur
-//  sombre, avec un alpha (255 = opaque). Le sens de la couleur dépend de la propriété où elle apparaît.
-// ---------------------------------------------------------------------------------------------------
 struct Cible
 {
     const char *hex;
@@ -28,12 +23,10 @@ using Table = QHash<QString, Cible>;
 const Table &fondsSombres()
 {
     static const Table t = {
-        // page et cartes (les cartes restent légèrement transparentes : la photo d'atelier se devine)
         { "#f5f1e8", { "#111823", 255 } },
         { "#fffdf9", { "#1a2433", ThemeGlobal::kAlphaCarte } },
         { "#fbf8f1", { "#1e2a3a", ThemeGlobal::kAlphaCarte } },
         { "#ffffff", { "#202c3f", 255 } },
-        // surfaces secondaires (lignes alternées, survols, pastilles)
         { "#efe6d6", { "#263447", 255 } }, { "#e6dfcc", { "#263447", 255 } }, { "#f6ede4", { "#263447", 255 } },
         { "#f3ece2", { "#263447", 255 } }, { "#f3ebdc", { "#263447", 255 } }, { "#f3ecda", { "#263447", 255 } },
         { "#faf6ec", { "#263447", 255 } }, { "#f5ebd5", { "#263447", 255 } }, { "#e6dcc8", { "#263447", 255 } },
@@ -41,19 +34,15 @@ const Table &fondsSombres()
         { "#ece8e0", { "#2a3647", 255 } }, { "#ece4d0", { "#2a3647", 255 } }, { "#eadfd0", { "#2a3647", 255 } },
         { "#dccfb0", { "#344258", 255 } }, { "#cdbf9f", { "#344258", 255 } }, { "#d9cfb8", { "#344258", 255 } },
         { "#c9bfa8", { "#44546a", 255 } }, { "#e2d5bf", { "#3a4a5e", 255 } }, { "#e9e5da", { "#3a4452", 255 } },
-        // sélection, rose pâle -> bleu profond
         { "#f4dfe2", { "#2b4468", 255 } }, { "#dde3e9", { "#2b4468", 255 } }, { "#fbeeef", { "#3a2226", 255 } },
         { "#fbeff1", { "#3a2226", 255 } },
-        // pastilles de statut
         { "#dcebdd", { "#1f4d33", 255 } }, { "#e1ece4", { "#1f4d33", 255 } }, { "#e8f1e9", { "#1f4d33", 255 } },
         { "#dde5ec", { "#1f3f66", 255 } }, { "#dce9f7", { "#1f3f66", 255 } },
         { "#f3e8cf", { "#5a4a14", 255 } }, { "#f7e3a1", { "#5a4a14", 255 } },
         { "#f6dfcb", { "#5e3a22", 255 } }, { "#f4d9c2", { "#5e3a22", 255 } },
         { "#f8e0dd", { "#4a2326", 255 } }, { "#fff3f1", { "#4a2326", 255 } },
-        // bandeaux d'état de la borne (Événements) et boutons désactivés
         { "#d4f0dc", { "#1f4d33", 255 } }, { "#fdf0c4", { "#5a4a14", 255 } }, { "#fdecea", { "#4a2326", 255 } },
         { "#eef3f9", { "#1f3f66", 255 } }, { "#d8cfc4", { "#3a4452", 255 } },
-        // or : le texte reste lisible sur les bandeaux dorés
         { "#c9a66b", { "#6b5420", 255 } },
     };
     return t;
@@ -104,7 +93,6 @@ const Table &selectionTextesSombres()
     return t;
 }
 
-// Fonds crème des grandes cartes : en mode jour ils deviennent légèrement transparents.
 const Table &cartesClaires()
 {
     static const Table t = { { "#fffdf9", { "255,253,249", ThemeGlobal::kAlphaCarte } },
@@ -131,12 +119,10 @@ Genre genreDe(const QString &propriete)
     return Genre::Aucun;
 }
 
-// Une couleur écrite dans une feuille de style : #rrggbb, #rgb, white, black, rgb(...) ou rgba(...).
-// Renvoie sa forme normalisée « #rrggbb » (minuscules) et, pour rgba(), le texte de l'alpha d'origine.
 struct CouleurQss
 {
     QString hex;
-    QString alpha;      // vide si la couleur est opaque
+    QString alpha;
     bool valide = false;
 };
 
@@ -176,7 +162,6 @@ const QRegularExpression &expressionCouleur()
     return re;
 }
 
-// Remplace chaque couleur de « valeur » trouvée dans la table.
 QString remplacerSombre(const QString &valeur, const Table &table, bool alphaAutorise)
 {
     QString sortie;
@@ -192,7 +177,7 @@ QString remplacerSombre(const QString &valeur, const Table &table, bool alphaAut
             continue;
         }
         const QColor cible(QString::fromLatin1(trouve->hex));
-        if (!c.alpha.isEmpty()) {            // rgba(...) d'origine : on garde son alpha
+        if (!c.alpha.isEmpty()) {
             sortie += QStringLiteral("rgba(%1,%2,%3,%4)").arg(cible.red()).arg(cible.green()).arg(cible.blue()).arg(c.alpha);
         } else if (trouve->alpha < 255 && alphaAutorise) {
             sortie += QStringLiteral("rgba(%1,%2,%3,%4)").arg(cible.red()).arg(cible.green()).arg(cible.blue()).arg(trouve->alpha);
@@ -221,8 +206,6 @@ QString remplacerClair(const QString &valeur)
     return sortie + valeur.mid(dernier);
 }
 
-// Les fenêtres et les listes déroulantes doivent rester opaques (une fenêtre transparente laisse voir
-// n'importe quoi derrière) : on ne rend transparent que le fond des cartes posées dans une page.
 bool selecteurOpaque(const QString &selecteur)
 {
     static const QRegularExpression fenetre(
@@ -263,9 +246,7 @@ QString transformerCorps(const QString &corps, bool sombre, bool alphaAutorise)
     return sortie + corps.mid(dernier);
 }
 
-} // namespace
-
-// ---------------------------------------------------------------------------------------------------
+}
 
 ThemeGlobal &ThemeGlobal::instance()
 {
@@ -348,7 +329,7 @@ QColor convertir(const QString &hex, const Table &table)
     c.setAlpha(trouve->alpha);
     return c;
 }
-} // namespace
+}
 
 QColor ThemeGlobal::texte(const QString &hexClair) { return convertir(hexClair, textesSombres()); }
 QColor ThemeGlobal::fond(const QString &hexClair)  { return convertir(hexClair, fondsSombres()); }
@@ -360,7 +341,6 @@ QColor ThemeGlobal::adapter(const QColor &couleurClaire)
 
 QPalette ThemeGlobal::paletteClaire()
 {
-    // valeurs de la palette claire standard de Fusion (voir Employes/themeclair.cpp)
     QPalette p;
     p.setColor(QPalette::Window, QColor(239, 239, 239));
     p.setColor(QPalette::WindowText, Qt::black);
@@ -410,7 +390,6 @@ QString ThemeGlobal::transformer(const QString &qss, const QWidget *w) const
     if (qss.trimmed().isEmpty())
         return qss;
 
-    // feuille sans accolades : simples déclarations, appliquées au widget lui-même
     if (!qss.contains(QLatin1Char('{')))
         return transformerCorps(qss, m_sombre, w && !w->isWindow());
 
@@ -450,8 +429,6 @@ void ThemeGlobal::inspecter(QWidget *w)
     if (courante == appliquee)
         return;
 
-    // nouvelle feuille posée par le module : retrouver l'original (feuille déjà transformée par nos soins,
-    // ou ancienne feuille à laquelle le module a ajouté des règles)
     QString original = courante;
     const auto connue = m_memoire.constFind(courante);
     if (connue != m_memoire.cend())
@@ -502,7 +479,7 @@ void ThemeGlobal::appliquer()
     for (QWidget *w : widgets) {
         if (w->property("themeGeree").toBool() || w->styleSheet().isEmpty())
             continue;
-        inspecter(w);                                   // prend en compte une feuille posée sans que nous l'ayons vue
+        inspecter(w);
         const QString original = w->property("_themeOrig").toString();
         if (original.isEmpty())
             continue;

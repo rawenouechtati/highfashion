@@ -14,8 +14,7 @@
    <string>Atelier Vintage Couture - Gestion des articles</string>
   </property>
   <property name="styleSheet">
-   <string>
-    QMainWindow {
+   <string>QMainWindow {
      background-color: #F4F0EA;
     }
     QWidget#sidebarWidget {
@@ -93,7 +92,6 @@
      border: 1px solid #D1C7BD;
      border-radius: 6px;
     }
-    /* Style des barres du graphique */
     QFrame.chartBarBlue {
      background-color: #1A303F;
      border-top-left-radius: 3px;
@@ -104,8 +102,7 @@
      border-top-left-radius: 3px;
      border-top-right-radius: 3px;
     }
-
-    /* Style spécifique pour les fenêtres pop-up (QMessageBox) avec texte en NOIR */
+ 
     QMessageBox {
      background-color: #FFFFFF;
      color: #000000;
@@ -126,7 +123,7 @@
     QMessageBox QPushButton:hover {
      background-color: #8C2633;
     }
-   </string>
+</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QHBoxLayout" name="horizontalLayout">

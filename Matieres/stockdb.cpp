@@ -42,7 +42,7 @@ bool StockDb::charger()
     loadHistory();
     materials_ = Matiere::tous(&err);
     if (!err.isEmpty()) { lastError_ = err; return false; }
-    syncAlerts();    // état de départ : les alertes déjà présentes ne déclenchent pas de notification
+    syncAlerts();
     emit changed();
     return true;
 }
@@ -58,12 +58,11 @@ void StockDb::recharger()
     if (!created.isEmpty()) emit alertsCreated(created);
 }
 
-// ============================ matières ============================
 bool StockDb::getMaterial(const QString &nom, Material *out) const
 {
     for (const Material &m : materials_)
         if (m.nom == nom) { if (out) *out = m; return true; }
-    for (const Material &m : materials_)   // repli : sans tenir compte de la casse
+    for (const Material &m : materials_)
         if (m.nom.compare(nom, Qt::CaseInsensitive) == 0) { if (out) *out = m; return true; }
     return false;
 }
@@ -98,7 +97,6 @@ void StockDb::materialRenamed(const QString &oldName, const QString &newName)
     if (touched) saveHistory();
 }
 
-// ============================ mouvements ============================
 QVector<Movement> StockDb::movements() const
 {
     QVector<Movement> v = history_;
@@ -123,7 +121,7 @@ Stock::Errors StockDb::recordMovement(const QString &materialNom, const QString 
     else if (q <= 0) e["quantite"] = "La quantité doit être supérieure à zéro.";
     else if (found && Stock::isIntUnit(m.unite) && q != std::floor(q))
         e["quantite"] = "Cette unité n'accepte que des quantités entières.";
-    else if (found && type == "Sortie" && q > m.quantite + 1e-9)   // jamais de stock négatif
+    else if (found && type == "Sortie" && q > m.quantite + 1e-9)
         e["quantite"] = QString("Stock insuffisant : disponible %1 %2.").arg(Stock::fmtNum(m.quantite), m.unite);
 
     if (!date.isValid()) e["date"] = "Date invalide.";
@@ -159,7 +157,6 @@ double StockDb::consumedSum(const QString &materialId, int windowDays) const
     return round3(sum);
 }
 
-// ---- historique : fichier JSON local ----
 void StockDb::loadHistory()
 {
     history_.clear();
@@ -206,10 +203,6 @@ void StockDb::saveHistory() const
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
-// ============================ alertes ============================
-// Une alerte par matière en alerte. Sa « signature » (statut|quantité|seuil) décrit la situation :
-// tant qu'elle ne change pas, aucune nouvelle alerte n'est créée. Si la situation change, l'alerte
-// est remplacée (et signalée). Si la matière sort de l'alerte, l'alerte disparaît.
 QVector<Alert> StockDb::syncAlerts()
 {
     QVector<Alert> created;
@@ -221,7 +214,7 @@ QVector<Alert> StockDb::syncAlerts()
         const QString key = m.nom.toLower();
         keep.insert(key);
         const auto it = alerts_.constFind(key);
-        if (it != alerts_.constEnd() && it->signature == sig) continue;   // inchangée : pas de doublon
+        if (it != alerts_.constEnd() && it->signature == sig) continue;
         Alert a;
         a.materialId = m.nom; a.nom = m.nom; a.statut = st; a.unite = m.unite;
         a.quantite = m.quantite; a.seuil = m.seuil; a.signature = sig; a.date = QDate::currentDate();
@@ -246,7 +239,6 @@ QVector<Alert> StockDb::alerts() const
     return v;
 }
 
-// ============================ statistiques ============================
 Stats StockDb::stats() const
 {
     Stats s;
@@ -268,7 +260,7 @@ Stats StockDb::stats() const
         if (st != Stock::Disponible) s.replenish.push_back(m);
     }
     for (const QString &name : order) s.byCategory.push_back(cats.take(name));
-    for (const CategoryStat &c : cats) s.byCategory.push_back(c);   // catégories hors liste éventuelles
+    for (const CategoryStat &c : cats) s.byCategory.push_back(c);
     std::sort(s.replenish.begin(), s.replenish.end(), [](const Material &a, const Material &b) {
         if (Stock::statusRank(a) != Stock::statusRank(b)) return Stock::statusRank(a) < Stock::statusRank(b);
         return (a.seuil - a.quantite) > (b.seuil - b.quantite);
@@ -276,4 +268,4 @@ Stats StockDb::stats() const
     return s;
 }
 
-}  // namespace Mat
+}

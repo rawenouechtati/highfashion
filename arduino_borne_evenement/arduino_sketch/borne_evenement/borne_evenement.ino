@@ -26,39 +26,34 @@
 #include <stdio.h>
 #include <string.h>
 
-// ---- Reglages -------------------------------------------------------------------------
-#define UTILISER_LCD   1        // 1 = ecran LCD 16x2 I2C branche, 0 = sans ecran
-#define BUZZER_PASSIF  1        // 1 = buzzer passif (piezo, tone), 0 = buzzer actif (sonne des qu'il est alimente)
-#define ADRESSE_LCD    0x27     // 0x27 ou 0x3F selon le module I2C
+#define UTILISER_LCD   1
+#define BUZZER_PASSIF  1
+#define ADRESSE_LCD    0x27
 
 const uint8_t       BROCHE_PIR        = 2;
 const uint8_t       BROCHE_BUZZER     = 8;
-const unsigned long STABILISATION_MS  = 2000;   // le capteur est ignore juste apres le demarrage
-const unsigned long INTERVALLE_MIN_MS = 2500;   // deux passages doivent etre separes d'au moins ce delai
-                                                // (un capteur PIR reste a l'etat haut quelques secondes)
-// ----------------------------------------------------------------------------------------
+const unsigned long STABILISATION_MS  = 2000;
+const unsigned long INTERVALLE_MIN_MS = 2500;
 
 #if UTILISER_LCD
 #include <Wire.h>
-#include <LiquidCrystal_I2C.h>                  // bibliotheque "LiquidCrystal I2C" (Frank de Brabander)
+#include <LiquidCrystal_I2C.h>
 LiquidCrystal_I2C lcd(ADRESSE_LCD, 16, 2);
 #endif
 
-// ---- Etat ------------------------------------------------------------------------------
 char          ligneRecue[64];
 uint8_t       tailleLigne   = 0;
 bool          ligneTropLongue = false;
 char          nomEvenement[17] = "En attente PC";
 int           entres        = 0;
 int           capacite      = 0;
-bool          pcPret        = false;              // vrai apres le premier message du PC
+bool          pcPret        = false;
 
 bool          pirPrecedent  = false;
 unsigned long dernierPassage = 0;
 bool          passageDejaVu = false;
 
-// ---- Signal sonore (sans delay() : la lecture du port serie et du capteur continue pendant le son)
-struct Note { unsigned int frequence; unsigned int dureeMs; };   // frequence 0 = silence
+struct Note { unsigned int frequence; unsigned int dureeMs; };
 
 const Note SEQ_OK[]      = { {1800, 80} };
 const Note SEQ_MAX[]     = { {2200, 450}, {0, 150}, {2200, 450}, {0, 150}, {2200, 800} };
@@ -107,7 +102,7 @@ void jouer(const Note *seq, uint8_t taille)
 void mettreAJourSon()
 {
   if (sequence == NULL) return;
-  if ((long)(millis() - noteFin) < 0) return;      // note en cours
+  if ((long)(millis() - noteFin) < 0) return;
   sequenceIndex++;
   if (sequenceIndex >= sequenceTaille) {
     sonOff();
@@ -117,11 +112,10 @@ void mettreAJourSon()
   }
 }
 
-// ---- Affichage -------------------------------------------------------------------------
 void afficher()
 {
 #if UTILISER_LCD
-  char l1[17], l2[17], tmp[17];       // 16 colonnes + fin de chaine
+  char l1[17], l2[17], tmp[17];
   snprintf(l1, sizeof(l1), "%-16s", nomEvenement);
   if (!pcPret)               snprintf(tmp, sizeof(tmp), "Connecter le PC");
   else if (capacite <= 0)    snprintf(tmp, sizeof(tmp), "Choisir sur PC");
@@ -133,11 +127,10 @@ void afficher()
 #endif
 }
 
-// ---- Messages du PC --------------------------------------------------------------------
 void traiterLigne(const char *l)
 {
   if (strncmp(l, "EVENT:", 6) == 0) {
-    strncpy(nomEvenement, l + 6, sizeof(nomEvenement) - 1);   // l'ecran ne garde que 16 caracteres
+    strncpy(nomEvenement, l + 6, sizeof(nomEvenement) - 1);
     nomEvenement[sizeof(nomEvenement) - 1] = '\0';
     pcPret = true;
     afficher();
@@ -158,7 +151,6 @@ void traiterLigne(const char *l)
   } else if (strcmp(l, "RES:NOEVENT") == 0) {
     JOUER(SEQ_NOEVENT);
   }
-  // toute autre ligne est ignoree (on ne repond jamais "OK" : ce mot est reserve a la porte du pointage)
 }
 
 void lireSerie()
@@ -176,17 +168,15 @@ void lireSerie()
     } else if (tailleLigne < sizeof(ligneRecue) - 1) {
       ligneRecue[tailleLigne++] = c;
     } else {
-      ligneTropLongue = true;                       // ligne trop longue : elle est ignoree jusqu'au '\n'
+      ligneTropLongue = true;
     }
   }
 }
 
-// ---- Capteur de mouvement --------------------------------------------------------------
 void surveillerCapteur()
 {
   const bool pir = (digitalRead(BROCHE_PIR) == HIGH);
   const unsigned long maintenant = millis();
-  // un passage = front montant du capteur, une fois la stabilisation passee, et pas plus d'un par INTERVALLE_MIN_MS
   if (pir && !pirPrecedent && maintenant > STABILISATION_MS
       && (!passageDejaVu || maintenant - dernierPassage >= INTERVALLE_MIN_MS)) {
     Serial.println("PASSAGE");
@@ -207,7 +197,7 @@ void setup()
   lcd.backlight();
 #endif
   afficher();
-  Serial.println("READY");                          // le PC repond avec EVENT: et COUNT:
+  Serial.println("READY");
 }
 
 void loop()

@@ -34,7 +34,7 @@ double valueOf(const Material &m) { return m.quantite * m.prix; }
 
 QStringList defaultUnits()
 {
-    return {"metre", "bobine", "piece"};   // CK_MP_UNITE de la base v5
+    return {"metre", "bobine", "piece"};
 }
 
 bool isIntUnit(const QString &u)
@@ -112,7 +112,6 @@ static bool checkNum(const QString &raw, const QString &required, const QString 
 
 bool isValidName(const QString &text)
 {
-    // lettres (accents compris) ; espace, tiret ou apostrophe uniquement ENTRE deux mots
     static const QRegularExpression re("^\\p{L}+(?:[ '\\x{2019}\\-]\\p{L}+)*$");
     return re.match(text).hasMatch();
 }
@@ -121,7 +120,7 @@ Errors validateMaterial(const RawMaterial &raw, bool nameUsed, Material *out)
 {
     Errors e;
     Material m;
-    m.nom = raw.nom.simplified();   // espaces superflus supprimés
+    m.nom = raw.nom.simplified();
     if (m.nom.isEmpty()) e["nom"] = "Le nom est obligatoire.";
     else if (m.nom.size() > 80) e["nom"] = "80 caractères maximum.";
     else if (!isValidName(m.nom)) e["nom"] = "Le nom ne peut contenir que des lettres (pas de chiffres ni de symboles).";
@@ -186,6 +185,6 @@ Estimate estimate(const Material &m, double days, bool manual, double manualQty,
     return r;
 }
 
-}  // namespace Stock
+}
 
-}  // namespace Mat
+}

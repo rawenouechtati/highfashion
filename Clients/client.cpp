@@ -42,7 +42,6 @@ bool Client::valider(QString *message) const
 
 bool Client::ajouter()
 {
-    // l'ID vient de la sequence CLIENT_SEQ
     QSqlQuery q;
     q.prepare("INSERT INTO client (id, nom, prenom, email, telephone, niveau, statut) "
               "VALUES (CLIENT_SEQ.NEXTVAL, :nom, :prenom, :email, :tel, :niveau, :statut)");

@@ -1,8 +1,3 @@
-// chartecartes.h — éléments communs de la charte graphique (référence : module Employés).
-//
-// Une carte de section = fond crème arrondi, titre en Playfair Display suivi d'un filet fin, puis le
-// contenu. C'est la même présentation que Employés (mainwindow.cpp : creerCarteSection) ; ces fonctions
-// permettent aux autres modules de reprendre le même titre + filet sans dupliquer le code.
 #pragma once
 
 #include <QBoxLayout>
@@ -14,15 +9,12 @@
 #include <QWidget>
 
 namespace Charte {
-
-// Style du titre d'une carte (Playfair Display gras 14 pt, bleu marine).
 inline const char *styleTitreCarte()
 {
     return "font-family:'Playfair Display'; font-weight:bold; font-size:14pt; color:#1F3A4D;"
            " background:transparent; border:none;";
 }
 
-// Filet fin qui suit le titre (même couleur que dans Employés).
 inline QFrame *creerFilet()
 {
     auto *filet = new QFrame;
@@ -31,8 +23,6 @@ inline QFrame *creerFilet()
     return filet;
 }
 
-// Ligne d'en-tête de carte : titre + filet. Avec appliquerStyle = false, le titre garde le style que lui
-// donne déjà la feuille de style de sa page (utile pour les pages qui ont un thème clair / sombre).
 inline QHBoxLayout *enteteCarte(QLabel *titre, bool appliquerStyle = true, const QString &nomFilet = QString())
 {
     auto *ligne = new QHBoxLayout;
@@ -41,18 +31,17 @@ inline QHBoxLayout *enteteCarte(QLabel *titre, bool appliquerStyle = true, const
     if (appliquerStyle)
         titre->setStyleSheet(styleTitreCarte());
     else if (titre->property("cssClass").isNull())
-        titre->setProperty("cssClass", "panelTitle");   // la page donne alors le style du titre (Playfair 14 pt)
+        titre->setProperty("cssClass", "panelTitle");
     ligne->addWidget(titre);
     QFrame *filet = creerFilet();
     if (!nomFilet.isEmpty()) {
-        filet->setObjectName(nomFilet);      // le style du filet vient alors de la feuille de style de la page
+        filet->setObjectName(nomFilet);
         filet->setStyleSheet(QString());
     }
     ligne->addWidget(filet, 1, Qt::AlignVCenter);
     return ligne;
 }
 
-// Cherche (récursivement) la mise en page qui contient directement le widget.
 inline QLayout *layoutContenant(QLayout *racine, QWidget *w)
 {
     if (!racine)
@@ -68,8 +57,6 @@ inline QLayout *layoutContenant(QLayout *racine, QWidget *w)
     return nullptr;
 }
 
-// Pour un titre déjà placé dans une mise en page (QVBoxLayout, QHBoxLayout ou QGridLayout) : le remplace
-// par « titre + filet » au même endroit. Renvoie false si le titre n'est pas directement dans un layout.
 inline bool ajouterFilet(QLabel *titre, bool appliquerStyle = true, const QString &nomFilet = QString())
 {
     QWidget *parent = titre ? titre->parentWidget() : nullptr;
@@ -97,9 +84,6 @@ inline bool ajouterFilet(QLabel *titre, bool appliquerStyle = true, const QStrin
     return false;
 }
 
-// Regroupe les widgets d'une mise en page verticale (typiquement titre + sous-titre d'une page) dans une
-// carte crème : le titre reste lisible quelle que soit l'image de fond. Le style de la carte (objectName)
-// est donné par la feuille de style de la page.
 inline QFrame *regrouperEnCarte(QBoxLayout *layout, const QString &nomObjet)
 {
     QList<QWidget *> widgets;
@@ -120,8 +104,6 @@ inline QFrame *regrouperEnCarte(QBoxLayout *layout, const QString &nomObjet)
     return carte;
 }
 
-// Place un widget (un tableau, par exemple) dans une carte avec un titre + filet, à sa place exacte dans la
-// mise en page existante (même position, même étirement). La carte porte la propriété cssClass = "card".
 inline QFrame *envelopperDansCarte(QWidget *w, const QString &titre, bool appliquerStyle = true,
                                    const QString &nomFilet = QString())
 {
@@ -147,4 +129,4 @@ inline QFrame *envelopperDansCarte(QWidget *w, const QString &titre, bool appliq
     return carte;
 }
 
-} // namespace Charte
+}

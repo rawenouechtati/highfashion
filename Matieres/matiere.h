@@ -1,8 +1,3 @@
-// matiere.h — classe ENTITÉ « Matière première » (table Oracle MATIERE_PREMIERE du script v5).
-//
-// Atelier CRUD : TOUTES les requêtes SQL de la matière première sont écrites dans cette classe
-// (requêtes préparées + bindValue, connexion unique ouverte par main.cpp). Les pages et la
-// fenêtre principale ne font qu'appeler ajouter(), afficher(), modifier() et supprimer().
 #ifndef MATIERE_H
 #define MATIERE_H
 
@@ -16,19 +11,17 @@ namespace Mat {
 
 class Matiere
 {
-    int id = 0;                                   // ID (clé primaire Oracle, séquence)
+    int id = 0;
     QString nom, categorie, fournisseur, unite;
     double quantite = 0, seuil = 0, prix = 0;
     mutable QString erreur_;
 
 public:
-    // Constructeurs
     Matiere() = default;
     Matiere(int id, const QString &nom, const QString &categorie, const QString &fournisseur,
             double quantite, const QString &unite, double seuil, double prix);
-    explicit Matiere(const Material &m);          // à partir de la structure utilisée par l'interface
+    explicit Matiere(const Material &m);
 
-    // Getters
     int getId() const { return id; }
     QString getNom() const { return nom; }
     QString getCategorie() const { return categorie; }
@@ -38,7 +31,6 @@ public:
     double getSeuil() const { return seuil; }
     double getPrix() const { return prix; }
 
-    // Setters
     void setId(int v) { id = v; }
     void setNom(const QString &v) { nom = v; }
     void setCategorie(const QString &v) { categorie = v; }
@@ -48,23 +40,21 @@ public:
     void setSeuil(double v) { seuil = v; }
     void setPrix(double v) { prix = v; }
 
-    // Fonctionnalités de base relatives à l'entité (CRUD)
-    bool ajouter();                                        // Create : l'ID vient de la séquence Oracle
-    QSqlQueryModel *afficher(QObject *parent = nullptr);   // Read : modèle (QTableView)
-    bool modifier();                                       // Update : la matière d'ID « id »
-    bool supprimer(int id);                                // Delete
+    bool ajouter();
+    QSqlQueryModel *afficher(QObject *parent = nullptr);
+    bool modifier();
+    bool supprimer(int id);
 
-    // Outils (toujours dans l'entité : aucune requête dans les pages)
-    static QVector<Material> tous(QString *erreur = nullptr);   // lit toute la table (via afficher())
-    static bool changerQuantite(int id, double quantite, QString *erreur = nullptr);   // mouvement de stock
-    static bool tableAccessible(QString *erreur = nullptr);     // la table et ses colonnes existent-elles ?
-    bool existe(const QString &nom, int ignorerId = 0) const;   // nom déjà pris par une autre matière ?
+    static QVector<Material> tous(QString *erreur = nullptr);
+    static bool changerQuantite(int id, double quantite, QString *erreur = nullptr);
+    static bool tableAccessible(QString *erreur = nullptr);
+    bool existe(const QString &nom, int ignorerId = 0) const;
     QString erreur() const { return erreur_; }
 
 private:
-    bool controler();                                      // contrôle minimal avant écriture
+    bool controler();
 };
 
-}  // namespace Mat
+}
 
-#endif  // MATIERE_H
+#endif

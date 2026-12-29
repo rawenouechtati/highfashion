@@ -27,7 +27,7 @@ namespace {
 QLabel *fieldLabel(const QString &text, QWidget *parent)
 {
     auto *l = new QLabel(text, parent);
-    l->setProperty("cssClass", "field");           // style « field » du QSS de l'application
+    l->setProperty("cssClass", "field");
     return l;
 }
 
@@ -42,7 +42,7 @@ QLabel *hintLabel(const QString &text, QWidget *parent)
 QPushButton *primaryButton(const QString &text, QWidget *parent)
 {
     auto *b = new QPushButton(text, parent);
-    b->setObjectName("btnEnregistrerEvt");             // même style que « Enregistrer » de la fiche
+    b->setObjectName("btnEnregistrerEvt");
     b->setCursor(Qt::PointingHandCursor);
     return b;
 }
@@ -63,11 +63,8 @@ QString safeName(const QString &s)
     return r.isEmpty() ? QStringLiteral("Evenement") : r;
 }
 
-} // namespace
+}
 
-// ======================================================================
-//  ClientDialog
-// ======================================================================
 ClientDialog::ClientDialog(const QString &title, QWidget *parent)
     : QDialog(parent)
 {
@@ -79,7 +76,6 @@ ClientDialog::ClientDialog(const QString &title, QWidget *parent)
     lay->setContentsMargins(20, 18, 20, 18);
     lay->setSpacing(8);
 
-    // memes regles de saisie que le module Clients (Client::valider)
     const QRegularExpression lettres(QStringLiteral("^[\\p{L} '\\-]*$"));
     auto *grille = new QGridLayout;
     grille->setHorizontalSpacing(12);
@@ -199,9 +195,6 @@ void ClientDialog::accept()
     QDialog::accept();
 }
 
-// ======================================================================
-//  PosterViewerDialog
-// ======================================================================
 PosterViewerDialog::PosterViewerDialog(const QImage &poster, const QString &eventName, const QString &modeText,
                                        QWidget *parent)
     : QDialog(parent), m_poster(poster), m_name(eventName)
@@ -215,7 +208,6 @@ PosterViewerDialog::PosterViewerDialog(const QImage &poster, const QString &even
 
     lay->addWidget(hintLabel(modeText, this));
 
-    // l'affiche est affichée en entier, à une taille adaptée à l'écran
     int maxH = 900;
     if (QScreen *sc = QGuiApplication::primaryScreen())
         maxH = std::max(480, int(sc->availableGeometry().height() * 0.72));
@@ -259,9 +251,6 @@ void PosterViewerDialog::enregistrerSous()
                              QStringLiteral("L'affiche n'a pas pu être enregistrée :\n") + QDir::toNativeSeparators(path));
 }
 
-// ======================================================================
-//  AiSettingsDialog
-// ======================================================================
 AiSettingsDialog::AiSettingsDialog(QWidget *parent)
     : QDialog(parent)
 {

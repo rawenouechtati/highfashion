@@ -49,17 +49,12 @@
 #include <algorithm>
 #include "../chartecartes.h"
 
-// Qt 5 : les classes QChart, QBarSet... sont dans l'espace de noms QtCharts
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 QT_CHARTS_USE_NAMESPACE
 #endif
 
 namespace Art {
-
-// Thème du module (feuille de style portée par ce widget : elle ne touche pas les autres modules)
 static const char *kStyle = R"QSS(
-/* Charte graphique commune a tous les modules (reference : module Employes) :
-   Lato pour le texte, Playfair Display pour les titres, bleu #1F3A4D, bordeaux #8B1E2D, dore #B39B6A, creme #F5F1E8. */
 QWidget#artRoot, QWidget#artPage, QWidget#artErreur { background: rgba(245, 241, 232, 0.34); }
 QScrollArea#artScroll, QWidget#artScrollInner { background: transparent; }
 * { font-family: "Lato", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 10pt; color: #1F3A4D; }
@@ -165,7 +160,6 @@ void ModuleArticles::construire()
     stack_ = new QStackedWidget;
     lay->addWidget(stack_);
 
-    // page d'erreur : table ARTICLE absente ou colonnes différentes
     erreurPage_ = new QWidget;
     erreurPage_->setObjectName("artErreur");
     erreurPage_->setAttribute(Qt::WA_StyledBackground, true);
@@ -185,7 +179,6 @@ void ModuleArticles::construire()
     connect(retry, &QPushButton::clicked, this, [this] { charger(); });
     stack_->addWidget(erreurPage_);
 
-    // message flottant (coin inférieur droit)
     toast_ = new QLabel(this);
     toast_->setObjectName("toast");
     toast_->setWordWrap(true);
@@ -197,7 +190,7 @@ void ModuleArticles::construire()
 
 bool ModuleArticles::charger()
 {
-    Article::relireContraintes();     // listes (état, statut, catégorie) = valeurs acceptées par les CHECK de la table
+    Article::relireContraintes();
     QString err;
     if (!Article::tableAccessible(&err)) {
         erreurTexte_->setText("La table ARTICLE n'est pas accessible dans Oracle.\n\n" + err +
@@ -216,7 +209,7 @@ bool ModuleArticles::charger()
         h1->setObjectName("h1");
         auto *sous = new QLabel("Catalogue de l'atelier : fiches, statistiques, estimation du prix, certificats d'authenticité et catalogue illustré en PDF");
         sous->setObjectName("hint");
-        auto *carteTitre = new QFrame;      // titre + sous-titre dans une carte crème, comme les autres modules
+        auto *carteTitre = new QFrame;
         carteTitre->setObjectName("carteTitre");
         auto *ct = new QVBoxLayout(carteTitre);
         ct->setContentsMargins(18, 8, 18, 8);
@@ -249,10 +242,6 @@ void ModuleArticles::rafraichir()
     recharger(idCourant_);
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Catalogue
-// ----------------------------------------------------------------------------------------------------------
-
 QWidget *ModuleArticles::construireCatalogue()
 {
     auto *w = new QWidget;
@@ -260,7 +249,6 @@ QWidget *ModuleArticles::construireCatalogue()
     root->setContentsMargins(0, 8, 0, 0);
     root->setSpacing(14);
 
-    // ----- colonne gauche : recherche, tri, boutons, tableau -----
     auto *gauche = new QVBoxLayout;
     gauche->setSpacing(8);
     auto *barre = new QHBoxLayout;
@@ -272,7 +260,6 @@ QWidget *ModuleArticles::construireCatalogue()
                     "Trier par : Prix croissant", "Trier par : Prix décroissant"});
     barre->addWidget(recherche_, 1);
     barre->addWidget(tri_);
-    // barre d'outils : carte crème (recherche, tri, boutons)
     auto *carteBarre = new QFrame;
     carteBarre->setObjectName("panel");
     auto *cbl = new QVBoxLayout(carteBarre);
@@ -309,7 +296,6 @@ QWidget *ModuleArticles::construireCatalogue()
     proxy_->setFilterKeyColumn(-1);
     proxy_->setSortCaseSensitivity(Qt::CaseInsensitive);
     table_->setModel(proxy_);
-    // tableau : carte crème avec « titre + filet » (comme le module Employés)
     auto *carteTable = new QFrame;
     carteTable->setObjectName("panel");
     auto *ctl = new QVBoxLayout(carteTable);
@@ -325,7 +311,6 @@ QWidget *ModuleArticles::construireCatalogue()
     gauche->addWidget(carteTable, 1);
     root->addLayout(gauche, 3);
 
-    // ----- colonne droite : fiche article (formulaire avec contrôle de saisie en direct) -----
     auto *panel = new QFrame;
     panel->setObjectName("panel");
     panel->setMinimumWidth(360);
@@ -367,7 +352,7 @@ QWidget *ModuleArticles::construireCatalogue()
         grid->addWidget(cell, ligne, col, 1, span);
     };
     nom_ = new QLineEdit;       nom_->setMaxLength(80);
-    maison_ = new QComboBox;    // liste deroulante des grandes maisons (remplie dans remplirListes)
+    maison_ = new QComboBox;
     decennie_ = new QComboBox;
     categorie_ = new QComboBox; categorie_->setEditable(true); categorie_->lineEdit()->setMaxLength(40);
     etat_ = new QComboBox;
@@ -378,7 +363,6 @@ QWidget *ModuleArticles::construireCatalogue()
     date_ = new QDateEdit(QDate::currentDate());
     date_->setDisplayFormat("dd/MM/yyyy");
     date_->setMaximumDate(QDate::currentDate());
-    // date d'entree automatique : affichee seulement, l'utilisateur ne peut pas la changer
     date_->setReadOnly(true);
     date_->setCalendarPopup(false);
     date_->setButtonSymbols(QAbstractSpinBox::NoButtons);
@@ -387,7 +371,7 @@ QWidget *ModuleArticles::construireCatalogue()
     service_ = new QComboBox;
     origine_ = new QLineEdit;   origine_->setMaxLength(100);
     origine_->setPlaceholderText("Provenance et historique");
-    for (QComboBox *cb : {maison_, decennie_, categorie_, etat_, statut_, service_}) {   // colonnes de même largeur
+    for (QComboBox *cb : {maison_, decennie_, categorie_, etat_, statut_, service_}) {
         cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         cb->setMinimumContentsLength(6);
     }
@@ -412,7 +396,6 @@ QWidget *ModuleArticles::construireCatalogue()
     pv->addWidget(scroll);
     root->addWidget(panel, 2);
 
-    // ----- connexions -----
     connect(btnAjouter, &QPushButton::clicked, this, &ModuleArticles::onAjouter);
     connect(btnModifier_, &QPushButton::clicked, this, &ModuleArticles::onModifier);
     connect(btnSupprimer_, &QPushButton::clicked, this, &ModuleArticles::onSupprimer);
@@ -438,7 +421,6 @@ QWidget *ModuleArticles::construireCatalogue()
 void ModuleArticles::remplirListes()
 {
     auto garder = [](QComboBox *cb) { return cb->currentText(); };
-    // listes éditables : valeurs proposées + celles déjà utilisées dans la table
     QStringList maisons = Article::maisons(), cats = Article::categories();
     for (const Article &a : cache_) {
         if (!maisons.contains(a.getMaison(), Qt::CaseInsensitive)) maisons << a.getMaison();
@@ -446,7 +428,7 @@ void ModuleArticles::remplirListes()
     }
     maisons.sort(Qt::CaseInsensitive);
     cats.sort(Qt::CaseInsensitive);
-    categorie_->setEditable(!Article::categoriesFermees());   // liste imposée par un CHECK : pas de saisie libre
+    categorie_->setEditable(!Article::categoriesFermees());
     const QString m = maison_->currentData().toString(), c = garder(categorie_);
     maison_->blockSignals(true);
     maison_->clear();
@@ -500,15 +482,12 @@ void ModuleArticles::recharger(int idASelectionner)
     delete model_;
     model_ = nouveau;
     model_->setParent(this);
-    // colonnes visibles : ID, Nom, Maison, Décennie, État, Prix, Catégorie, Statut (Origine, Service et Date restent dans la fiche)
-    // colonne 0 (ID) cachee : l'ID reste utilise en interne pour modifier / supprimer
     for (int c : {0, 7, 9, 10}) table_->setColumnHidden(c, true);
     onTri(tri_->currentIndex());
     remplirListes();
     compte_->setText(QString("%1 article(s)").arg(cache_.size()));
     mettreAJourStatistiques();
 
-    // liste de l'onglet Estimation
     estArticle_->blockSignals(true);
     estArticle_->clear();
     estArticle_->addItem("— Choisir un article —", 0);
@@ -519,7 +498,7 @@ void ModuleArticles::recharger(int idASelectionner)
     if (idASelectionner > 0 && trouver(idASelectionner)) {
         for (int r = 0; r < proxy_->rowCount(); ++r)
             if (proxy_->index(r, 0).data().toInt() == idASelectionner) { table_->selectRow(r); break; }
-        if (const Article *a = trouver(idASelectionner)) remplirFiche(*a);   // fiche toujours à jour apres une relecture
+        if (const Article *a = trouver(idASelectionner)) remplirFiche(*a);
         const int ie = estArticle_->findData(idASelectionner);
         if (ie > 0) estArticle_->setCurrentIndex(ie);
     } else {
@@ -549,10 +528,6 @@ void ModuleArticles::onRecherche(const QString &texte)
     compte_->setText(QString("%1 article(s) affiché(s) sur %2").arg(proxy_->rowCount()).arg(cache_.size()));
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Fiche : remplissage, lecture, contrôle en direct
-// ----------------------------------------------------------------------------------------------------------
-
 void ModuleArticles::viderFiche()
 {
     idCourant_ = 0;
@@ -571,7 +546,7 @@ void ModuleArticles::viderFiche()
     for (auto it = erreurs_.begin(); it != erreurs_.end(); ++it) it.value()->clear();
     for (QWidget *w : QList<QWidget *>{nom_, prix_, origine_, maison_, categorie_, decennie_, etat_, statut_, service_, date_}) marquer(w, false);
     table_->clearSelection();
-    table_->setCurrentIndex(QModelIndex());   // sinon un clic sur la meme ligne ne rouvrirait pas la fiche
+    table_->setCurrentIndex(QModelIndex());
     btnEnregistrer_->setText("Enregistrer");
 }
 
@@ -581,7 +556,7 @@ void ModuleArticles::remplirFiche(const Article &a)
     touches_.clear();
     ficheTitre_->setText("Fiche : " + a.getNom());
     nom_->setText(a.getNom());
-    int im = maison_->findText(a.getMaison(), Qt::MatchFixedString);   // insensible a la casse
+    int im = maison_->findText(a.getMaison(), Qt::MatchFixedString);
     if (im < 0) { maison_->addItem(a.getMaison(), a.getMaison()); im = maison_->count() - 1; }
     maison_->setCurrentIndex(im);
     if (categorie_->isEditable()) categorie_->setEditText(a.getCategorie());
@@ -647,10 +622,6 @@ void ModuleArticles::onLigneChoisie()
         if (ie > 0) estArticle_->setCurrentIndex(ie);
     }
 }
-
-// ----------------------------------------------------------------------------------------------------------
-// Actions CRUD (la page n'exécute aucune requête : tout passe par la classe Article)
-// ----------------------------------------------------------------------------------------------------------
 
 void ModuleArticles::onAjouter()
 {
@@ -720,10 +691,6 @@ void ModuleArticles::onSupprimer()
     recharger();
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Statistiques
-// ----------------------------------------------------------------------------------------------------------
-
 QWidget *ModuleArticles::construireStatistiques()
 {
     auto *w = new QWidget;
@@ -750,8 +717,6 @@ QWidget *ModuleArticles::construireStatistiques()
     carte("Prix moyen", kpiMoyen_);
     carte("Articles disponibles", kpiDispo_);
     v->addLayout(ligne);
-    // graphique : carte crème avec « titre + filet » (comme les cartes du module Employés), de hauteur
-    // limitée pour que la photo de fond reste visible en dessous
     graphique_ = new QChartView;
     graphique_->setRenderHint(QPainter::Antialiasing);
     graphique_->setMinimumHeight(280);
@@ -787,7 +752,7 @@ void ModuleArticles::mettreAJourStatistiques()
     kpiDispo_->setText(QString::number(dispo));
 
     auto *chart = new QChart;
-    chart->setBackgroundBrush(Qt::NoBrush);                 // le fond est celui de la carte
+    chart->setBackgroundBrush(Qt::NoBrush);
     chart->setBackgroundRoundness(0);
     chart->legend()->hide();
     auto *set = new QBarSet("Articles");
@@ -818,10 +783,6 @@ void ModuleArticles::mettreAJourStatistiques()
     delete ancien;
 }
 
-// ----------------------------------------------------------------------------------------------------------
-// Estimation du prix + certificat d'authenticité avec QR code (métier innovant)
-// ----------------------------------------------------------------------------------------------------------
-
 QWidget *ModuleArticles::construireEstimation()
 {
     auto *w = new QWidget;
@@ -829,7 +790,6 @@ QWidget *ModuleArticles::construireEstimation()
     root->setContentsMargins(0, 10, 0, 0);
     root->setSpacing(16);
 
-    // ----- colonne gauche : critères + estimation -----
     auto *panel = new QFrame;
     panel->setObjectName("panel");
     panel->setMaximumWidth(430);
@@ -868,7 +828,6 @@ QWidget *ModuleArticles::construireEstimation()
     pl->addStretch();
     root->addWidget(panel, 2);
 
-    // ----- colonne droite : résultat, QR code, boutons -----
     auto *droite = new QVBoxLayout;
     droite->setSpacing(8);
     estResultat_ = new QLabel("<span style='color:#5F707D'>Aucune estimation pour le moment.</span>");
@@ -878,7 +837,6 @@ QWidget *ModuleArticles::construireEstimation()
     estResultat_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     droite->addWidget(estResultat_, 1);
 
-    // certificat : le QR code renvoie vers la fiche d'origine (PDF) de l'article
     auto *cadreQr = new QFrame;
     cadreQr->setObjectName("panel");
     cadreQr->setMinimumHeight(200);
@@ -1011,7 +969,6 @@ void ModuleArticles::onCertificat()
     genererDocuments(dossier);
 }
 
-// Écrit dans le dossier : la fiche d'origine (PDF) puis le certificat (PDF) dont le QR code renvoie vers cette fiche.
 bool ModuleArticles::genererDocuments(const QString &dossier)
 {
     const Article *a = trouver(estArticle_->currentData().toInt());
@@ -1048,7 +1005,6 @@ void ModuleArticles::onOuvrirFiche()
     QDesktopServices::openUrl(QUrl::fromLocalFile(derniereFiche_));
 }
 
-// Adresse contenue dans le QR : adresse en ligne (si saisie) + nom du fichier, sinon fichier local (file:///...)
 QString ModuleArticles::lienFiche(const QString &cheminFiche, const QString &base)
 {
     QString b = base.trimmed();
@@ -1057,7 +1013,6 @@ QString ModuleArticles::lienFiche(const QString &cheminFiche, const QString &bas
     return b + "/" + QFileInfo(cheminFiche).fileName();
 }
 
-// Écrit un document HTML dans un PDF A4 (résolution 96 ppp : les tailles en pt et px du HTML sont respectées)
 static bool htmlVersPdf(const QString &html, const QMap<QString, QImage> &images, const QString &chemin,
                         const QString &titre, QString *erreur)
 {
@@ -1130,7 +1085,7 @@ bool ModuleArticles::ecrireCertificat(const Article &a, double prixEstime, const
     }
     QMap<QString, QImage> images;
     const QString logo = enteteLogo(images);
-    images["qr"] = qr.image(10, 4);          // 10 pixels par module : net à l'impression comme à l'écran
+    images["qr"] = qr.image(10, 4);
     const QString html = QString(
         "<div align='center'>%1"
         "<h1 style='color:#1F3A4D;font-size:26pt;margin-bottom:0'>Certificat d'authenticité</h1>"
@@ -1154,7 +1109,6 @@ bool ModuleArticles::ecrireCertificat(const Article &a, double prixEstime, const
     return htmlVersPdf(html, images, chemin, QString("Certificat d'authenticité — %1").arg(a.getNom()), erreur);
 }
 
-// ----------------------------------------------------------------------------------------------------------
 static void filtrerListe(QListWidget *liste, const QString &texte)
 {
     const QString t = texte.simplified().toLower();
@@ -1171,7 +1125,6 @@ QWidget *ModuleArticles::construireCatalogueIllustre()
     root->setContentsMargins(0, 8, 0, 0);
     root->setSpacing(14);
 
-    // ----- colonne gauche : recherche, liste des articles avec miniature, export -----
     auto *gauche = new QVBoxLayout;
     gauche->setSpacing(8);
     catRecherche_ = new QLineEdit;
@@ -1197,7 +1150,6 @@ QWidget *ModuleArticles::construireCatalogueIllustre()
     gauche->addLayout(bas);
     root->addLayout(gauche, 3);
 
-    // ----- colonne droite : photo et description de l'article choisi -----
     auto *panel = new QFrame;
     panel->setObjectName("panel");
     panel->setMinimumWidth(380);
@@ -1256,7 +1208,6 @@ QWidget *ModuleArticles::construireCatalogueIllustre()
     return w;
 }
 
-// Reconstruit la liste (miniatures comprises) depuis cache_ ; garde l'article choisi, sinon prend le premier.
 void ModuleArticles::remplirCatalogueIllustre()
 {
     QPixmap vide(56, 56);
@@ -1267,14 +1218,14 @@ void ModuleArticles::remplirCatalogueIllustre()
     catListe_->blockSignals(true);
     catListe_->clear();
     for (const Article &a : cache_) {
-        QPixmap icone = vide;                              // case 56 x 56 : texte aligné que l'article ait une photo ou non
+        QPixmap icone = vide;
         const QImage mini = CataloguePdf::miniature(a.getId(), 56);
         if (!mini.isNull()) {
             QPainter p(&icone);
             p.drawImage((56 - mini.width()) / 2, (56 - mini.height()) / 2, mini);
             ++avecPhoto;
         }
-        QIcon icon;                                        // même image dans tous les états : pas de teinte bleue à la sélection
+        QIcon icon;
         icon.addPixmap(icone, QIcon::Normal);
         icon.addPixmap(icone, QIcon::Active);
         icon.addPixmap(icone, QIcon::Selected);
@@ -1351,7 +1302,7 @@ void ModuleArticles::onCatPhoto()
         montrerToast(err, "err");
         return;
     }
-    const QString brouillon = catDescription_->toPlainText();   // la description en cours de saisie n'est pas perdue
+    const QString brouillon = catDescription_->toPlainText();
     remplirCatalogueIllustre();
     catDescription_->setPlainText(brouillon);
     montrerToast("Photo enregistrée.", "ok");
@@ -1381,7 +1332,6 @@ void ModuleArticles::onCatDescription()
                          .arg(texte.size()).arg(int(CataloguePdf::LONGUEUR_MAX_DESCRIPTION)), "warn");
         return;
     }
-    // un texte identique à la description automatique n'a pas besoin d'être mémorisé
     const bool identique = (texte == CataloguePdf::descriptionAuto(*a));
     if (!CataloguePdf::enregistrerDescription(catIdCourant_, identique ? QString() : texte)) {
         montrerToast("Impossible d'enregistrer la description : " + QDir::toNativeSeparators(CataloguePdf::dossierDonnees()), "err");
@@ -1414,7 +1364,6 @@ void ModuleArticles::onCatExporter()
     exporterCatalogue(chemin);
 }
 
-// Écrit le catalogue complet (tous les articles de la base, avec leur photo et leur description) dans un PDF.
 bool ModuleArticles::exporterCatalogue(const QString &chemin)
 {
     QString err;
@@ -1444,11 +1393,6 @@ void ModuleArticles::onCatOuvrir()
     QDesktopServices::openUrl(QUrl::fromLocalFile(dernierCatalogue_));
 }
 
-// ----------------------------------------------------------------------------------------------------------
-
-// Message flottant
-// ----------------------------------------------------------------------------------------------------------
-
 void ModuleArticles::montrerToast(const QString &texte, const QString &type)
 {
     toast_->setProperty("type", type);
@@ -1470,4 +1414,4 @@ void ModuleArticles::resizeEvent(QResizeEvent *event)
         toast_->move(width() - toast_->width() - 20, height() - toast_->height() - 20);
 }
 
-}  // namespace Art
+}

@@ -3,17 +3,14 @@
 #include <algorithm>
 
 namespace Art {
-
-// ---- tables de la norme : octets de correction par bloc et nombre de blocs (index = version 1..20) ----
 static const int ECC_PAR_BLOC[2][21] = {
-    /* L */ {-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28},
-    /* M */ {-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26}};
+     {-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28},
+     {-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26}};
 static const int NB_BLOCS[2][21] = {
-    /* L */ {-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8},
-    /* M */ {-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16}};
-static const int BITS_FORMAT_NIVEAU[2] = {1, 0};   // L = 01, M = 00
+     {-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8},
+     {-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16}};
+static const int BITS_FORMAT_NIVEAU[2] = {1, 0};
 
-// nombre de modules disponibles pour les données + correction d'erreurs (hors motifs fixes)
 static int modulesDeDonnees(int ver)
 {
     int res = (16 * ver + 128) * ver + 64;
@@ -30,7 +27,6 @@ static int octetsDeDonnees(int ver, int niveau)
     return modulesDeDonnees(ver) / 8 - ECC_PAR_BLOC[niveau][ver] * NB_BLOCS[niveau][ver];
 }
 
-// ---- Reed-Solomon sur GF(256) (polynôme 0x11D) ----
 static quint8 multiplier(quint8 x, quint8 y)
 {
     int z = 0;
@@ -84,7 +80,6 @@ bool CodeQr::module(int x, int y) const
     return x >= 0 && y >= 0 && x < taille_ && y < taille_ && modules_[y * taille_ + x];
 }
 
-// ---------------------------------------------------------------------------------------------
 bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
 {
     const int niv = static_cast<int>(niveau);
@@ -96,7 +91,6 @@ bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
     }
     if (ver == 0) return false;
 
-    // 1) flux de bits : indicateur de mode « octets » (0100) + compteur + données + terminateur + remplissage
     QVector<bool> bits;
     auto ajouter = [&bits](quint32 val, int nb) { for (int i = nb - 1; i >= 0; --i) bits.append((val >> i) & 1); };
     ajouter(0x4, 4);
@@ -109,7 +103,6 @@ bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
     QVector<quint8> mots(bits.size() / 8, 0);
     for (int i = 0; i < bits.size(); ++i) mots[i >> 3] |= bits[i] << (7 - (i & 7));
 
-    // 2) découpe en blocs, calcul de la correction d'erreurs, entrelacement
     const int nbBlocs = NB_BLOCS[niv][ver], eccBloc = ECC_PAR_BLOC[niv][ver];
     const int brut = modulesDeDonnees(ver) / 8;
     const int nbCourts = nbBlocs - brut % nbBlocs, longCourt = brut / nbBlocs;
@@ -120,7 +113,7 @@ bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
         QVector<quint8> d = mots.mid(k, lenDonnees);
         k += lenDonnees;
         const QVector<quint8> ecc = resteRS(d, diviseur);
-        if (i < nbCourts) d.append(0);   // case vide pour que tous les blocs aient la même longueur
+        if (i < nbCourts) d.append(0);
         d += ecc;
         blocs.append(d);
     }
@@ -129,7 +122,6 @@ bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
         for (int j = 0; j < nbBlocs; ++j)
             if (i != longCourt - eccBloc || j >= nbCourts) final.append(blocs[j][i]);
 
-    // 3) matrice : motifs fixes, données, meilleur masque
     q.version_ = ver;
     q.taille_ = ver * 4 + 17;
     q.modules_.fill(0, q.taille_ * q.taille_);
@@ -143,7 +135,7 @@ bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
         q.tracerFormat(BITS_FORMAT_NIVEAU[niv], m);
         const long p = q.penalite();
         if (mini < 0 || p < mini) { mini = p; meilleur = m; }
-        q.appliquerMasque(m);   // un 2e XOR annule le masque
+        q.appliquerMasque(m);
     }
     q.appliquerMasque(meilleur);
     q.tracerFormat(BITS_FORMAT_NIVEAU[niv], meilleur);
@@ -152,11 +144,11 @@ bool CodeQr::encoder(const QByteArray &octets, CodeQr &q, Correction niveau)
 
 void CodeQr::tracerMotifs(int niveauFormat)
 {
-    for (int i = 0; i < taille_; ++i) {      // lignes de synchronisation
+    for (int i = 0; i < taille_; ++i) {
         fixer(6, i, i % 2 == 0);
         fixer(i, 6, i % 2 == 0);
     }
-    auto viseur = [this](int cx, int cy) {   // motif de repérage 7x7 + séparateur blanc
+    auto viseur = [this](int cx, int cy) {
         for (int dy = -4; dy <= 4; ++dy)
             for (int dx = -4; dx <= 4; ++dx) {
                 const int dist = std::max(std::abs(dx), std::abs(dy));
@@ -176,8 +168,8 @@ void CodeQr::tracerMotifs(int niveauFormat)
                 for (int dx = -2; dx <= 2; ++dx)
                     fixer(pos[i] + dx, pos[j] + dy, std::max(std::abs(dx), std::abs(dy)) != 1);
         }
-    tracerFormat(niveauFormat, 0);           // réserve les cases du format (réécrites avec le vrai masque)
-    if (version_ >= 7) {                     // informations de version (BCH 18,6)
+    tracerFormat(niveauFormat, 0);
+    if (version_ >= 7) {
         int reste = version_;
         for (int i = 0; i < 12; ++i) reste = (reste << 1) ^ ((reste >> 11) * 0x1F25);
         const long bitsVersion = static_cast<long>(version_) << 12 | reste;
@@ -204,7 +196,7 @@ void CodeQr::tracerFormat(int niveauFormat, int masque)
     for (int i = 9; i < 15; ++i) fixer(14 - i, 8, bit(i));
     for (int i = 0; i < 8; ++i) fixer(taille_ - 1 - i, 8, bit(i));
     for (int i = 8; i < 15; ++i) fixer(8, taille_ - 15 + i, bit(i));
-    fixer(8, taille_ - 8, true);             // module noir fixe
+    fixer(8, taille_ - 8, true);
 }
 
 void CodeQr::placerDonnees(const QVector<quint8> &mots)
@@ -245,7 +237,6 @@ void CodeQr::appliquerMasque(int masque)
         }
 }
 
-// Pénalités de la norme (suites de modules identiques, blocs 2x2, motifs de repérage, équilibre noir/blanc)
 long CodeQr::penalite() const
 {
     long res = 0;
@@ -298,4 +289,4 @@ QImage CodeQr::image(int px, int bordure) const
     return img;
 }
 
-}  // namespace Art
+}

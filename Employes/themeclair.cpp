@@ -9,7 +9,6 @@ void ThemeClair::appliquer(QApplication &application)
 {
     application.setStyle(QStyleFactory::create("Fusion"));
 
-    // Valeurs de la palette claire standard de Fusion (aspect identique au mode clair habituel).
     QPalette p;
     p.setColor(QPalette::Window, QColor(239, 239, 239));
     p.setColor(QPalette::WindowText, Qt::black);

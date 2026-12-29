@@ -1,4 +1,3 @@
-// matiere.cpp — requêtes SQL de l'entité Matière première (préparées, valeurs liées par bindValue).
 #include "matiere.h"
 #include <QSqlError>
 #include <QRegularExpression>
@@ -6,7 +5,6 @@
 #include <QSqlRecord>
 #include <QVariant>
 
-// ---- Table Oracle du script v5 (une seule table ; catégorie et fournisseur = attributs texte) ----
 #define T_MATIERE      "MATIERE_PREMIERE"
 #define C_ID           "ID"
 #define C_NOM          "NOM"
@@ -16,7 +14,6 @@
 #define C_UNITE        "UNITE"
 #define C_SEUIL        "SEUIL_ALERTE"
 #define C_PRIX         "PRIX_UNITAIRE"
-// L'ID vient d'une séquence Oracle dont le nom est lu dans USER_SEQUENCES (voir nomSequence()).
 #ifndef SEQ_NEXT
 #define SEQ_NEXT(seq)  ((seq) + ".NEXTVAL")
 #endif
@@ -37,8 +34,6 @@ Matiere::Matiere(const Material &m)
 {
 }
 
-// Nom de la séquence qui alimente MATIERE_PREMIERE.ID : cherchée une seule fois dans le dictionnaire Oracle
-// (nom contenant « MATIERE »). Vide = aucune trouvée (ID alimenté par la base : IDENTITY ou déclencheur).
 static QString nomSequence()
 {
     static bool cherche = false;
@@ -49,12 +44,11 @@ static QString nomSequence()
     if (q.exec("SELECT SEQUENCE_NAME FROM USER_SEQUENCES WHERE SEQUENCE_NAME LIKE '%MATIERE%' ORDER BY SEQUENCE_NAME")
         && q.next()) {
         const QString n = q.value(0).toString();
-        if (QRegularExpression("^[A-Za-z0-9_$#]+$").match(n).hasMatch()) nom = n;   // identifiant sûr
+        if (QRegularExpression("^[A-Za-z0-9_$#]+$").match(n).hasMatch()) nom = n;
     }
     return nom;
 }
 
-// Traduit les erreurs Oracle les plus courantes en messages lisibles (le texte brut reste affiché après).
 static QString messageErreur(const QSqlError &e)
 {
     const QString t = e.text();
@@ -85,7 +79,6 @@ static Material lire(const QSqlRecord &r)
     return m;
 }
 
-// Contrôle de dernier recours dans la classe (la saisie détaillée est contrôlée avant, par Stock::validateMaterial).
 bool Matiere::controler()
 {
     erreur_.clear();
@@ -93,7 +86,6 @@ bool Matiere::controler()
         erreur_ = "Nom, catégorie, fournisseur et unité sont obligatoires.";
         return false;
     }
-    // La base accepte seulement 'metre', 'bobine', 'piece' (CK_MP_UNITE, sans accents) : on tolère « mètre » / « pièce ».
     {
         QString u = unite.trimmed().toLower();
         u.replace(QString::fromUtf8("è"), "e").replace(QString::fromUtf8("é"), "e");
@@ -119,16 +111,15 @@ bool Matiere::existe(const QString &n, int ignorerId) const
     return query.exec() && query.next() && query.value(0).toInt() > 0;
 }
 
-// --- Create : Ajouter
 bool Matiere::ajouter()
 {
     if (!controler()) return false;
     if (existe(nom)) { erreur_ = "Cette matière existe déjà (le nom doit être unique)."; return false; }
     QSqlQuery query;
     const QString seq = nomSequence();
-    if (!seq.isEmpty())    // ID = séquence Oracle
+    if (!seq.isEmpty())
         query.prepare("INSERT INTO " T_MATIERE " (" LISTE_COLONNES ") VALUES (" + SEQ_NEXT(seq) + ", ?, ?, ?, ?, ?, ?, ?)");
-    else                   // pas de séquence : l'ID est alimenté par la base (IDENTITY / déclencheur)
+    else
         query.prepare("INSERT INTO " T_MATIERE " (" C_NOM ", " C_CATEGORIE ", " C_FOURNISSEUR ", " C_QUANTITE ", "
                       C_UNITE ", " C_SEUIL ", " C_PRIX ") VALUES (?, ?, ?, ?, ?, ?, ?)");
     query.addBindValue(nom.trimmed());
@@ -139,7 +130,6 @@ bool Matiere::ajouter()
     query.addBindValue(seuil);
     query.addBindValue(prix);
     if (!query.exec()) { erreur_ = messageErreur(query.lastError()); return false; }
-    // retrouve l'ID attribué par la séquence (le nom est unique)
     QSqlQuery q2;
     q2.prepare("SELECT " C_ID " FROM " T_MATIERE " WHERE LOWER(" C_NOM ") = LOWER(?)");
     q2.addBindValue(nom.trimmed());
@@ -147,7 +137,6 @@ bool Matiere::ajouter()
     return true;
 }
 
-// --- Read : Afficher
 QSqlQueryModel *Matiere::afficher(QObject *parent)
 {
     auto *model = new QSqlQueryModel(parent);
@@ -158,7 +147,6 @@ QSqlQueryModel *Matiere::afficher(QObject *parent)
     return model;
 }
 
-// --- Update : Modifier
 bool Matiere::modifier()
 {
     if (!controler()) return false;
@@ -180,7 +168,6 @@ bool Matiere::modifier()
     return true;
 }
 
-// --- Delete : Supprimer
 bool Matiere::supprimer(int idASupprimer)
 {
     erreur_.clear();
@@ -193,7 +180,6 @@ bool Matiere::supprimer(int idASupprimer)
     return true;
 }
 
-// Lecture complète : passe par afficher() (le modèle est lu en entier, puis converti en structures).
 QVector<Material> Matiere::tous(QString *erreur)
 {
     QVector<Material> v;
@@ -206,7 +192,6 @@ QVector<Material> Matiere::tous(QString *erreur)
     return v;
 }
 
-// Mouvement de stock : seule la quantité change.
 bool Matiere::changerQuantite(int id, double quantite, QString *erreur)
 {
     QSqlQuery query;
@@ -218,7 +203,6 @@ bool Matiere::changerQuantite(int id, double quantite, QString *erreur)
     return true;
 }
 
-// Vérifie que la table existe avec les colonnes attendues (message précis sinon).
 bool Matiere::tableAccessible(QString *erreur)
 {
     QSqlQuery query;
@@ -229,4 +213,4 @@ bool Matiere::tableAccessible(QString *erreur)
     return true;
 }
 
-}  // namespace Mat
+}

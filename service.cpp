@@ -11,26 +11,12 @@
 #include <QSettings>
 #include <algorithm>
 
-// ---------------------------------------------------------------------------
-// Schéma Oracle (export1_corrige v5) :
-//   SERVICE(ID, TYPE_SERVICE, DATE_DEBUT, DATE_FIN_PREVUE, TARIF, COUT_SERVICE,
-//           ACOMPTE_VERSE, SOLDE_RESTANT, BENEFICE, STATUT, REFERENCE)
-//   PASSER(ID_SERVICE, ID_CLIENT)  : lien Service-Client (géré ici)
-//   ARTICLE.ID_SERVICE / EMPLOYE.ID_SERVICE : appartiennent aux modules Article / Employé,
-//   donc la fiche ne les modifie pas.
-// ID : généré par SERVICE_SEQ, jamais affiché.
-// Référence (SRV-2026-0001) : colonne SERVICE.REFERENCE, UNIQUE (contrainte UQ_SERVICE_REFERENCE),
-// générée à l'ajout à partir de l'ID. C'est la valeur unique visible dans le tableau.
-// ---------------------------------------------------------------------------
-
-// Référence lisible : SRV-<année de début>-<ID sur 4 chiffres> (unique car l'ID l'est)
 static QString construireReference(int id, const QDate &debut)
 {
     const int annee = debut.isValid() ? debut.year() : QDate::currentDate().year();
     return QString("SRV-%1-%2").arg(annee).arg(id, 4, 10, QChar('0'));
 }
 
-// La base écrit "Termine" (sans accent, contrainte CK_SERVICE_STATUT), l'interface "Terminé"
 static QString statutVersDb(const QString &s)
 {
     return s == QString::fromUtf8("Terminé") ? QString("Termine") : s;
@@ -41,8 +27,6 @@ static QString statutDepuisDb(const QString &s)
     return s == "Termine" ? QString::fromUtf8("Terminé") : s;
 }
 
-// Employe assigne : stocke LOCALEMENT (QSettings), cle = reference du service.
-// La base Oracle n'est pas modifiee (aucune colonne ajoutee).
 static QString employeAssigneLocal(const QString &reference)
 {
     if (reference.isEmpty()) return QString();
@@ -60,8 +44,6 @@ static void enregistrerEmployeLocal(const QString &reference, const QString &emp
         st.setValue("employe_assigne/" + reference, employe.trimmed());
 }
 
-// Date de restitution REELLE : memorisee localement la premiere fois que le service passe a
-// "Termine" (la base n'a pas de colonne pour ca), effacee s'il est rouvert.
 static void memoriserFinReelle(const QString &reference, const QString &statut)
 {
     if (reference.isEmpty()) return;
@@ -82,7 +64,6 @@ static QDate finReelleLocale(const QString &reference)
     return QDate::fromString(st.value("date_fin_reelle/" + reference).toString(), Qt::ISODate);
 }
 
-// Caution : stockee LOCALEMENT (QSettings), cle = reference. Oracle n'est pas modifie.
 static void enregistrerCautionLocale(const QString &reference, const QString &type, double caution)
 {
     if (reference.isEmpty()) return;
@@ -105,19 +86,16 @@ static bool lireCautionLocale(const QString &reference, double &caution)
 static double arrondi2(double v) { return qRound(v * 100.0) / 100.0; }
 static QString montant(double v) { return QString::number(v, 'f', 2) + " DT"; }
 
-// Constructeur par défaut
 Service::Service()
     : tarif(0), cout(0), acompte(0)
 {}
 
-// Constructeur avec paramètres
 Service::Service(QString id, QString article, QString client, QString type, QString employe,
                  QDate debut, QDate fin, double tarif, double cout, double acompte, QString statut)
     : id(id), article(article), client(client), type(type), employe(employe), statut(statut),
     debut(debut), fin(fin), tarif(tarif), cout(cout), acompte(acompte)
 {}
 
-// Enregistre le client du service dans PASSER (remplace l'ancien lien)
 static bool enregistrerClient(int idService, int idClient)
 {
     QSqlQuery del;
@@ -128,7 +106,7 @@ static bool enregistrerClient(int idService, int idClient)
         return false;
     }
     if (idClient <= 0)
-        return true;                       // client facultatif
+        return true;
 
     QSqlQuery ins;
     ins.prepare("INSERT INTO passer (id_service, id_client) VALUES (:s, :c)");
@@ -141,7 +119,6 @@ static bool enregistrerClient(int idService, int idClient)
     return true;
 }
 
-// 1. AJOUTER : ID pris dans SERVICE_SEQ, puis SERVICE + PASSER dans une même transaction
 bool Service::ajouter()
 {
     QSqlDatabase db = QSqlDatabase::database();
@@ -192,7 +169,6 @@ bool Service::ajouter()
     return true;
 }
 
-// 2. MODIFIER
 bool Service::modifier()
 {
     QSqlDatabase db = QSqlDatabase::database();
@@ -229,11 +205,9 @@ bool Service::modifier()
     enregistrerEmployeLocal(reference, employe);
     memoriserFinReelle(reference, statut);
     enregistrerCautionLocale(reference, type, caution);
-    return true;           // la référence ne change jamais
+    return true;
 }
 
-// 3. SUPPRIMER : retire d'abord les liens PASSER / UTILISER (tables d'association)
-//    Oracle refuse (ORA-02292) si un article ou un employé référence encore ce service.
 bool Service::supprimer(QString id)
 {
     QSqlDatabase db = QSqlDatabase::database();
@@ -261,7 +235,6 @@ bool Service::supprimer(QString id)
     return db.commit();
 }
 
-// 4. AFFICHER (QSqlQueryModel) : référence affichée, ID non affiché
 QSqlQueryModel* Service::afficher()
 {
     QSqlQueryModel* model = new QSqlQueryModel();
@@ -281,7 +254,6 @@ QSqlQueryModel* Service::afficher()
     return model;
 }
 
-// 5. CHARGER POUR LE QTableWidget
 QVector<Service> Service::chargerDepuisDb()
 {
     QVector<Service> liste;
@@ -305,11 +277,11 @@ QVector<Service> Service::chargerDepuisDb()
         s.acompte   = q.value(6).toDouble();
         s.statut    = statutDepuisDb(q.value(7).toString());
         s.reference = q.value(8).toString();
-        if (s.reference.isEmpty())                 // ancienne ligne sans référence : on la calcule
+        if (s.reference.isEmpty())
             s.reference = construireReference(idNum, s.debut);
-        s.idClient  = q.value(9).toInt();          // NULL -> 0
-        s.employe   = employeAssigneLocal(s.reference);   // employe assigne (stockage local)
-        double cautionStockee = 0;                         // caution (stockage local)
+        s.idClient  = q.value(9).toInt();
+        s.employe   = employeAssigneLocal(s.reference);
+        double cautionStockee = 0;
         if (lireCautionLocale(s.reference, cautionStockee))
             s.caution = cautionStockee;
         else if (s.type == "Location")
@@ -319,7 +291,6 @@ QVector<Service> Service::chargerDepuisDb()
     return liste;
 }
 
-// 6. VALIDER (contrôle de saisie)
 bool Service::valider(QString &erreur) const
 {
     if (!debut.isValid() || !fin.isValid()) {
@@ -368,7 +339,6 @@ bool Service::valider(QString &erreur) const
     return true;
 }
 
-// 7. EXISTE
 bool Service::existe(const QString &id)
 {
     QSqlQuery q;
@@ -381,7 +351,6 @@ bool Service::existe(const QString &id)
     return q.next() && q.value(0).toInt() > 0;
 }
 
-// 8. LISTES POUR LES COMBOBOX (la vue ne contient aucune requête SQL)
 static QStringList lireListe(const QString &sql)
 {
     QStringList l;
@@ -421,10 +390,6 @@ QStringList Service::listerEmployes()
     return lireListe("SELECT TRIM(prenom || ' ' || nom) FROM employe ORDER BY nom, prenom");
 }
 
-// 9. ALERTES INTELLIGENTES
-//    Niveau 0 = urgent, 1 = a surveiller, 2 = information.
-//    Matieres : table UTILISER(id_service, id_matiere, quantite) et MATIERE_PREMIERE(id, nom, quantite)
-//    -> ADAPTER les noms de colonnes a votre schema Oracle si besoin.
 QVector<AlerteService> Service::genererAlertes() const
 {
     QVector<AlerteService> a;
@@ -433,7 +398,6 @@ QVector<AlerteService> Service::genererAlertes() const
     const double solde = tarif - acompte;
     const double benef = tarif - cout;
 
-    // ---- URGENT ----
     if (!termine && fin.isValid() && fin < auj)
         a.append({0, QString("%1 dépasse la date prévue de %2 jour(s)")
                          .arg(reference).arg(fin.daysTo(auj))});
@@ -457,7 +421,6 @@ QVector<AlerteService> Service::genererAlertes() const
         }
     }
 
-    // ---- A SURVEILLER ----
     if (!termine && fin.isValid()) {
         const int j = auj.daysTo(fin);
         if (j == 0)
@@ -471,7 +434,6 @@ QVector<AlerteService> Service::genererAlertes() const
     if (tarif > 0 && benef >= 0 && benef < 0.10 * tarif)
         a.append({1, "Marge faible (moins de 10 % du tarif)"});
 
-    // ---- INFORMATION ----
     if (termine)
         a.append({2, "Service terminé : prévenir le client que son article est prêt"});
     if (statut == "En cours" && acompte <= 0)
@@ -482,9 +444,6 @@ QVector<AlerteService> Service::genererAlertes() const
     return a;
 }
 
-// 10. CHARGE PAR EMPLOYE (jauges du Planning)
-//     Un service non termine occupe son employe de DATE_DEBUT a DATE_FIN_PREVUE
-//     (jusqu'a aujourd'hui s'il est en retard).
 QVector<ChargeEmploye> Service::chargeParEmploye(const QVector<Service> &services,
                                                  const QDate &jour,
                                                  const QStringList &employes)
@@ -504,7 +463,7 @@ QVector<ChargeEmploye> Service::chargeParEmploye(const QVector<Service> &service
         const QDate finEff = (s.statut == "En retard") ? qMax(s.fin, auj) : s.fin;
         if (jour < s.debut || jour > finEff)
             continue;
-        ChargeEmploye &c = m[s.employe];     // cree l'entree si l'employe n'est plus dans la liste
+        ChargeEmploye &c = m[s.employe];
         c.nom = s.employe;
         c.actifs++;
         if (s.statut == "En retard")
@@ -519,7 +478,6 @@ QVector<ChargeEmploye> Service::chargeParEmploye(const QVector<Service> &service
     return r;
 }
 
-// 11. LIENS QUI BLOQUENT LA SUPPRESSION (lecture seule, aucune modification de la base)
 bool Service::liensBloquants(const QString &id, int &employes, int &articles)
 {
     employes = articles = 0;
@@ -537,12 +495,6 @@ bool Service::liensBloquants(const QString &id, int &employes, int &articles)
     return true;
 }
 
-// 12. E-MAIL DU CLIENT (lecture seule)
-// 12-bis. DETECTION D'ANOMALIES (controle qualite des donnees, calcul local)
-//   - perte (cout > tarif), acompte > tarif, cout non renseigne
-//   - tarif tres eloigne de la moyenne des services du meme type (< 50 % ou > 200 %)
-//   - duree anormale : > 90 jours, ou tres differente de la duree moyenne du type
-//   La comparaison au type n'a lieu qu'avec au moins 3 autres services du meme type.
 QVector<AlerteService> Service::detecterAnomalies(const Service &s, const QVector<Service> &tous)
 {
     QVector<AlerteService> a;
@@ -552,7 +504,6 @@ QVector<AlerteService> Service::detecterAnomalies(const Service &s, const QVecto
     if (s.acompte > s.tarif + 0.005)
         a.append({0, QString("Acompte (%1) supérieur au tarif (%2).").arg(montant(s.acompte), montant(s.tarif))});
 
-    // moyennes du type (hors ce service)
     int n = 0;
     double sommeTarif = 0, sommeDuree = 0;
     for (const Service &o : tous) {
@@ -596,7 +547,6 @@ QVector<AlerteService> Service::detecterAnomalies(const Service &s, const QVecto
     return a;
 }
 
-// 12a. CAUTION ET PENALITE DE RETARD (location) : calculs locaux, aucune ecriture dans Oracle
 double Service::cautionParDefaut(double tarif)
 {
     return tarif <= 0 ? 0.0 : arrondi2(tarif * TAUX_CAUTION);
@@ -611,13 +561,12 @@ PenaliteLocation Service::calculerPenalite(const Service &s, const QDate &retour
     p.termine = (s.statut == QString::fromUtf8("Terminé"));
     p.caution = qMax(0.0, s.caution);
 
-    // Date de restitution : reelle si le service est termine, sinon aujourd'hui (le retard continue)
     QDate retour;
     if (retourReel.isValid())
         retour = retourReel;
     else if (p.termine) {
         retour = finReelleLocale(s.reference);
-        if (!retour.isValid()) retour = s.fin;          // ancien service sans date reelle : pas de retard connu
+        if (!retour.isValid()) retour = s.fin;
     } else {
         retour = QDate::currentDate();
     }
@@ -634,7 +583,6 @@ PenaliteLocation Service::calculerPenalite(const Service &s, const QDate &retour
     return p;
 }
 
-// 12b. E-MAILS AU CLIENT (confirmation / rappel / retard)
 ModeleMail Service::modeleMailAuto(const Service &s)
 {
     const QDate auj = QDate::currentDate();
@@ -662,7 +610,6 @@ void Service::composerMail(const Service &s, ModeleMail m, const QString &nomCli
     const QString salut = QString("Bonjour %1,\n\n").arg(nomClient.isEmpty() ? QString("cher client") : nomClient);
     const QString signature = "\n\nCordialement,\nAtelier Vintage Couture";
 
-    // Rappel des regles de la location (reprises dans confirmation et rappel)
     QString regles;
     if (p.applicable)
         regles = QString("Conditions de la location : caution de %1. En cas de retard, une pénalité de %2 % du tarif "
@@ -687,7 +634,7 @@ void Service::composerMail(const Service &s, ModeleMail m, const QString &nomCli
         if (!regles.isEmpty())
             corps += "\n\nMerci de rapporter l'article à temps pour récupérer votre caution en totalité.\n" + regles;
         corps += signature;
-    } else {   // Retard
+    } else {
         const int jours = p.applicable ? p.joursRetard
                                        : qMax(0, s.fin.daysTo(QDate::currentDate()));
         sujet = QString("Atelier Vintage Couture - Retard sur votre service %1").arg(ref);
@@ -740,4 +687,4 @@ QString Service::emailClient(int idClient)
         return QString();
     }
     return q.value(0).toString().trimmed();
-}
+}

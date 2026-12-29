@@ -29,23 +29,19 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     ui->sidebar->setObjectName("sidebar");
     ui->centralwidget->setObjectName("central");
 
-    // --- logo en haut à gauche de la barre latérale (Atelier Vintage Couture)
     auto *logo = new QLabel;
     logo->setObjectName("logo");
     logo->setAlignment(Qt::AlignCenter);
     logo->setPixmap(QPixmap(":/matieres/images/logo_atelier.png")
                         .scaledToWidth(188, Qt::SmoothTransformation));
     logo->setToolTip("Atelier Vintage Couture — Élégance & Tradition");
-    ui->sidebar->setFixedWidth(208);                // un peu plus large pour que le logo reste lisible
+    ui->sidebar->setFixedWidth(208);
     ui->sidebarLayout->insertWidget(0, logo);
     setWindowIcon(QIcon(":/matieres/images/icone_atelier.png"));
 
-    // --- photo d'arrière-plan : dessinée derrière toute la fenêtre (cf. maquette « Gestion des services »)
     fond_ = QPixmap(":/matieres/images/fond_atelier.jpg");
     ui->centralwidget->installEventFilter(this);
 
-    // --- base de données : Oracle via ODBC (DSN de l’équipe défini dans connection.cpp).
-    //     Variable GMP_DB (tests) : « :memory: » ou un fichier .sqlite pour utiliser SQLite à la place.
     QString path = dbPath;
     if (path.isEmpty()) path = Database::defaultTarget();
     QString error;
@@ -56,12 +52,11 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
         db_->open(":memory:", &error);
     }
 
-    // --- pages : 3 onglets (Notifications s'ouvre en fenêtre)
     dashboard_ = new DashboardPage(db_);
     materials_ = new MaterialsPage(db_);
     movements_ = new MovementsPage(db_);
     notifications_ = new NotificationsPage(db_);
-    notifications_->setParent(this);   // affichée seulement dans la fenêtre « Notifications »
+    notifications_->setParent(this);
     notifications_->hide();
 
     tabs_ = new QTabWidget;
@@ -70,9 +65,8 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     tabs_->addTab(dashboard_, "Tableau de bord");
     tabs_->addTab(materials_, "Matières premières");
     tabs_->addTab(movements_, "Mouvements de stock");
-    tabs_->tabBar()->hide();      // plus d'onglets : on change de section avec les boutons de la page Matières premières
+    tabs_->tabBar()->hide();
 
-    // Conteneur : un bouton « Retour » (visible hors de la page Matières premières) au-dessus des sections
     auto *holder = new QWidget;
     auto *holderLayout = new QVBoxLayout(holder);
     holderLayout->setContentsMargins(0, 0, 0, 0);
@@ -120,12 +114,10 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
         });
     }
 
-    // --- barre latérale : une seule entrée « Matières premières » ; les sections sont des onglets
     ui->navMaterials->setCursor(Qt::PointingHandCursor);
     ui->navMaterials->setChecked(true);
     connect(ui->navMaterials, &QPushButton::clicked, this, [this] { ui->navMaterials->setChecked(true); });
 
-    // --- zone de notifications flottantes (coin inférieur droit)
     toastHost_ = new QWidget(embeddedView_ ? embeddedView_ : ui->centralwidget);
     toastHost_->setAttribute(Qt::WA_TransparentForMouseEvents);
     toastLayout_ = new QVBoxLayout(toastHost_);
@@ -133,7 +125,6 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
     toastLayout_->setSpacing(6);
     toastLayout_->addStretch();
 
-    // --- notifications du système : une icône dans la zone de notification de Windows
     if (QSystemTrayIcon::isSystemTrayAvailable()) {
         tray_ = new QSystemTrayIcon(windowIcon(), this);
         tray_->setToolTip("Gestion des matières premières");
@@ -150,7 +141,7 @@ MaterialsStandaloneWindow::MaterialsStandaloneWindow(const QString &dbPath, QWid
         tray_->show();
     }
     connect(db_, &Database::alertsCreated, this, &MaterialsStandaloneWindow::onAlertsCreated);
-    showPage(PgMaterials);        // page d'accueil : Matières premières
+    showPage(PgMaterials);
     backBar->setVisible(false);
 }
 
@@ -158,7 +149,7 @@ MaterialsStandaloneWindow::~MaterialsStandaloneWindow() { delete ui; }
 
 void MaterialsStandaloneWindow::showPage(int index)
 {
-    if (index == PgNotifications) {   // la liste des alertes s'ouvre dans une fenêtre
+    if (index == PgNotifications) {
         QDialog dlg(embeddedView_ ? embeddedView_ : this);
         dlg.setWindowTitle("Notifications");
         dlg.resize(980, 460);
@@ -167,7 +158,7 @@ void MaterialsStandaloneWindow::showPage(int index)
         l->addWidget(notifications_);
         notifications_->show();
         dlg.exec();
-        notifications_->setParent(this);   // reprend la page avant la destruction de la fenêtre
+        notifications_->setParent(this);
         notifications_->hide();
         return;
     }
@@ -182,7 +173,7 @@ void MaterialsStandaloneWindow::showNotifications()
 
 void MaterialsStandaloneWindow::onAlertsCreated(const QVector<Alert> &created)
 {
-    if (tray_ && !created.isEmpty()) {   // notification du système (centre de notifications de Windows)
+    if (tray_ && !created.isEmpty()) {
         QStringList lignes;
         for (int i = 0; i < created.size() && i < 4; ++i)
             lignes << QString("%1 — %2 %3 (seuil %4)").arg(created[i].nom, Stock::fmtNum(created[i].quantite),
@@ -201,7 +192,7 @@ void MaterialsStandaloneWindow::onAlertsCreated(const QVector<Alert> &created)
 
 void MaterialsStandaloneWindow::showToast(const QString &text, const QString &type)
 {
-    while (toastLayout_->count() > 5) {   // pas plus de 4 messages à la fois
+    while (toastLayout_->count() > 5) {
         QLayoutItem *it = toastLayout_->takeAt(1);
         if (it->widget()) it->widget()->deleteLater();
         delete it;
@@ -212,7 +203,6 @@ void MaterialsStandaloneWindow::showToast(const QString &text, const QString &ty
     label->setWordWrap(true);
     label->setFixedWidth(380);
     label->ensurePolished();
-    // heightForWidth ignore le remplissage (padding) de la feuille de style : 28 px horizontaux, 18 px verticaux
     label->setMinimumHeight(label->heightForWidth(380 - 28) + 18);
     toastLayout_->addWidget(label);
     toastHost_->raise();
@@ -228,8 +218,6 @@ void MaterialsStandaloneWindow::resizeEvent(QResizeEvent *event)
     toastHost_->raise();
 }
 
-// Photo de fond : « cover » (remplit toute la fenêtre sans déformer), puis un voile crème sur la zone des pages
-// pour que les tableaux et les formulaires restent lisibles. La barre latérale est un voile marine translucide.
 bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == embeddedView_ && event->type() == QEvent::Resize && toastHost_) {
@@ -238,7 +226,7 @@ bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
         toastHost_->raise();
     }
     if ((watched == ui->centralwidget || watched == embeddedView_) && event->type() == QEvent::Paint && !fond_.isNull()
-        && !qobject_cast<QWidget *>(watched)->property("fondExterne").toBool()) {   // « fondExterne » : la fenêtre hôte dessine la photo
+        && !qobject_cast<QWidget *>(watched)->property("fondExterne").toBool()) {
         QWidget *w = qobject_cast<QWidget *>(watched);
         const QSize sz = w->size();
         if (fondAjuste_.size() != sz * w->devicePixelRatioF()) {
@@ -252,7 +240,7 @@ bool MaterialsStandaloneWindow::eventFilter(QObject *watched, QEvent *event)
         QPainter p(w);
         p.drawPixmap(0, 0, fondAjuste_);
         const int side = (embeddedView_ && w == embeddedView_) ? 0 : ui->sidebar->width();
-        p.fillRect(QRect(side, 0, sz.width() - side, sz.height()), QColor(245, 241, 232, 105));   // voile crème
+        p.fillRect(QRect(side, 0, sz.width() - side, sz.height()), QColor(245, 241, 232, 105));
     }
     return QMainWindow::eventFilter(watched, event);
 }

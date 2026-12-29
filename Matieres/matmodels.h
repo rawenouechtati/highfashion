@@ -1,4 +1,3 @@
-// matmodels.h — structures de données simples (pas de logique ici)
 #pragma once
 #include <QDate>
 #include <QMap>
@@ -9,15 +8,15 @@ namespace Mat {
 
 
 struct Material {
-    int id = 0;                                   // ID (clé primaire Oracle)
-    QString nom, categorie, fournisseur, unite;   // le nom est unique (contrôlé dans l'application)
+    int id = 0;
+    QString nom, categorie, fournisseur, unite;
     double quantite = 0, seuil = 0, prix = 0;
 };
 
 struct Movement {
     int id = 0;
     QDate date;
-    QString materialId, nom, unite, type, description;   // materialId = nom de la matière ; type : "Entrée" ou "Sortie"
+    QString materialId, nom, unite, type, description;
     double quantite = 0;
 };
 
@@ -31,7 +30,7 @@ struct CategoryStat {
     QString categorie;
     int refs = 0;
     double value = 0;
-    QMap<QString, double> units;   // quantité par unité dans cette catégorie
+    QMap<QString, double> units;
 };
 
 struct Stats {
@@ -39,7 +38,7 @@ struct Stats {
     double totalValue = 0;
     QMap<QString, double> byUnit;
     QVector<CategoryStat> byCategory;
-    QVector<Material> replenish;   // matières en alerte (faible ou rupture)
+    QVector<Material> replenish;
 };
 
 struct Estimate {
@@ -50,4 +49,4 @@ struct Estimate {
     double sum = 0, daily = 0, days = 0, need = 0, stock = 0, diff = 0, autonomy = 0;
 };
 
-}  // namespace Mat
+}

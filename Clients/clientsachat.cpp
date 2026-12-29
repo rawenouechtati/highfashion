@@ -16,9 +16,6 @@
 #include <QtGlobal>
 
 namespace Cli {
-
-// ------------------------------------------------------------------ regle de fidelite
-
 namespace Fidelite {
 
 static int rang(const QString &niveau)
@@ -50,10 +47,10 @@ QString niveauFinal(const QString &actuel, int points)
     const QString calcule = niveauPour(points);
     if (actuel.trimmed().isEmpty() || rang(calcule) > rang(actuel))
         return calcule;
-    return actuel;                       // un client ne perd jamais son niveau
+    return actuel;
 }
 
-}  // namespace Fidelite
+}
 
 namespace {
 
@@ -89,9 +86,7 @@ QTableWidgetItem *cellule(const QString &texte, bool droite = false)
     return it;
 }
 
-}  // namespace
-
-// ------------------------------------------------------------------ fenetre d'achat
+}
 
 AchatDialog::AchatDialog(int idClient, const QString &nomClient, int pointsActuels,
                          const QString &niveauActuel, QWidget *parent)
@@ -166,7 +161,7 @@ void AchatDialog::chargerArticles()
         const int r = m_articles->rowCount();
         m_articles->insertRow(r);
         QTableWidgetItem *nom = cellule(q.value(1).toString());
-        nom->setData(Qt::UserRole, q.value(0).toInt());          // identifiant de l'article
+        nom->setData(Qt::UserRole, q.value(0).toInt());
         m_articles->setItem(r, 0, nom);
         m_articles->setItem(r, 1, cellule(q.value(2).toString()));
         QTableWidgetItem *p = cellule(dt(prix), true);
@@ -216,16 +211,14 @@ void AchatDialog::confirmer()
     bool ok = true;
     QString erreur;
 
-    // 1) l'article doit etre toujours disponible
     {
         QSqlQuery q;
         q.prepare("UPDATE article SET statut = 'Vendu' WHERE id = :id AND UPPER(statut) = 'DISPONIBLE'");
         q.bindValue(":id", idArticle);
-        ok = q.exec() && q.numRowsAffected() != 0;       // -1 : nombre de lignes inconnu du pilote
+        ok = q.exec() && q.numRowsAffected() != 0;
         if (!ok)
             erreur = q.lastError().isValid() ? q.lastError().text() : "Cet article n'est plus disponible.";
     }
-    // 2) points et niveau du client
     if (ok) {
         QSqlQuery q;
         q.prepare("UPDATE client SET points = NVL(points, 0) + :p, niveau = :n WHERE id = :id");
@@ -239,7 +232,7 @@ void AchatDialog::confirmer()
 
     if (!ok) {
         if (transaction)
-            db.rollback();                               // rien n'est modifie
+            db.rollback();
         QMessageBox::critical(this, "Achat impossible", erreur);
         chargerArticles();
         return;
@@ -256,4 +249,4 @@ void AchatDialog::confirmer()
     accept();
 }
 
-}  // namespace Cli
+}

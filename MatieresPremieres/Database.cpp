@@ -7,17 +7,11 @@
 #include <algorithm>
 #include <cmath>
 
-// Liste de départ proposée dans la fiche matière (suggestions seulement : une catégorie n'existe en base
-// que lorsqu'une matière l'utilise, car le modèle relationnel n'a pas de table CATEGORIE).
 static const QStringList kStartCategories = {"Tissu", "Fil", "Bouton", "Fermeture", "Doublure"};
 
-// Colonnes lues dans MATIERE_PREMIERE (dans cet ordre : voir readMaterial)
 static const char *kMaterialColumns = "ID, NOM, CATEGORIE, FOURNISSEUR, QUANTITE, UNITE, SEUIL_ALERTE, PRIX_UNITAIRE";
 
-// Préfixe des fournisseurs fictifs du jeu de démonstration
 static const char *kDemoSupplierPrefix = "Fournisseur Demo";
-
-// Les paramètres de connexion Oracle (DSN, utilisateur, mot de passe) sont dans la classe Connection.
 
 static double round3(double v) { return std::round(v * 1000.0) / 1000.0; }
 
@@ -49,7 +43,6 @@ bool Database::run(QSqlQuery &q, const QString &sql) const
     return ok;
 }
 
-// Requête préparée : toutes les valeurs passent par des paramètres liés (jamais concaténées).
 bool Database::exec(const QString &sql, const QVariantList &args) const
 {
     QSqlQuery q(db_);
@@ -62,7 +55,6 @@ QString Database::defaultTarget() { return QStringLiteral("shared"); }
 
 bool Database::open(const QString &target, QString *error)
 {
-    // ré-ouverture (ex. repli sur une base temporaire après un échec Oracle)
     if (db_.isValid() && ownsConnection_ && db_.isOpen()) db_.close();
     db_ = QSqlDatabase();
     if (ownsConnection_ && QSqlDatabase::contains(conn_)) QSqlDatabase::removeDatabase(conn_);
@@ -70,7 +62,6 @@ bool Database::open(const QString &target, QString *error)
     consumptionTables_ = -1;
     alertState_.clear();
     if (target.compare("shared", Qt::CaseInsensitive) == 0 || target.startsWith("odbc", Qt::CaseInsensitive)) {
-        // SmartStitch possède la connexion Oracle par défaut ; le module l'emprunte et ne la ferme jamais.
         oracle_ = true;
         db_ = QSqlDatabase::database();
     } else {
@@ -91,17 +82,14 @@ bool Database::open(const QString &target, QString *error)
             : QString("Impossible de préparer la base temporaire.");
         return false;
     }
-    // Base temporaire (SQLite) vide : on y met le jeu de démonstration. Jamais dans la base Oracle de l'équipe.
     if (!oracle_) {
         QSqlQuery q(db_);
         if (run(q, "SELECT COUNT(*) FROM MATIERE_PREMIERE") && q.next() && q.value(0).toInt() == 0) loadDemo();
     }
-    syncAlerts();     // état de départ : les alertes déjà présentes à l'ouverture ne sont pas « nouvelles »
+    syncAlerts();
     return true;
 }
 
-// Oracle : la table doit déjà exister (créée par le script de l'équipe) — le programme ne crée AUCUNE table.
-// SQLite : base jetable de secours / de test, on y crée la même table pour que le module puisse tourner.
 bool Database::checkSchema()
 {
     if (oracle_) {
@@ -124,11 +112,10 @@ void Database::finishChange()
     if (!created.isEmpty()) emit alertsCreated(created);
 }
 
-// ============================ matières ============================
 static Material readMaterial(QSqlQuery &q)
 {
     Material m;
-    m.id = Stock::idLabel(q.value(0).toLongLong());     // ID numérique en base -> « MP-001 » à l'écran
+    m.id = Stock::idLabel(q.value(0).toLongLong());
     m.nom = q.value(1).toString();
     m.categorie = q.value(2).toString();
     m.fournisseur = q.value(3).toString();
@@ -162,7 +149,6 @@ bool Database::getMaterial(const QString &id, Material *out) const
 
 bool Database::materialExists(const QString &id) const { return getMaterial(id, nullptr); }
 
-// ============================ catégories ============================
 QStringList Database::categories() const
 {
     QStringList l;
@@ -197,7 +183,6 @@ int Database::categoryUsage(const QString &name) const
     return (run(q) && q.next()) ? q.value(0).toInt() : 0;
 }
 
-// Renommer une catégorie = mettre à jour la colonne CATEGORIE de toutes les matières concernées.
 bool Database::renameCategory(const QString &oldName, const QString &newName)
 {
     const bool ok = exec("UPDATE MATIERE_PREMIERE SET CATEGORIE=? WHERE CATEGORIE=?", {newName.trimmed(), oldName});
@@ -205,7 +190,6 @@ bool Database::renameCategory(const QString &oldName, const QString &newName)
     return ok;
 }
 
-// ============================ fournisseurs ============================
 QVector<Supplier> Database::suppliers() const
 {
     QVector<Supplier> v;
@@ -248,8 +232,6 @@ int Database::supplierUsage(const QString &name) const
     return (run(q) && q.next()) ? q.value(0).toInt() : 0;
 }
 
-// ============================ entrées / sorties ============================
-// Pas d'historique : le mouvement modifie directement MATIERE_PREMIERE.QUANTITE (et STATUT).
 Stock::Errors Database::recordMovement(const QString &materialId, const QString &type, const QString &qtyText,
                                        Movement *out)
 {
@@ -264,7 +246,7 @@ Stock::Errors Database::recordMovement(const QString &materialId, const QString 
     else if (q <= 0) e["quantite"] = "La quantité doit être supérieure à zéro.";
     else if (found && Stock::isIntUnit(m.unite) && q != std::floor(q))
         e["quantite"] = "Cette unité n'accepte que des quantités entières.";
-    else if (found && type == "Sortie" && q > m.quantite + 1e-9)   // jamais de stock négatif
+    else if (found && type == "Sortie" && q > m.quantite + 1e-9)
         e["quantite"] = QString("Stock insuffisant : disponible %1 %2.").arg(Stock::fmtNum(m.quantite), m.unite);
     else if (found && type == "Entrée" && m.quantite + q > 99999999999.0)
         e["quantite"] = "Quantité trop grande.";
@@ -286,10 +268,9 @@ Stock::Errors Database::recordMovement(const QString &materialId, const QString 
     return e;
 }
 
-// Consommation = matière utilisée par les services démarrés pendant la fenêtre (UTILISER ⋈ SERVICE).
 double Database::consumedSum(const QString &materialId, int windowDays) const
 {
-    if (consumptionTables_ < 0) {   // base de secours SQLite : pas de tables de l'équipe, donc rien à compter
+    if (consumptionTables_ < 0) {
         QSqlQuery t(db_);
         consumptionTables_ = (t.exec("SELECT COUNT(*) FROM UTILISER") && t.exec("SELECT COUNT(*) FROM SERVICE")) ? 1 : 0;
     }
@@ -306,11 +287,6 @@ double Database::consumedSum(const QString &materialId, int windowDays) const
     return (run(q) && q.next()) ? round3(q.value(0).toDouble()) : 0.0;
 }
 
-// ============================ alertes ============================
-// Une alerte par matière en stock faible ou en rupture, calculée à partir de QUANTITE et SEUIL_ALERTE.
-// Sa « signature » (statut|quantité|seuil) décrit la situation : tant qu'elle ne change pas, aucune nouvelle
-// notification n'est émise ; si elle change, la matière est signalée de nouveau ; si la matière sort de
-// l'alerte, l'alerte disparaît. Rien n'est enregistré en base.
 QVector<Alert> Database::liveAlerts() const
 {
     QVector<Alert> v;
@@ -340,7 +316,7 @@ QVector<Alert> Database::syncAlerts()
     QMap<QString, QPair<QString, QDate>> next;
     for (const Alert &a : liveAlerts()) {
         const auto old = alertState_.value(a.materialId);
-        if (old.first != a.signature) created.push_back(a);        // nouvelle situation : nouvelle alerte
+        if (old.first != a.signature) created.push_back(a);
         next.insert(a.materialId, {a.signature, old.first == a.signature ? old.second : a.date});
     }
     alertState_ = next;
@@ -352,7 +328,7 @@ QVector<Alert> Database::alerts() const
     QVector<Alert> v = liveAlerts();
     for (Alert &a : v) {
         const auto old = alertState_.value(a.materialId);
-        if (old.first == a.signature && old.second.isValid()) a.date = old.second;   // date de début de l'alerte
+        if (old.first == a.signature && old.second.isValid()) a.date = old.second;
     }
     return v;
 }
@@ -361,7 +337,6 @@ int Database::alertCount() const { return liveAlerts().size(); }
 
 void Database::refreshAlerts() { finishChange(); }
 
-// ============================ statistiques ============================
 Stats Database::stats() const
 {
     Stats s;
@@ -384,7 +359,7 @@ Stats Database::stats() const
     }
     for (const QString &name : order)
         if (cats.contains(name)) s.byCategory.push_back(cats.take(name));
-    for (const CategoryStat &c : cats) s.byCategory.push_back(c);   // matières sans catégorie renseignée
+    for (const CategoryStat &c : cats) s.byCategory.push_back(c);
     std::sort(s.replenish.begin(), s.replenish.end(), [](const Material &a, const Material &b) {
         if (Stock::statusRank(a) != Stock::statusRank(b)) return Stock::statusRank(a) < Stock::statusRank(b);
         return (a.seuil - a.quantite) > (b.seuil - b.quantite);
@@ -392,7 +367,6 @@ Stats Database::stats() const
     return s;
 }
 
-// ============================ jeu de démonstration ============================
 bool Database::isDemo() const
 {
     QSqlQuery q(db_);
@@ -401,8 +375,6 @@ bool Database::isDemo() const
     return run(q) && q.next() && q.value(0).toInt() > 0;
 }
 
-// Supprime les matières qui ne sont pas utilisées par un service (UTILISER référence MATIERE_PREMIERE :
-// une matière utilisée ne peut pas disparaître). Retourne le nombre de matières conservées.
 int Database::clearAll()
 {
     if (consumptionTables_ < 0) {
@@ -419,8 +391,6 @@ int Database::clearAll()
     return kept;
 }
 
-// Données de DÉMONSTRATION uniquement : fournisseurs et stocks fictifs. Ajoutées sans rien supprimer ;
-// une matière déjà présente (même nom, même fournisseur) n'est pas dupliquée.
 void Database::loadDemo()
 {
     struct M { const char *nom, *cat, *sup; double q; const char *u; double seuil, prix; };

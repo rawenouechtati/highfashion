@@ -17,18 +17,12 @@ class QLineEdit;
 class QPushButton;
 class QValidator;
 
-// ----------------------------------------------------------------------
-//  Ajout / modification d'un client depuis le module Evenements.
-//  Le client est enregistre dans la table Oracle CLIENT (classe Client du module Clients) :
-//  nom, prenom, email, telephone. La photo (facultative) reste sur ce PC.
-// ----------------------------------------------------------------------
 class ClientDialog : public QDialog
 {
     Q_OBJECT
 public:
     explicit ClientDialog(const QString &title, QWidget *parent = nullptr);
 
-    // renvoie un message d'erreur (non vide) si la saisie est refusee
     void setCheckFunction(std::function<QString(const ClientDialog &)> fn) { m_check = std::move(fn); }
     void setClient(const QString &nom, const QString &prenom, const QString &email,
                    const QString &telephone, const QString &image);
@@ -59,9 +53,6 @@ private:
     std::function<QString(const ClientDialog &)> m_check;
 };
 
-// ----------------------------------------------------------------------
-//  Visualisation de l'affiche générée
-// ----------------------------------------------------------------------
 class PosterViewerDialog : public QDialog
 {
     Q_OBJECT
@@ -80,9 +71,6 @@ private:
     QString m_name;
 };
 
-// ----------------------------------------------------------------------
-//  Réglages du service d'IA
-// ----------------------------------------------------------------------
 class AiSettingsDialog : public QDialog
 {
     Q_OBJECT
@@ -100,4 +88,4 @@ private:
     QCheckBox *m_auto;
 };
 
-#endif // APPDIALOGS_H
+#endif

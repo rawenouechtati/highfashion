@@ -1,4 +1,3 @@
-// Pages.cpp — implémentation de toutes les pages, du graphique en barres et de l'export PDF.
 #include "themeglobal.h"
 #include "Pages.h"
 #include "Stock.h"
@@ -30,7 +29,6 @@
 #include <algorithm>
 #include <cmath>
 
-// ======================= PieChart (graphique circulaire en anneau) =======================
 PieChart::PieChart(QWidget *parent) : QWidget(parent)
 {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -67,7 +65,6 @@ void PieChart::paintEvent(QPaintEvent *)
         p.drawText(rect().adjusted(10, 0, -10, 0), Qt::AlignCenter | Qt::TextWordWrap, empty_);
         return;
     }
-    // --- anneau (fin, avec une piste claire derrière et de petits espaces entre les secteurs)
     const int d = std::min(height() - 16, 150);
     const int ring = std::max(12, d / 6);
     const QRectF box(12 + ring / 2.0, (height() - d) / 2.0 + ring / 2.0, d - ring, d - ring);
@@ -75,8 +72,8 @@ void PieChart::paintEvent(QPaintEvent *)
     track.setCapStyle(Qt::FlatCap);
     p.setPen(track);
     p.drawEllipse(box);
-    double start = 90.0 * 16;                       // départ en haut, sens horaire
-    const double gap = shown > 1 ? 1.6 * 16 : 0;    // petit espace entre deux secteurs
+    double start = 90.0 * 16;
+    const double gap = shown > 1 ? 1.6 * 16 : 0;
     for (const BarItem &it : items_) {
         if (it.value <= 0) continue;
         const double full = -360.0 * 16 * (it.value / total);
@@ -86,7 +83,6 @@ void PieChart::paintEvent(QPaintEvent *)
         p.drawArc(box, int(start - gap / 2), int(full + gap));
         start += full;
     }
-    // --- texte au centre (réduit automatiquement pour tenir dans l'anneau)
     const QRectF inner = box.adjusted(ring / 2.0 + 2, ring / 2.0 + 2, -ring / 2.0 - 2, -ring / 2.0 - 2);
     QFont big = font();
     big.setBold(true);
@@ -108,7 +104,6 @@ void PieChart::paintEvent(QPaintEvent *)
         p.drawText(QRectF(inner.left(), inner.top() + inner.height() * topShare, inner.width(), inner.height() * (1 - topShare)),
                    Qt::AlignHCenter | Qt::AlignTop, centerSub_);
     }
-    // --- légende : pastille + nom à gauche, valeur alignée à droite
     const int lx = int(box.right() + ring / 2.0) + 24;
     const int rx = width() - 12;
     const int rowH = 26;
@@ -133,7 +128,6 @@ void PieChart::paintEvent(QPaintEvent *)
     }
 }
 
-// ======================= DashboardPage =======================
 static QString unitsText(const QMap<QString, double> &u)
 {
     QStringList l;
@@ -201,8 +195,6 @@ DashboardPage::DashboardPage(Database *db, QWidget *parent) : PageBase(db, paren
     charts->addWidget(Ui2::panel("Matières à réapprovisionner", replenish_), 1, Qt::AlignTop);
     il->addLayout(charts);
 
-    // --- statistiques : répartition du stock par catégorie et valeur totale (déplacées ici)
-    //     + service « Prévision de rupture »
     topCatChart_ = new PieChart;
     topValueChart_ = new PieChart;
     totalLabel_ = new QLabel;
@@ -235,7 +227,6 @@ DashboardPage::DashboardPage(Database *db, QWidget *parent) : PageBase(db, paren
     statsRow->addWidget(Ui2::panel("Prévision de rupture (30 jours)", forecast_), 1);
     il->addLayout(statsRow);
 
-    // --- gestion des données
     auto *dataBody = new QWidget;
     auto *dl = new QVBoxLayout(dataBody);
     dl->setContentsMargins(0, 0, 0, 0);
@@ -305,7 +296,6 @@ void DashboardPage::refresh()
     btnNotif_->setText(alerts ? QString("Notifications (%1)").arg(alerts) : QString("Notifications"));
     demoNote_->setVisible(db_->isDemo());
 
-    // --- indicateurs
     auto *kl = qobject_cast<QHBoxLayout *>(kpiHost_->layout());
     clearLayout(kl);
     QString units;
@@ -319,7 +309,6 @@ void DashboardPage::refresh()
     kl->addWidget(kpi("En rupture", QString::number(s.out), "quantité à zéro", "#8B1E2D"), 1);
     kl->addWidget(kpi("Valeur totale du stock", Stock::fmtMoney(s.totalValue), "DT (quantité × prix unitaire)"), 1);
 
-    // --- graphiques circulaires (un secteur par catégorie)
     static const QColor palette[] = {QColor("#1F3A4D"), QColor("#8B1E2D"), QColor("#C9A66B"), QColor("#4F7857"),
                                      QColor("#B9A98A"), QColor("#5F707D"), QColor("#B8525F"), QColor("#9FB0BD")};
     QVector<BarItem> refs, values;
@@ -334,7 +323,6 @@ void DashboardPage::refresh()
     chartRefs_->setItems(refs, QString::number(s.refs), "références");
     chartValue_->setItems(values, Stock::fmtMoney(s.totalValue), "DT");
 
-    // --- statistiques (catégorie la plus représentée / de plus grande valeur / valeur totale)
     const CategoryStat *top = nullptr, *topV = nullptr;
     for (const CategoryStat &c : s.byCategory) {
         if (c.refs == 0) continue;
@@ -345,7 +333,6 @@ void DashboardPage::refresh()
         topCatChart_->setItems({});
         topValueChart_->setItems({});
     } else {
-        // anneau = part de la catégorie dans le total (le reste en gris clair)
         const QColor rest("#EFE6D6");
         const double pr = 100.0 * top->refs / qMax(1, s.refs);
         topCatChart_->setItems({{top->categorie, QString("%1 réf. sur %2").arg(top->refs).arg(s.refs), "", double(top->refs), QColor("#1F3A4D")},
@@ -358,7 +345,6 @@ void DashboardPage::refresh()
     }
     totalLabel_->setText("<b>Valeur totale du stock :</b> " + Stock::fmtMoney(s.totalValue) + " DT");
 
-    // --- service : prévision de rupture (autonomie = stock / consommation moyenne des 30 derniers jours)
     int already = 0, d7 = 0, d15 = 0, more = 0;
     for (const Material &m : db_->materials()) {
         const Estimate e = Stock::estimate(m, 30, false, 0, QString(), db_->consumedSum(m.id, 30), 30);
@@ -380,7 +366,6 @@ void DashboardPage::refresh()
                             QString::number(followed), "suivies");
     }
 
-    // --- matières à réapprovisionner : répartition disponible / stock faible / rupture
     const int toOrder = s.low + s.out;
     replenish_->setEmptyText("Aucune matière.");
     if (s.refs == 0) {
@@ -393,12 +378,10 @@ void DashboardPage::refresh()
     }
 }
 
-// ======================= MaterialsPage =======================
 MaterialsPage::MaterialsPage(Database *db, QWidget *parent) : PageBase(db, parent)
 {
     buildUi();
     connect(db_, &Database::changed, this, &MaterialsPage::refresh);
-    // changement jour / nuit : les couleurs de statut (rupture, stock faible, disponible) sont posees ligne par ligne
     connect(&ThemeGlobal::instance(), &ThemeGlobal::changed, this, [this]() {
         fillTable();
         updateBanner();
@@ -417,7 +400,6 @@ void MaterialsPage::buildUi()
     left->setSpacing(12);
     root->addLayout(left, 1);
 
-    // --- titre (carte) ; recherche, filtres et boutons d'action dans une carte
     left->addWidget(Ui2::titleCard("Gestion des matières premières",
                                    "Inventaire de l'atelier : fiches, seuils d'alerte, bons d'achat et estimation de consommation"),
                     0, Qt::AlignLeft);
@@ -445,7 +427,6 @@ void MaterialsPage::buildUi()
     connect(bEst, &QPushButton::clicked, this, &MaterialsPage::onEstimate);
     connect(btnNotif_, &QPushButton::clicked, this, [this] { emit navigate(PgNotifications); });
 
-    // --- recherche et filtres
     search_ = new QLineEdit;
     search_->setPlaceholderText("Rechercher par nom ou catégorie…");
     search_->setClearButtonEnabled(true);
@@ -476,7 +457,7 @@ void MaterialsPage::buildUi()
     row2->addWidget(bClear);
     row2->addStretch();
     row2->addWidget(count_);
-    row2->addWidget(btnNotif_);   // sur cette ligne : la rangée des boutons d'action reste assez courte pour les écrans étroits
+    row2->addWidget(btnNotif_);
     barreL->addLayout(row2);
     barreL->addLayout(head);
     left->addWidget(barre);
@@ -492,7 +473,6 @@ void MaterialsPage::buildUi()
     });
     connect(bClear, &QPushButton::clicked, this, &MaterialsPage::clearFilters);
 
-    // --- bannière d'alerte
     banner_ = new QPushButton;
     banner_->setObjectName("banner");
     banner_->setCursor(Qt::PointingHandCursor);
@@ -500,11 +480,10 @@ void MaterialsPage::buildUi()
     connect(banner_, &QPushButton::clicked, this, [this] { emit navigate(PgNotifications); });
     left->addWidget(banner_);
 
-    // --- tableau d'inventaire
     table_ = new QTableWidget;
     Ui2::setupTable(table_, {"Nom", "Catégorie", "Fournisseur", "Quantité", "Unité", "Seuil", "Prix (DT)", "Statut"});
     table_->horizontalHeader()->setSectionsClickable(true);
-    table_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);   // jamais de défilement gauche/droite
+    table_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     table_->horizontalHeader()->setStretchLastSection(false);
     for (int c : {0, 1, 2}) table_->horizontalHeader()->setSectionResizeMode(c, QHeaderView::Stretch);
     table_->horizontalHeader()->setMinimumSectionSize(40);
@@ -518,13 +497,10 @@ void MaterialsPage::buildUi()
     connect(table_, &QTableWidget::itemSelectionChanged, this, &MaterialsPage::onSelectionChanged);
     left->addWidget(Ui2::panel("Liste des matières premières", table_), 1);
 
-    // (les statistiques ont été déplacées dans le « Tableau de bord »)
-
-    // --- fiche matière première (à droite)
     auto *form = new QFrame;
     form->setObjectName("panel");
     form->setFixedWidth(340);
-    form->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);   // la fiche garde toute sa hauteur
+    form->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     auto *fl = new QVBoxLayout(form);
     fl->setContentsMargins(20, 14, 20, 14);
     fl->setSpacing(6);
@@ -535,13 +511,12 @@ void MaterialsPage::buildUi()
     fl->addLayout(Ui2::cardHeader(ft));
     fl->addWidget(formMode_);
 
-    leId_ = new QLineEdit(this);   // l'ID (clé primaire) est généré automatiquement : champ interne, non affiché
+    leId_ = new QLineEdit(this);
     leId_->hide();
     leId_->setMaxLength(20);
     leNom_ = new QLineEdit;
     leNom_->setMaxLength(80);
-    leNom_->setValidator(new QRegularExpressionValidator(QRegularExpression(Stock::namePattern()), leNom_));   // lettres seulement
-    // Catégorie et fournisseur : simples attributs de la matière (pas de table) -> liste de suggestions + saisie libre
+    leNom_->setValidator(new QRegularExpressionValidator(QRegularExpression(Stock::namePattern()), leNom_));
     cbCat_ = new QComboBox;
     cbCat_->setEditable(true);
     cbCat_->setInsertPolicy(QComboBox::NoInsert);
@@ -602,7 +577,6 @@ void MaterialsPage::buildUi()
     fl->addLayout(actions);
     fl->addStretch();
 
-    // Colonne de droite : la fiche en haut, puis (en bas) les boutons qui ouvrent les autres sections
     auto *right = new QVBoxLayout;
     right->setSpacing(10);
     right->addWidget(form, 0, Qt::AlignTop);
@@ -610,7 +584,7 @@ void MaterialsPage::buildUi()
     extra_ = new QFrame;
     extra_->setObjectName("panel");
     extra_->setFixedWidth(340);
-    extra_->setMinimumHeight(1);   // l'encadré cède la place à la fiche quand la fenêtre est basse
+    extra_->setMinimumHeight(1);
     extra_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Ignored);
     extraL_ = new QVBoxLayout(extra_);
     extraL_->setContentsMargins(20, 14, 20, 14);
@@ -639,7 +613,6 @@ void MaterialsPage::buildUi()
     for (QLineEdit *e : {leQty_, leSeuil_, lePrix_}) connect(e, &QLineEdit::textChanged, this, &MaterialsPage::liveForm);
 }
 
-// ======================= données affichées =======================
 static int cmpStr(const QString &a, const QString &b)
 {
     static QCollator coll;
@@ -700,7 +673,6 @@ void MaterialsPage::fillCombos()
     rebuild(fltCat_, "Toutes les catégories", cats);
     rebuild(fltSup_, "Tous les fournisseurs", sups);
     rebuild(cbUnit_, "— Choisir —", units);
-    // listes de suggestions des champs libres : on garde le texte en cours de saisie
     auto rebuildEditable = [](QComboBox *cb, const QStringList &items) {
         const QString cur = cb->currentText();
         cb->blockSignals(true);
@@ -717,7 +689,6 @@ void MaterialsPage::fillTable()
 {
     const QVector<Material> rows = viewRows();
     const int total = db_->materials().size();
-    // flèche de tri dans le texte de l'en-tête (évite la place réservée par l'indicateur Qt)
     static const QStringList keys = {"nom", "categorie", "fournisseur", "quantite", "unite", "seuil", "prix", "statut"};
     static const QStringList labels = {"Nom", "Catégorie", "Fournisseur", "Quantité", "Unité", "Seuil", "Prix (DT)", "Statut"};
     const int sortCol = keys.indexOf(sortKey_);
@@ -744,7 +715,6 @@ void MaterialsPage::fillTable()
     table_->setRowCount(rows.size());
     for (int r = 0; r < rows.size(); ++r) {
         const Material &m = rows[r];
-        // l'identifiant (clé primaire) n'est jamais affiché : il reste attaché à la ligne pour retrouver la matière
         auto *nomItem = Ui2::cell(m.nom);
         nomItem->setData(Qt::UserRole, m.id);
         table_->setItem(r, 0, nomItem);
@@ -796,7 +766,6 @@ void MaterialsPage::refresh()
     fillTable();
     updateBanner();
     refreshExtra();
-    // garde la fiche à jour si la matière sélectionnée a changé ailleurs (mouvement de stock, etc.)
     if (!isNew_) {
         Material m;
         if (db_->getMaterial(selectedId_, &m)) fillForm(m);
@@ -838,14 +807,13 @@ QString MaterialsPage::filterDescription() const
     return parts.isEmpty() ? QString("Aucun filtre (toutes les matières)") : "Filtres actifs — " + parts.join(" ; ");
 }
 
-// ======================= fiche =======================
 void MaterialsPage::fillForm(const Material &m)
 {
     leId_->setText(m.id);
     leNom_->setText(m.nom);
     cbCat_->setEditText(m.categorie);
     cbSup_->setEditText(m.fournisseur);
-    cbSup_->lineEdit()->setCursorPosition(0);   // affiche le début du nom (pas la fin)
+    cbSup_->lineEdit()->setCursorPosition(0);
     cbCat_->lineEdit()->setCursorPosition(0);
     leQty_->setText(QString::number(m.quantite, 'g', 12));
     cbUnit_->setCurrentIndex(std::max(0, cbUnit_->findData(m.unite)));
@@ -982,7 +950,7 @@ void MaterialsPage::onSave()
     }
     errors_.clear();
     if (!isNew_) m.id = selectedId_;
-    Matiere M(m, db_);                                   // objet Matière puis ajouter() ou modifier()
+    Matiere M(m, db_);
     const bool ok = isNew_ ? M.ajouter() : M.modifier();
     if (!ok) {
         emit message("Échec de l'enregistrement dans la base de données." +
@@ -991,11 +959,9 @@ void MaterialsPage::onSave()
     }
     emit message(QString(isNew_ ? "Matière « %1 » ajoutée." : "Matière « %1 » modifiée.").arg(m.nom), "ok");
     Material saved;
-    if (db_->getMaterial(M.getId(), &saved)) loadForm(&saved);     // l'ID d'une nouvelle matière est attribué par la base
+    if (db_->getMaterial(M.getId(), &saved)) loadForm(&saved);
 }
 
-// Quantité suggérée pour le bon d'achat : remonte le stock à 2 × le seuil, ou couvre 30 jours de
-// consommation au-dessus du seuil si c'est plus. Arrondie vers le haut (entier pour pièce, bobine...).
 static double suggestedQty(const Material &m, double consumed30)
 {
     const double target = std::max(2.0 * m.seuil, m.seuil + consumed30);
@@ -1004,7 +970,6 @@ static double suggestedQty(const Material &m, double consumed30)
     return Stock::isIntUnit(m.unite) ? std::ceil(q - 1e-9) : std::ceil(q * 100.0 - 1e-9) / 100.0;
 }
 
-// « Exporter PDF » : bon d'achat des matières en rupture ou au niveau / sous le seuil d'alerte.
 void MaterialsPage::onExportPdf()
 {
     QVector<Material> need;
@@ -1059,7 +1024,6 @@ void MaterialsPage::onExportPdf()
     totalLbl->setAlignment(Qt::AlignRight);
     l->addWidget(totalLbl);
 
-    // recalcul des totaux ; retourne les lignes cochées (et signale la première quantité invalide)
     bool busy = false;
     auto collect = [&](QVector<PdfExporter::PurchaseLine> *out, int *badRow) {
         double grand = 0;
@@ -1113,7 +1077,6 @@ void MaterialsPage::onExportPdf()
     });
     if (dlg.exec() != QDialog::Accepted) return;
 
-    // --- aperçu avant l'export : on voit le document, puis on choisit d'exporter ou non
     const QString number = "BA-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmm");
     QPrinter previewPrinter(QPrinter::HighResolution);
     PdfExporter::configurePurchasePage(&previewPrinter);
@@ -1142,7 +1105,7 @@ void MaterialsPage::onExportPdf()
     pl->addWidget(preview, 1);
     connect(bClose, &QPushButton::clicked, &pv, &QDialog::reject);
     connect(bExport, &QPushButton::clicked, &pv, &QDialog::accept);
-    QTimer::singleShot(0, preview, &QPrintPreviewWidget::fitInView);   // page entière : pas de défilement latéral
+    QTimer::singleShot(0, preview, &QPrintPreviewWidget::fitInView);
     if (pv.exec() != QDialog::Accepted) return;
 
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
@@ -1155,8 +1118,6 @@ void MaterialsPage::onExportPdf()
         emit message("Impossible d'écrire le fichier PDF.", "err");
 }
 
-// Service « Estimation de consommation » : besoin estimé sur une période, comparé au stock actuel,
-// + autonomie (prévision de rupture) de la matière choisie.
 void MaterialsPage::onEstimate()
 {
     const QVector<Material> mats = db_->materials();
@@ -1164,7 +1125,7 @@ void MaterialsPage::onEstimate()
         emit message("Aucune matière à estimer.", "err");
         return;
     }
-    constexpr int kWindow = 30;   // fenêtre d'observation : 30 derniers jours
+    constexpr int kWindow = 30;
 
     QDialog dlg(this);
     dlg.setWindowTitle("Estimation de consommation");
@@ -1206,7 +1167,7 @@ void MaterialsPage::onEstimate()
     result->setTextFormat(Qt::RichText);
     l->addWidget(result);
 
-    auto setError = [&](bool err) {   // style « erreur » de la feuille de style (QLabel#estResult[error="true"])
+    auto setError = [&](bool err) {
         result->setProperty("error", err);
         result->style()->unpolish(result);
         result->style()->polish(result);
@@ -1264,10 +1225,6 @@ void MaterialsPage::onEstimate()
     dlg.exec();
 }
 
-// ======================= MovementsPage =======================
-// Pas d'historique : le modèle relationnel n'a pas de table de mouvements. Une entrée ou une sortie modifie
-// directement la quantité en stock de la matière (MATIERE_PREMIERE.QUANTITE). La page affiche donc le
-// stock actuel de chaque matière, et le formulaire enregistre l'entrée / la sortie.
 MovementsPage::MovementsPage(Database *db, QWidget *parent) : PageBase(db, parent)
 {
     auto *root = new QHBoxLayout(this);
@@ -1307,7 +1264,6 @@ MovementsPage::MovementsPage(Database *db, QWidget *parent) : PageBase(db, paren
     left->addWidget(Ui2::panel("Stock actuel", table_), 1);
     root->addLayout(left, 1);
 
-    // --- formulaire
     auto *form = new QFrame;
     form->setObjectName("panel");
     form->setFixedWidth(360);
@@ -1368,8 +1324,8 @@ MovementsPage::MovementsPage(Database *db, QWidget *parent) : PageBase(db, paren
     connect(bSave, &QPushButton::clicked, this, &MovementsPage::onSave);
     connect(table_, &QTableWidget::itemSelectionChanged, this, &MovementsPage::onRowSelected);
     connect(bReset, &QPushButton::clicked, this, [this] {
-        onReset();                     // vide le formulaire (matière, Entrée, quantité)
-        fStatus_->setCurrentIndex(0);  // remet aussi les filtres
+        onReset();
+        fStatus_->setCurrentIndex(0);
         fCat_->setCurrentIndex(0);
         mat_->setFocus();
     });
@@ -1408,7 +1364,7 @@ void MovementsPage::fillTable()
         if ((status.isEmpty() || Stock::statusOf(m.quantite, m.seuil) == status) && (cat.isEmpty() || m.categorie == cat))
             rows.push_back(m);
     count_->setText(QString("%1 sur %2 matière(s)").arg(rows.size()).arg(all.size()));
-    QSignalBlocker block(table_);                   // la sélection n'est pas un choix de l'utilisateur ici
+    QSignalBlocker block(table_);
     table_->clearSpans();
     table_->setRowCount(0);
     if (rows.isEmpty()) {
@@ -1421,7 +1377,7 @@ void MovementsPage::fillTable()
     for (int r = 0; r < rows.size(); ++r) {
         const Material &m = rows[r];
         auto *nomItem = Ui2::cell(m.nom);
-        nomItem->setData(Qt::UserRole, m.id);   // identifiant interne, non affiché
+        nomItem->setData(Qt::UserRole, m.id);
         table_->setItem(r, 0, nomItem);
         table_->setItem(r, 1, Ui2::cell(m.categorie));
         table_->setItem(r, 2, Ui2::cell(m.fournisseur));
@@ -1429,7 +1385,7 @@ void MovementsPage::fillTable()
         table_->setItem(r, 4, Ui2::cell(m.unite));
         table_->setItem(r, 5, Ui2::cell(Stock::fmtNum(m.seuil), true));
         table_->setItem(r, 6, Ui2::statusCell(Stock::statusOf(m.quantite, m.seuil)));
-        if (m.id == mat_->currentData().toString()) table_->selectRow(r);   // garde la matière choisie en évidence
+        if (m.id == mat_->currentData().toString()) table_->selectRow(r);
     }
 }
 
@@ -1487,7 +1443,7 @@ void MovementsPage::onRowSelected()
     if (rows.isEmpty()) return;
     auto *it = table_->item(rows.first().row(), 0);
     const QString id = it ? it->data(Qt::UserRole).toString() : QString();
-    if (id.isEmpty()) return;                       // ligne vide / message
+    if (id.isEmpty()) return;
     errors_.clear();
     mat_->setCurrentIndex(std::max(0, mat_->findData(id)));
     qty_->setFocus();
@@ -1510,7 +1466,6 @@ void MovementsPage::onSave()
     onReset();
 }
 
-// ======================= NotificationsPage =======================
 NotificationsPage::NotificationsPage(Database *db, QWidget *parent) : PageBase(db, parent)
 {
     auto *root = new QVBoxLayout(this);
@@ -1572,7 +1527,6 @@ void NotificationsPage::refresh()
     }
 }
 
-// ======================= PdfExporter =======================
 namespace PdfExporter {
 
 bool writeInventory(const QString &path, const QVector<Material> &rows, const QString &scopeText)
@@ -1618,7 +1572,6 @@ bool writeInventory(const QString &path, const QVector<Material> &rows, const QS
         }
     };
 
-    // --- en-tête du document
     int y = 0;
     p.setPen(QColor("#1F3A4D"));
     p.setFont(QFont("Lato", 18, QFont::Bold));
@@ -1635,10 +1588,9 @@ bool writeInventory(const QString &path, const QVector<Material> &rows, const QS
     drawHeader(y);
     y += headH;
 
-    // --- lignes du tableau
     int index = 0;
     for (const Material &m : rows) {
-        if (y + rowH > H - footerH - rowH) {   // saut de page (on garde la place du total)
+        if (y + rowH > H - footerH - rowH) {
             drawFooter();
             writer.newPage();
             ++page;
@@ -1665,7 +1617,6 @@ bool writeInventory(const QString &path, const QVector<Material> &rows, const QS
         ++index;
     }
 
-    // --- total
     double total = 0;
     for (const Material &m : rows) total += Stock::valueOf(m);
     y += mm(3);
@@ -1722,9 +1673,8 @@ void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lin
     QVector<int> widths;
     int used = 0;
     for (const Col &c : cols) { widths << int(c.weight / totalW * W); used += widths.last(); }
-    widths.last() += W - used;   // la dernière colonne absorbe l'arrondi
+    widths.last() += W - used;
 
-    // regroupement par fournisseur (ordre alphabétique)
     QMap<QString, QVector<PurchaseLine>> bySupplier;
     for (const PurchaseLine &ln : lines) bySupplier[ln.material.fournisseur].push_back(ln);
 
@@ -1761,9 +1711,8 @@ void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lin
         y += headH;
     };
 
-    // --- logo de l'atelier (en haut à droite)
     const QPixmap logo(":/matieres/images/logo_atelier.png");
-    int logoBottom = 0, textW = W;   // textW : largeur disponible pour le texte à gauche du logo
+    int logoBottom = 0, textW = W;
     if (!logo.isNull()) {
         const int lh = mm(24), lw = lh * logo.width() / logo.height();
         p.drawPixmap(QRect(W - lw, 0, lw, lh), logo);
@@ -1771,7 +1720,6 @@ void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lin
         textW = W - lw - mm(5);
     }
 
-    // --- en-tête du document
     p.setPen(QColor("#1F3A4D"));
     p.setFont(QFont("Lato", 20, QFont::Bold));
     p.drawText(QRect(0, y, textW, mm(10)), Qt::AlignVCenter, "BON D'ACHAT");
@@ -1785,7 +1733,6 @@ void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lin
                    .arg(lines.size()).arg(bySupplier.size()));
     y = std::max(y + mm(14), logoBottom + mm(6));
 
-    // --- une section par fournisseur
     double grand = 0;
     for (auto sit = bySupplier.cbegin(); sit != bySupplier.cend(); ++sit) {
         const QString &supplier = sit.key();
@@ -1829,7 +1776,6 @@ void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lin
         y += mm(11);
     }
 
-    // --- total général + signatures
     if (y + mm(48) > H - footerH) newPage();
     p.setPen(QPen(QColor("#1F3A4D"), 3));
     p.drawLine(0, y, W, y);
@@ -1851,9 +1797,8 @@ void paintPurchaseOrder(QPagedPaintDevice *dev, const QVector<PurchaseLine> &lin
     p.end();
 }
 
-}  // namespace PdfExporter
+}
 
-// ---- encadré sous la fiche : résumé du stock et alertes (ou répartition par statut)
 void MaterialsPage::refreshExtra()
 {
     if (!extraL_) return;
@@ -1895,7 +1840,7 @@ void MaterialsPage::refreshExtra()
         }
     };
 
-    if (variant_ == "C") {                // répartition par statut
+    if (variant_ == "C") {
         title("Répartition du stock");
         auto *pie = new PieChart;
         QVector<BarItem> it;
@@ -1904,9 +1849,8 @@ void MaterialsPage::refreshExtra()
         it.append({"Rupture", QString::number(rupture), "", double(rupture), QColor("#8B1E2D")});
         pie->setItems(it, QString::number(all.size()), "matières");
         extraL_->addWidget(pie, 1);
-    } else {                                     // A : résumé + alertes
+    } else {
         title("Résumé du stock");
-        // deux lignes explicites, sans retour automatique : la hauteur de l'encadré reste prévisible
         auto *resume = new QLabel(QString("<b>%1</b> matière(s) · valeur <b>%2 DT</b><br>"
                                           "<span style='color:#7A5E1A'><b>%3</b> en stock faible</span> · "
                                           "<span style='color:#8B1E2D'><b>%4</b> en rupture</span>")
@@ -1929,8 +1873,6 @@ void MaterialsPage::resizeEvent(QResizeEvent *e)
     updateExtraVisibility();
 }
 
-// Colonne de droite : la fiche et les trois boutons de navigation passent toujours ; l'encadré « Résumé du stock »
-// n'est affiché que s'il reste assez de hauteur (écrans bas / forte mise à l'échelle), sans écraser la fiche.
 void MaterialsPage::updateExtraVisibility()
 {
     if (!extra_ || !extraL_ || !formPanel_) return;

@@ -1,5 +1,3 @@
-// pagesmatieres.h — pages du module Matières premières (Tableau de bord, Matières premières,
-//                   Mouvements de stock, Notifications) + petits outils d'interface.
 #pragma once
 #include "stockdb.h"
 #include "matmodels.h"
@@ -31,14 +29,11 @@
 
 namespace Mat {
 
-
-// PieChart — graphique circulaire en anneau avec légende, dessiné à la main
-
 struct BarItem {
-    QString label;       // nom du secteur (légende)
-    QString valueText;   // valeur affichée dans la légende
-    QString subText;     // (non utilisé)
-    double value = 0;    // taille du secteur
+    QString label;
+    QString valueText;
+    QString subText;
+    double value = 0;
     QColor color;
 };
 
@@ -61,9 +56,6 @@ private:
     QString empty_ = "Aucune donnée.";
 };
 
-// UiHelpers.h — petites fabriques de widgets partagées par toutes les pages
-
-// Classe de base des pages : émet des signaux, la fenêtre principale les relie.
 class PageBase : public QWidget
 {
     Q_OBJECT
@@ -74,7 +66,7 @@ public:
         setAttribute(Qt::WA_StyledBackground, true);
     }
 signals:
-    void message(const QString &text, const QString &type);   // type : ok | err | warn | info
+    void message(const QString &text, const QString &type);
     void navigate(int page);
     void openMaterial(const QString &id);
     void restock(const QString &id);
@@ -83,7 +75,6 @@ protected:
     StockDb *db_;
 };
 
-// Onglets du module (PgNotifications n'est pas un onglet : il ouvre une fenêtre).
 enum PageIndex { PgDashboard, PgMaterials, PgMovements, PgNotifications };
 
 namespace Ui2 {
@@ -91,7 +82,7 @@ namespace Ui2 {
 inline QPushButton *button(const QString &text, const QString &variant)
 {
     auto *b = new QPushButton(text);
-    b->setProperty("variant", variant);   // red | navy | light (voir main.cpp)
+    b->setProperty("variant", variant);
     b->setCursor(Qt::PointingHandCursor);
     return b;
 }
@@ -111,7 +102,6 @@ inline QLabel *hint(const QString &t)
     return l;
 }
 
-// Cadre à bordure fine avec un titre, comme les sections du logiciel de référence.
 inline QFrame *panel(const QString &heading, QWidget *content)
 {
     auto *f = new QFrame;
@@ -163,7 +153,6 @@ inline QTableWidgetItem *statusCell(const QString &status)
     return it;
 }
 
-// Ligne unique qui occupe toute la largeur : état vide du tableau.
 inline void showEmptyRow(QTableWidget *t, const QString &text)
 {
     t->clearSpans();
@@ -194,44 +183,35 @@ inline bool confirm(QWidget *parent, const QString &title, const QString &text, 
     return box.clickedButton() == ok;
 }
 
-// ---- Règles de saisie : le champ REFUSE les caractères qui n'ont rien à faire là (rien ne s'écrit à l'écran).
-// La validation finale (obligatoire, doublon, etc.) reste faite dans Stock.cpp au moment d'enregistrer.
-
-// Nom : lettres uniquement (espace, tiret ou apostrophe possibles entre les mots) — pas de chiffres ni de symboles.
 inline void nameRule(QLineEdit *e)
 {
     e->setValidator(new QRegularExpressionValidator(
         QRegularExpression("^(\\p{L}[\\p{L} '\\x{2019}\\-]*)?$"), e));
 }
 
-// Nombre positif : chiffres + (si decimals > 0) un seul séparateur « , » ou « . » suivi de 'decimals' chiffres max.
-// decimals = 0 -> entiers seulement. Peut être rappelée (ex. quand l'unité change) : remplace la règle précédente.
 inline void numberRule(QLineEdit *e, int decimals)
 {
     const QValidator *old = e->validator();
     const QString re = decimals > 0 ? QString("^[0-9]{0,9}([.,][0-9]{0,%1})?$").arg(decimals) : QString("^[0-9]{0,9}$");
     e->setValidator(new QRegularExpressionValidator(QRegularExpression(re), e));
     if (old) const_cast<QValidator *>(old)->deleteLater();
-    if (decimals == 0) {   // on enlève les décimales déjà tapées
+    if (decimals == 0) {
         const int i = e->text().indexOf(QRegularExpression("[.,]"));
         if (i >= 0) e->setText(e->text().left(i));
     }
 }
 
-// Téléphone : chiffres, espaces, + (au début seulement), ( ) . -
 inline void phoneRule(QLineEdit *e)
 {
     e->setValidator(new QRegularExpressionValidator(QRegularExpression("^\\+?[0-9 ().\\-]{0,19}$"), e));
 }
 
-// E-mail : caractères autorisés dans une adresse, un seul « @ », aucun espace.
 inline void emailRule(QLineEdit *e)
 {
     e->setValidator(new QRegularExpressionValidator(
         QRegularExpression("^[A-Za-z0-9._%+\\-]*(@[A-Za-z0-9.\\-]*)?$"), e));
 }
 
-// Un champ de formulaire : étiquette + saisie + message d'erreur (caché tant qu'il est vide).
 struct FormField {
     QWidget *container = nullptr;
     QLabel *error = nullptr;
@@ -256,7 +236,6 @@ inline FormField field(const QString &label, QWidget *input)
     return f;
 }
 
-// Associe les clés d'erreur de Stock::Errors aux champs du formulaire.
 class FormErrors
 {
 public:
@@ -288,9 +267,7 @@ private:
     QMap<QString, QPair<QWidget *, QLabel *>> map_;
 };
 
-}  // namespace Ui2
-
-// DashboardPage.h — page « Tableau de bord » : indicateurs, graphiques, matières à réapprovisionner
+}
 
 class DashboardPage : public PageBase
 {
@@ -308,21 +285,17 @@ private:
     QWidget *kpiHost_{};
     PieChart *chartRefs_{}, *chartValue_{};
     PieChart *replenish_{};
-    // statistiques (déplacées depuis la page « Matières premières »)
     PieChart *topCatChart_{}, *topValueChart_{};
     QLabel *totalLabel_{};
-    // service : prévision de rupture
     PieChart *forecast_{};
 };
-
-// MaterialsPage.h — page « Gestion des matières premières » : tableau + fiche matière première
 
 class MaterialsPage : public PageBase
 {
     Q_OBJECT
 public:
     explicit MaterialsPage(StockDb *db, QWidget *parent = nullptr);
-    void selectMaterial(const QString &id);   // sélectionne une matière (efface les filtres)
+    void selectMaterial(const QString &id);
 
 private slots:
     void refresh();
@@ -331,60 +304,56 @@ private slots:
     void onAdd();
     void onEdit();
     void onDelete();
-    void onExportPdf();     // bon d'achat des matières en rupture / sous le seuil
-    void onReceive();       // réception de commande : entrées de stock en une fois
+    void onExportPdf();
+    void onReceive();
     void onSave();
     void onCancel();
     void liveForm();
-    void updateQtyRule();   // quantité entière si l'unité est « pièce », « bobine »...
+    void updateQtyRule();
 
 private:
     void buildUi();
     void fillCombos();
     void fillTable();
     void updateBanner();
-    void loadForm(const Material *m);   // nullptr = nouvelle matière
+    void loadForm(const Material *m);
     void fillForm(const Material &m);
     void highlightSelected();
     QVector<Material> viewRows() const;
     QString filterDescription() const;
 
-    // filtres
     QLineEdit *search_{};
     QComboBox *fltCat_{}, *fltSup_{}, *fltStatus_{}, *sortCombo_{};
     QLabel *count_{};
     QPushButton *banner_{}, *btnNotif_{};
     QTableWidget *table_{};
-    // fiche
     QLabel *formMode_{};
     QLineEdit *leNom_{}, *leQty_{}, *leSeuil_{}, *lePrix_{}, *leStatut_{}, *leValeur_{};
     QComboBox *cbCat_{}, *cbSup_{}, *cbUnit_{};
     Ui2::FormErrors errors_;
 
-    QString selectedId_;                // nom (clé primaire) de la matière sélectionnée
+    QString selectedId_;
     bool isNew_ = true;
     bool loading_ = false;
     QString sortKey_ = "nom";
     bool sortAsc_ = true;
 };
 
-// MovementsPage.h — page « Mouvements de stock » : historique + formulaire d'entrée / sortie
-
 class MovementsPage : public PageBase
 {
     Q_OBJECT
 public:
     explicit MovementsPage(StockDb *db, QWidget *parent = nullptr);
-    void prefill(const QString &materialId, const QString &type);   // utilisé par « Réapprovisionner »
+    void prefill(const QString &materialId, const QString &type);
 
 private slots:
     void refresh();
     void fillTable();
     void updateInfo();
-    void updateQtyRule();   // quantité entière selon l'unité de la matière choisie
+    void updateQtyRule();
     void onSave();
     void onReset();
-    void onTopConsumption();   // fenêtre « Top consommation »
+    void onTopConsumption();
 
 private:
     QComboBox *fType_{}, *fMat_{};
@@ -397,8 +366,6 @@ private:
     QLabel *info_{};
     Ui2::FormErrors errors_;
 };
-
-// NotificationsPage.h — page « Notifications » : alertes de stock sans doublon
 
 class NotificationsPage : public PageBase
 {
@@ -413,22 +380,16 @@ private:
     QTableWidget *table_{};
 };
 
-// PdfExporter.h — export de l'inventaire en PDF (QPdfWriter, aucune bibliothèque externe)
-
 namespace PdfExporter {
-
-// Écrit le PDF (A4 paysage) : titre, date d'export, critères, tableau, valeur totale.
 bool writeInventory(const QString &path, const QVector<Material> &rows, const QString &scopeText);
 
-// Une ligne du bon d'achat : la matière et la quantité à commander.
 struct PurchaseLine {
     Material material;
     double qty = 0;
 };
 
-// Écrit le bon d'achat (A4 portrait) : une section par fournisseur, total par fournisseur et total général.
 bool writePurchaseOrder(const QString &path, const QVector<PurchaseLine> &lines, const QString &orderNumber);
 
-}  // namespace PdfExporter
+}
 
-}  // namespace Mat
+}

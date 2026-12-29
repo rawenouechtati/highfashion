@@ -93,7 +93,6 @@ QString Client::genererCode()
     return code;
 }
 
-// Utilisé par le module Événements pour l'invitation : le code imprimé est celui que le clavier d'accès vérifie.
 QString Client::codePourClient(int idClient)
 {
     QSqlQuery q;
@@ -122,10 +121,6 @@ void Client::preparerBase()
         return;
     fait = true;
 
-    // Les colonnes code_acces et date_naissance font partie de la table CLIENT du script SQL de l'équipe :
-    // le programme ne modifie jamais la structure des tables (aucun ALTER TABLE).
-
-    // donne un code aléatoire aux clients qui n'en ont pas encore
     QList<int> ids;
     QSqlQuery sel;
     if (sel.exec("SELECT id FROM client WHERE code_acces IS NULL")) {
@@ -141,4 +136,4 @@ void Client::preparerBase()
     }
 }
 
-}  // namespace Cli
+}

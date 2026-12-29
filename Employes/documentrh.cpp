@@ -14,9 +14,6 @@
 #include <QPolygonF>
 
 namespace {
-
-// Le document est dessine dans un repere de 1000 x 1414 unites (proportions A4), mis a
-// l'echelle de la page au moment du dessin.
 constexpr qreal kLargeur = 1000;
 constexpr qreal kHauteur = 1414;
 
@@ -59,7 +56,6 @@ void dessinerEtoile(QPainter &p, const QPointF &centre, qreal rayon)
     p.restore();
 }
 
-// Ruban bordeaux a pointe + cadre arrondi contenant 4 lignes "icone | libelle | valeur".
 struct Ligne {
     Icone icone;
     QString libelle;
@@ -68,13 +64,11 @@ struct Ligne {
 
 void dessinerSection(QPainter &p, const QString &titre, qreal yRuban, const QList<Ligne> &lignes)
 {
-    // cadre
     const QRectF cadre(33, yRuban + 28, 934, 328);
     p.setPen(QPen(kOrClair, 1.5));
     p.setBrush(QColor("#FBF7F2"));
     p.drawRoundedRect(cadre, 16, 16);
 
-    // ruban
     p.setPen(Qt::NoPen);
     p.setBrush(kBordeaux);
     p.drawRoundedRect(QRectF(45, yRuban, 300, 56), 12, 12);
@@ -83,7 +77,6 @@ void dessinerSection(QPainter &p, const QString &titre, qreal yRuban, const QLis
     p.setFont(police("Playfair Display", 29, true));
     p.drawText(QRectF(72, yRuban, 260, 56), Qt::AlignLeft | Qt::AlignVCenter, titre);
 
-    // lignes
     qreal y = cadre.top() + 44;
     for (const Ligne &ligne : lignes) {
         const QRectF celluleLibelle(55, y, 285, 58);
@@ -108,7 +101,7 @@ void dessinerSection(QPainter &p, const QString &titre, qreal yRuban, const QLis
     }
 }
 
-} // namespace
+}
 
 void DocumentRH::dessinerDemandeConge(QPainter &p, const QRectF &page, const Employe &employe,
                                       const QDate &debut, const QDate &fin, const QString &motif,
@@ -121,7 +114,6 @@ void DocumentRH::dessinerDemandeConge(QPainter &p, const QRectF &page, const Emp
 
     p.fillRect(QRectF(0, 0, kLargeur, kHauteur), QColor("#FDFBF8"));
 
-    // --- en-tete : logo, filet dore avec etoile, nom de l'atelier ---
     const QPixmap logo(":/images/logo_smartstitch.png");
     if (!logo.isNull()) {
         const qreal hauteur = 86;
@@ -145,7 +137,6 @@ void DocumentRH::dessinerDemandeConge(QPainter &p, const QRectF &page, const Emp
     p.setPen(kOr);
     p.drawText(QRectF(560, 78, 395, 16), Qt::AlignRight | Qt::AlignVCenter, QString::fromUtf8("ÉLÉGANCE & TRADITION"));
 
-    // --- titre : "Demande de" marine, "congé" bordeaux ---
     const QFont fonteTitre = police("Playfair Display", 70, true);
     const QFontMetricsF fm(fonteTitre);
     const QString debutTitre = "Demande de ";
@@ -170,7 +161,6 @@ void DocumentRH::dessinerDemandeConge(QPainter &p, const QRectF &page, const Emp
     p.drawText(QRectF(0, 285, kLargeur, 34), Qt::AlignHCenter | Qt::AlignVCenter,
                QString::fromUtf8("Établi le ") + dateLongue(dateDemande));
 
-    // --- sections ---
     const int nombreJours = int(debut.daysTo(fin)) + 1;
     const QString motifAffiche = motif.trimmed().isEmpty() ? QString::fromUtf8("Non précisé") : motif.trimmed();
 
@@ -187,7 +177,6 @@ void DocumentRH::dessinerDemandeConge(QPainter &p, const QRectF &page, const Emp
         {Icone::Document, "Motif", motifAffiche},
     });
 
-    // --- signatures ---
     p.setFont(police("Playfair Display", 26));
     p.setPen(kMarine);
     p.drawText(QRectF(45, 1135, 445, 36), Qt::AlignHCenter | Qt::AlignVCenter, QString::fromUtf8("Signature de l'employé"));
@@ -197,7 +186,6 @@ void DocumentRH::dessinerDemandeConge(QPainter &p, const QRectF &page, const Emp
     p.drawRoundedRect(QRectF(45, 1180, 445, 150), 14, 14);
     p.drawRoundedRect(QRectF(533, 1180, 447, 150), 14, 14);
 
-    // --- pied de page ---
     p.setFont(police("Lato", 14));
     p.setPen(kGris);
     p.drawText(QRectF(0, 1362, kLargeur, 22), Qt::AlignHCenter | Qt::AlignVCenter,

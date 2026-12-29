@@ -8,8 +8,6 @@
 #include <QTimer>
 
 namespace Mat {
-
-// Restore the materials module's original marine-and-cream palette.
 static const char *kStyle = R"QSS(
 QWidget#matRoot, QWidget#page, QWidget#scrollInner, QWidget#matErreur { background: #f5f3ef; }
 * { font-family: "Lato", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 9pt; color: #1d2b36; }
@@ -222,4 +220,4 @@ void ModuleMatieres::resizeEvent(QResizeEvent *event)
     }
 }
 
-} // namespace Mat
+}

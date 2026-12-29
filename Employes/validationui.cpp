@@ -20,7 +20,6 @@ QLabel *ValidationFormulaire::creerEtiquette(QWidget *parent)
     return etiquette;
 }
 
-// Cherche "cible" dans ce layout (ou dans ses layouts imbriques) et insere l'etiquette juste apres.
 static bool insererApres(QLayout *layout, QWidget *cible, QLabel *etiquette)
 {
     const int index = layout->indexOf(cible);
@@ -59,8 +58,6 @@ void ValidationFormulaire::attacherChamp(QLineEdit *champ, Verificateur verifica
     placerSous(c.cadre, c.etiquette);
     m_champs.append(c);
 
-    // frappe : on controle le format (un champ vide n'est pas encore une erreur) ;
-    // sortie du champ : un champ obligatoire vide devient une erreur.
     connect(champ, &QLineEdit::textEdited, this, [this, champ]() {
         if (const Champ *c = trouver(champ))
             controler(*c, false);
@@ -88,7 +85,7 @@ void ValidationFormulaire::attacherCombo(QComboBox *combo, Verificateur verifica
         if (const Champ *c = trouver(combo))
             controler(*c, true);
     });
-    combo->installEventFilter(this); // sortie du champ -> "Veuillez choisir ..."
+    combo->installEventFilter(this);
 }
 
 bool ValidationFormulaire::eventFilter(QObject *objet, QEvent *evenement)
@@ -121,7 +118,6 @@ void ValidationFormulaire::montrer(const Champ &champ, const QString &message)
 {
     champ.etiquette->setText(message);
     champ.etiquette->show();
-    // la bordure rouge s'ajoute a la feuille de style d'origine (la derniere regle l'emporte)
     champ.cadre->setStyleSheet(champ.styleBase + QString("\n%1 { border: 1.5px solid #C0392B; }")
                                                      .arg(champ.cadre->metaObject()->className()));
 }

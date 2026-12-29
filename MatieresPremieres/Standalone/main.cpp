@@ -4,8 +4,6 @@
 #include <QFile>
 #include "../../connection.h"
 
-// Theme marine + creme (feuille de style embarquee dans les ressources Qt)
-
 
 int main(int argc, char *argv[])
 {
@@ -17,7 +15,6 @@ int main(int argc, char *argv[])
     if (styleFile.open(QIODevice::ReadOnly))
         app.setStyleSheet(QString::fromUtf8(styleFile.readAll()));
 
-    // GMP_DB permet de choisir SQLite pour les tests. Sinon, use HighFashion's shared Oracle connection.
     const QString dbPath = qEnvironmentVariable("GMP_DB");
     if (dbPath.isEmpty() && !Connection::createInstance().createconnect()) {
         QMessageBox::critical(nullptr, QObject::tr("Base de données"),

@@ -1,12 +1,3 @@
-// clientsbilan.h — onglet « Bilan » du module Clients (Cli::BilanPage).
-//
-// Le bilan relie les deux modules :
-//   - module Service            : table SERVICE (tarif facture au client, cout du service, acompte) ;
-//   - module Matieres premieres : tables UTILISER et MATIERE_PREMIERE (matieres consommees x prix unitaire).
-// REVENUS  = tarif des services facturés aux clients.
-// DEPENSES = coût du service, qui contient :
-//              . la facture d'achat  = matières utilisées x prix unitaire,
-//              . le salaire (main-d'oeuvre) = reste du coût du service.
 #ifndef CLIENTSBILAN_H
 #define CLIENTSBILAN_H
 
@@ -20,8 +11,6 @@ class QTableWidget;
 class QLabel;
 
 namespace Cli {
-
-// Diagramme en barres (revenus, achats, salaires, résultat) : valeurs négatives acceptées
 class BilanChart : public QWidget
 {
 public:
@@ -43,14 +32,10 @@ class BilanPage : public QWidget
 
 public:
     explicit BilanPage(QWidget *parent = nullptr);
-    // Relit SERVICE, PASSER/CLIENT, EMPLOYE, UTILISER et MATIERE_PREMIERE dans Oracle.
-    // Requetes volontairement simples (une table ou une jointure interne, pas de sous-requete dans un JOIN) :
-    // Oracle 11g refuse un LEFT JOIN dont la condition contient une sous-requete (ORA-01799). Les liens
-    // service -> client / employe / achats sont recomposes ici, et chaque etape signale sa propre erreur.
     void rafraichir();
 
 private slots:
-    void exporter();                   // fichier .csv ouvrable dans Excel
+    void exporter();
 
 private:
     struct LigneService {
@@ -58,10 +43,10 @@ private:
         QString reference, client, type, employe;
         QDate date;
         double tarif = 0, acompte = 0, cout = 0;
-        double achats = 0;             // facture d'achat : matières utilisées x prix unitaire
-        double salaire = 0;            // salaire : reste du coût du service
-        double depense = 0;            // achats + salaire
-        double resultat = 0;           // tarif - dépense
+        double achats = 0;
+        double salaire = 0;
+        double depense = 0;
+        double resultat = 0;
     };
     struct LigneMatiere {
         QString nom;
@@ -78,6 +63,6 @@ private:
     BilanChart *m_chart = nullptr;
 };
 
-}  // namespace Cli
+}
 
 #endif

@@ -1,5 +1,3 @@
-// Fournisseur.cpp — requêtes SQL de l'entité Fournisseur (toutes préparées, valeurs liées par bindValue).
-// Table : MATIERE_PREMIERE (colonnes FOURNISSEUR, FOURNISSEUR_CONTACT, FOURNISSEUR_TELEPHONE, FOURNISSEUR_EMAIL).
 #include "Fournisseur.h"
 #include "Database.h"
 #include <QSqlError>
@@ -12,18 +10,16 @@ Fournisseur::Fournisseur(const QString &nom, const QString &contact, const QStri
 
 QSqlQuery Fournisseur::requete() const
 {
-    return QSqlQuery(db_->connection());   // toujours la connexion unique de l'application
+    return QSqlQuery(db_->connection());
 }
 
-// --- Exécute une requête préparée. Les valeurs ne sont JAMAIS concaténées dans le SQL
-//     (protection contre l'injection SQL) : on met des « ? » puis on lie les valeurs.
 bool Fournisseur::executer(const QString &sql, const QVariantList &valeurs) const
 {
     QSqlQuery query = requete();
-    query.prepare(sql);                              // 1. préparer
+    query.prepare(sql);
     for (const QVariant &v : valeurs)
-        query.addBindValue(v);                       // 2. lier les valeurs
-    if (!query.exec()) {                             // 3. exécuter
+        query.addBindValue(v);
+    if (!query.exec()) {
         db_->reportError(query);
         erreur_ = query.lastError().text();
         return false;
@@ -31,11 +27,10 @@ bool Fournisseur::executer(const QString &sql, const QVariantList &valeurs) cons
     return true;
 }
 
-// --- Contrôle de saisie ---------------------------------------------------------------------
 Stock::Errors Fournisseur::verifier() const
 {
     Supplier s{nom.trimmed(), contact.trimmed(), telephone.trimmed(), email.trimmed()};
-    return Stock::validateSupplier(s, noms(), ancienNom);   // nom obligatoire/unique, téléphone, e-mail
+    return Stock::validateSupplier(s, noms(), ancienNom);
 }
 
 QStringList Fournisseur::noms() const
@@ -57,9 +52,6 @@ int Fournisseur::nbMatieres(const QString &n) const
     return (query.exec() && query.next()) ? query.value(0).toInt() : 0;
 }
 
-// --- Read : Afficher ------------------------------------------------------------------------
-// Retourne un modèle (QSqlQueryModel) à brancher sur un QTableView : ui->tableView->setModel(F.afficher()).
-// Colonnes : nom, contact, téléphone, e-mail, nombre de matières liées (un fournisseur = les matières qui le citent).
 QSqlQueryModel *Fournisseur::afficher(QObject *parent)
 {
     auto *model = new QSqlQueryModel(parent);
@@ -76,9 +68,6 @@ QSqlQueryModel *Fournisseur::afficher(QObject *parent)
     return model;
 }
 
-// --- Update : Modifier ----------------------------------------------------------------------
-// Le fournisseur est identifié par son nom actuel (ancienNom). Comme il n'a pas de table, la modification
-// s'applique à toutes les matières qui le citent.
 bool Fournisseur::modifier()
 {
     erreur_.clear();
@@ -87,7 +76,6 @@ bool Fournisseur::modifier()
     if (!verifier().isEmpty()) { erreur_ = "Saisie invalide."; return false; }
 
     if (nom.trimmed() != ancienNom) {
-        // renommer ne doit pas créer deux fois la même matière chez le même fournisseur (UQ_MP_NOM_FOURNISSEUR)
         QSqlQuery query = requete();
         query.prepare("SELECT COUNT(*) FROM MATIERE_PREMIERE a JOIN MATIERE_PREMIERE b ON b.NOM = a.NOM "
                       "WHERE a.FOURNISSEUR = ? AND b.FOURNISSEUR = ?");

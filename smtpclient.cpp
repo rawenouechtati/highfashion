@@ -13,7 +13,6 @@
 #include <QLabel>
 #include <QRegularExpression>
 
-// ---------------------------------------------------------------- parametres
 SmtpConfig SmtpClient::charger()
 {
     QSettings st("AtelierVintageCouture", "Smtp");
@@ -22,7 +21,6 @@ SmtpConfig SmtpClient::charger()
     c.port        = st.value("port", c.port).toInt();
     c.utilisateur = st.value("utilisateur").toString();
     c.expediteur  = st.value("expediteur").toString();
-    // simple encodage (pas du chiffrement) pour ne pas stocker le mot de passe en clair
     c.motDePasse  = QString::fromUtf8(QByteArray::fromBase64(st.value("mdp").toByteArray()));
     return c;
 }
@@ -79,10 +77,7 @@ bool SmtpClient::configurer(QWidget *parent)
     return true;
 }
 
-// ---------------------------------------------------------------- protocole
 namespace {
-
-// Echange ligne par ligne avec le serveur (reponses SMTP, y compris multi-lignes)
 struct Session {
     QSslSocket sock;
     QString erreur;
@@ -101,7 +96,7 @@ struct Session {
             const QString ligne = QString::fromUtf8(sock.readLine()).trimmed();
             tout += ligne + "\n";
             code = ligne.left(3).toInt();
-            if (ligne.size() < 4 || ligne.at(3) != '-') break;   // derniere ligne de la reponse
+            if (ligne.size() < 4 || ligne.at(3) != '-') break;
         }
         if (texte) *texte = tout;
         if (code != attendu) {
@@ -136,7 +131,7 @@ QByteArray base64Lignes(const QByteArray &donnees)
     return r;
 }
 
-} // namespace
+}
 
 bool SmtpClient::envoyer(const SmtpConfig &c, const QString &destinataire,
                          const QString &sujet, const QString &corps, QString &erreur)
@@ -192,7 +187,7 @@ bool SmtpClient::envoyer(const SmtpConfig &c, const QString &destinataire,
         msg += "MIME-Version: 1.0\r\n";
         msg += "Content-Type: text/plain; charset=UTF-8\r\n";
         msg += "Content-Transfer-Encoding: base64\r\n\r\n";
-        msg += base64Lignes(corps.toUtf8());     // base64 : aucun risque de ligne commencant par "."
+        msg += base64Lignes(corps.toUtf8());
         msg += ".\r\n";
         s.sock.write(msg);
         if (!s.sock.waitForBytesWritten(30000)) { s.erreur = "Envoi du message interrompu."; ok = false; }

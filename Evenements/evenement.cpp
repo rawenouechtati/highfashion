@@ -12,8 +12,6 @@ QString g_erreur;
 
 void memoriser(const QSqlQuery &q) { g_erreur = q.lastError().text(); }
 
-// Colonnes lues, toujours dans cet ordre (cf. depuisRequete). E = EVENEMENT, C = CLIENT.
-// Les deux dernieres (client invite) valent NULL si la colonne ID_CLIENT n'existe pas.
 QString colonnes()
 {
     QString s = QStringLiteral("E.ID, E.NOM, E.TYPE_EVENEMENT, E.DATE_EVENEMENT, E.HEURE, "
@@ -28,11 +26,9 @@ QString colonnes()
 
 QVariant valeurClient(int idClient)
 {
-    return idClient > 0 ? QVariant(idClient) : QVariant(QMetaType(QMetaType::Int));   // NULL = aucun client
+    return idClient > 0 ? QVariant(idClient) : QVariant(QMetaType(QMetaType::Int));
 }
 
-// Libelle affiche (avec accents)  <->  valeur stockee en base (sans accents, cf. CHECK
-// CK_EVENEMENT_TYPE et CK_EVENEMENT_STATUT du script v5)
 using Correspondance = QList<QPair<QString, QString>>;
 
 const Correspondance &tableTypes()
@@ -82,7 +78,7 @@ QStringList libelles(const Correspondance &table)
         l << p.first;
     return l;
 }
-} // namespace
+}
 
 Evenement::Evenement(int id, const QString &nom, const QString &type, const QDate &date,
                      const QString &heure, const QString &lieu, const QString &description,
@@ -102,7 +98,6 @@ bool Evenement::valider(QString *erreur) const
 {
     auto ko = [&](const QString &msg) { if (erreur) *erreur = msg; return false; };
 
-    // longueurs en OCTETS (colonnes VARCHAR2(n BYTE) : un caractere accentue compte pour 2)
     if (m_nom.trimmed().isEmpty())          return ko("Le nom de l'événement est obligatoire.");
     if (m_nom.toUtf8().size() > 150)        return ko("Le nom est trop long (150 caractères maximum).");
     if (!typesAutorises().contains(m_type)) return ko("Type d'événement non autorisé.");
@@ -137,7 +132,6 @@ Evenement Evenement::depuisRequete(QSqlQuery &q)
     return e;
 }
 
-// Valeurs communes a l'INSERT et a l'UPDATE (memes noms de parametres)
 void Evenement::lierValeurs(QSqlQuery &q) const
 {
     q.bindValue(":nom", m_nom.trimmed());
@@ -153,16 +147,12 @@ void Evenement::lierValeurs(QSqlQuery &q) const
         q.bindValue(":client", valeurClient(m_idClient));
 }
 
-// ----------------------------------------------------------------------
-//  CRUD
-// ----------------------------------------------------------------------
 bool Evenement::ajouter()
 {
     g_erreur.clear();
     QString err;
     if (!valider(&err)) { g_erreur = err; return false; }
 
-    // ID fourni par la sequence EVENEMENT_SEQ (meme methode que Employe::ajouter)
     const bool avecClient = liaisonClientDisponible();
     QSqlQuery q;
     q.prepare(QString("INSERT INTO EVENEMENT (ID, NOM, TYPE_EVENEMENT, STATUT, DATE_EVENEMENT, HEURE, "
@@ -173,7 +163,6 @@ bool Evenement::ajouter()
     lierValeurs(q);
     if (!q.exec()) { memoriser(q); return false; }
 
-    // recupere l'ID genere pour que *this reste coherent avec la base
     QSqlQuery requeteId;
     if (requeteId.exec("SELECT EVENEMENT_SEQ.CURRVAL FROM DUAL") && requeteId.next())
         m_id = requeteId.value(0).toInt();
@@ -203,8 +192,6 @@ bool Evenement::modifier() const
 bool Evenement::supprimer(int id)
 {
     g_erreur.clear();
-    // Les lignes de PARTICIPER referencent l'evenement (pas de ON DELETE CASCADE dans le
-    // script v5) : on les retire d'abord, dans la meme transaction.
     QSqlDatabase db = QSqlDatabase::database();
     db.transaction();
 
@@ -243,7 +230,6 @@ bool Evenement::trouver(int id, Evenement *resultat)
 QVector<Evenement> Evenement::rechercher(const QString &texte, Tri tri)
 {
     g_erreur.clear();
-    // ORDER BY ne peut pas etre lie par bindValue : valeurs choisies dans une liste fixe.
     QString ordre;
     switch (tri) {
     case Tri::DateAsc:  ordre = "E.DATE_EVENEMENT ASC, E.HEURE ASC"; break;
@@ -267,7 +253,7 @@ QVector<Evenement> Evenement::rechercher(const QString &texte, Tri tri)
     q.prepare(sql);
     if (!t.isEmpty()) {
         const QString motif = "%" + t + "%";
-        q.bindValue(":motif1", motif);      // un parametre par occurrence : plus sur avec ODBC
+        q.bindValue(":motif1", motif);
         q.bindValue(":motif2", motif);
         q.bindValue(":motif3", motif);
         q.bindValue(":motif4", motif);
@@ -280,9 +266,6 @@ QVector<Evenement> Evenement::rechercher(const QString &texte, Tri tri)
     return liste;
 }
 
-// ----------------------------------------------------------------------
-//  PARTICIPER
-// ----------------------------------------------------------------------
 bool Evenement::ajouterParticipant(int idEvenement, int idEmploye)
 {
     g_erreur.clear();
@@ -315,15 +298,8 @@ int Evenement::nombreParticipants(int idEvenement)
     return q.value(0).toInt();
 }
 
-// ----------------------------------------------------------------------
-//  Liaison Client <-> Evenement
-// ----------------------------------------------------------------------
 bool Evenement::liaisonClientDisponible()
 {
-    // Le modele relationnel valide n'a PAS de relation EVENEMENT - CLIENT : la table EVENEMENT n'a donc pas
-    // de colonne ID_CLIENT et le programme n'en cree jamais (aucun ALTER TABLE). Cette fonction se contente
-    // de lire : elle ne retourne true que si la colonne existe deja dans une base plus ancienne.
-    // -1 = pas encore verifie, 0 = indisponible, 1 = disponible (une seule verification par lancement)
     static int etat = -1;
     if (etat >= 0)
         return etat == 1;
@@ -338,7 +314,6 @@ QVector<ClientEvenement> Evenement::listerClients()
     g_erreur.clear();
     QVector<ClientEvenement> liste;
     QSqlQuery q;
-    // CODE_ACCES : colonne de la table CLIENT (extension validee par l'equipe) ; si elle manque, on lit le reste.
     bool avecCode = true;
     if (!q.exec("SELECT ID, NOM, PRENOM, EMAIL, TELEPHONE, NIVEAU, STATUT, CODE_ACCES FROM CLIENT ORDER BY NOM, PRENOM")) {
         avecCode = false;
