@@ -1,3 +1,6 @@
+#include <QTimer>
+#include <QApplication>
+#include "Employes/pointagebadge.h"
 #include "clientsacces.h"
 #include "clientsachat.h"          // Fidelite::niveauFinal (regle Bronze / Argent / Or)
 #include "../arduino.h"
@@ -109,17 +112,19 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
             m_arduino->deconnecter();
             return;
         }
-        if (!m_arduino->connecter())
-            QMessageBox::warning(this, "Arduino",
-                                 "Aucune carte Arduino détectée.\n\nBranchez le câble USB, fermez le "
-                                 "Moniteur série de l'IDE Arduino (un seul programme peut utiliser le "
-                                 "port), puis réessayez.");
+        // essai direct sur COM9
+for (QWidget *w : QApplication::allWidgets())
+    if (auto *pb = qobject_cast<PointageBadge *>(w))
+        pb->libererPort("COM9");
+if (!m_arduino->connecter("COM9"))
+    QMessageBox::warning(this, "Arduino", "COM9 : " + m_arduino->getserial()->errorString());
     });
     connect(m_arduino, &Arduino::etatChange, this, [this](bool connecte) {
         m_btnConnexion->setText(connecte ? "Déconnecter l'Arduino" : "Connecter l'Arduino");
         m_etat->setText(connecte ? "Carte connectée sur " + m_arduino->portUtilise()
                                  : QString("Carte non connectée"));
     });
+    connect(m_arduino, &Arduino::etatChange, this, [this](bool c) { if (c) { m_arduino->getserial()->setDataTerminalReady(false); QTimer::singleShot(200, this, [this]() { m_arduino->getserial()->setDataTerminalReady(true); }); } });
     connect(m_arduino, &Arduino::ligneRecue, this, [this](const QString &ligne) { ligneRecue(ligne); });
 }
 
@@ -127,6 +132,7 @@ AccesDialog::AccesDialog(QWidget *parent, std::function<void()> apresAjout)
 
 void AccesDialog::ligneRecue(const QString &ligne)
 {
+    journaliser("Recu : " + ligne, "#1F3A4D");
     if (ligne == "READY") {
         journaliser("Carte Arduino prête", "#2E7D32");
         return;
