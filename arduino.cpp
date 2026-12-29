@@ -177,6 +177,7 @@ bool Arduino::connecter(const QString &nomPort)
         return false;
     }
     m_tampon.clear();
+    m_port.setDataTerminalReady(true);
     m_lignes.clear();
     portsOuverts().insert(m_port.portName());
     emit etatChange(true);

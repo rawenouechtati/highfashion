@@ -35,18 +35,169 @@ QString dt(double v)                       // 1234.5 -> « 1234.50 DT »
     return QString::number(v, 'f', 2) + " DT";
 }
 
-QString csvNombre(double v)                // virgule décimale : Excel en français lit un nombre
+// ---------------- petit générateur .xlsx (sans bibliothèque externe) ----------------
+
+// styles : indices dans <cellXfs> (voir xlsxStyles)
+enum { S_TEXTE, S_TITRE, S_ENTETE, S_CADRE, S_DT, S_DATE, S_RESULTAT,
+       S_TOTAL, S_TOTAL_DT, S_PCT, S_NOTE, S_QTE };
+
+QString xml(const QString &s) { return s.toHtmlEscaped(); }
+
+QString cTexte(const QString &ref, const QString &v, int style)
 {
-    return QString::number(v, 'f', 2).replace('.', ',');
+    return "<c r=\"" + ref + "\" t=\"inlineStr\" s=\"" + QString::number(style) +
+           "\"><is><t xml:space=\"preserve\">" + xml(v) + "</t></is></c>";
 }
 
-QString csvChamp(const QString &s)
+// nombre, avec formule facultative (la valeur calculée est aussi enregistrée)
+QString cNombre(const QString &ref, double v, int style, const QString &formule = QString())
 {
-    QString t = s;
-    t.replace('"', "\"\"");
-    if (t.contains(';') || t.contains('"') || t.contains('\n'))
-        return "\"" + t + "\"";
-    return t;
+    return "<c r=\"" + ref + "\" s=\"" + QString::number(style) + "\">" +
+           (formule.isEmpty() ? QString() : "<f>" + xml(formule) + "</f>") +
+           "<v>" + QString::number(v, 'g', 15) + "</v></c>";
+}
+
+QString xlsxLigne(int n, const QString &cellules, int hauteur = 0)
+{
+    QString h = hauteur ? QString(" ht=\"%1\" customHeight=\"1\"").arg(hauteur) : QString();
+    return "<row r=\"" + QString::number(n) + "\"" + h + ">" + cellules + "</row>";
+}
+
+QString xlsxFeuille(const QString &lignes, const QList<double> &largeurs, int figer = 0,
+                    const QString &filtre = QString())
+{
+    QString x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>"
+                "<sheetViews><sheetView workbookViewId=\"0\" showGridLines=\"0\">";
+    if (figer)
+        x += QString("<pane ySplit=\"%1\" topLeftCell=\"A%2\" activePane=\"bottomLeft\" state=\"frozen\"/>")
+                 .arg(figer).arg(figer + 1);
+    x += "</sheetView></sheetViews><cols>";
+    for (int i = 0; i < largeurs.size(); ++i)
+        x += QString("<col min=\"%1\" max=\"%1\" width=\"%2\" customWidth=\"1\"/>").arg(i + 1).arg(largeurs[i]);
+    x += "</cols><sheetData>" + lignes + "</sheetData>";
+    if (!filtre.isEmpty())
+        x += "<autoFilter ref=\"" + filtre + "\"/>";
+    x += "<pageMargins left=\"0.4\" right=\"0.4\" top=\"0.5\" bottom=\"0.5\" header=\"0.3\" footer=\"0.3\"/>"
+         "<pageSetup paperSize=\"9\" orientation=\"landscape\" fitToHeight=\"0\"/></worksheet>";
+    return x;
+}
+
+QString xlsxStyles()
+{
+    auto police = [](const QString &extra, const QString &taille, const QString &couleur) {
+        return "<font>" + extra + "<sz val=\"" + taille + "\"/><color rgb=\"" + couleur +
+               "\"/><name val=\"Arial\"/></font>";
+    };
+    auto fond = [](const QString &c) {
+        return "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"" + c + "\"/></patternFill></fill>";
+    };
+    auto xf = [](int fmt, int font, int fill, int border) {
+        return QString("<xf numFmtId=\"%1\" fontId=\"%2\" fillId=\"%3\" borderId=\"%4\" xfId=\"0\" "
+                       "applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment vertical=\"center\"/></xf>")
+            .arg(fmt).arg(font).arg(fill).arg(border);
+    };
+    QString x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                "<numFmts count=\"5\">"
+                "<numFmt numFmtId=\"164\" formatCode=\"#,##0.00 &quot;DT&quot;\"/>"
+                "<numFmt numFmtId=\"165\" formatCode=\"dd/mm/yyyy\"/>"
+                "<numFmt numFmtId=\"166\" formatCode=\"#,##0.00 &quot;DT&quot;;[Red]-#,##0.00 &quot;DT&quot;\"/>"
+                "<numFmt numFmtId=\"167\" formatCode=\"0.0%\"/>"
+                "<numFmt numFmtId=\"168\" formatCode=\"#,##0.00\"/>"
+                "</numFmts><fonts count=\"6\">";
+    x += police("", "10", "FF1F2933");                 // 0 normal
+    x += police("<b/>", "16", "FF8B1E2D");             // 1 titre
+    x += police("<b/>", "10", "FFFFFFFF");             // 2 entête
+    x += police("<b/>", "10", "FF1F3A4D");             // 3 total
+    x += police("<i/>", "9", "FF6B7280");              // 4 note
+    x += police("<b/>", "10", "FF2E7D32");             // 5 résultat (vert)
+    x += "</fonts><fills count=\"4\"><fill><patternFill patternType=\"none\"/></fill>"
+         "<fill><patternFill patternType=\"gray125\"/></fill>";
+    x += fond("FF1F3A4D") + fond("FFF5F1E8");          // 2 marine, 3 crème
+    x += "</fills><borders count=\"2\"><border/><border>";
+    for (const char *cote : {"left", "right", "top", "bottom"})
+        x += QString("<%1 style=\"thin\"><color rgb=\"FFDCCFB0\"/></%1>").arg(cote);
+    x += "</border></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs><cellXfs count=\"12\">";
+    x += xf(0, 0, 0, 0) + xf(0, 1, 0, 0) + xf(0, 2, 2, 1) + xf(0, 0, 0, 1) + xf(164, 0, 0, 1) +
+         xf(165, 0, 0, 1) + xf(166, 5, 0, 1) + xf(0, 3, 3, 1) + xf(164, 3, 3, 1) + xf(167, 0, 0, 1) +
+         xf(0, 4, 0, 0) + xf(168, 0, 0, 1);
+    x += "</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>";
+    return x;
+}
+
+// un .xlsx est une archive ZIP : écriture sans compression
+QByteArray zip(const QList<QPair<QByteArray, QByteArray>> &fichiers)
+{
+    auto crc32 = [](const QByteArray &d) {
+        quint32 c = 0xFFFFFFFFu;
+        for (char o : d) {
+            c ^= static_cast<quint8>(o);
+            for (int i = 0; i < 8; ++i)
+                c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+        }
+        return ~c;
+    };
+    auto u16 = [](QByteArray &b, quint32 v) { b.append(char(v & 0xFF)); b.append(char((v >> 8) & 0xFF)); };
+    auto u32 = [&u16](QByteArray &b, quint32 v) { u16(b, v & 0xFFFF); u16(b, v >> 16); };
+
+    QByteArray sortie, index;
+    for (const auto &f : fichiers) {
+        const quint32 debut = sortie.size(), crc = crc32(f.second), taille = f.second.size();
+        auto commun = [&](QByteArray &b) {
+            u16(b, 20); u16(b, 0); u16(b, 0); u16(b, 0); u16(b, 0x21);
+            u32(b, crc); u32(b, taille); u32(b, taille); u16(b, f.first.size()); u16(b, 0);
+        };
+        u32(sortie, 0x04034b50); commun(sortie); sortie += f.first + f.second;
+        u32(index, 0x02014b50); u16(index, 20); commun(index);
+        u16(index, 0); u16(index, 0); u16(index, 0); u32(index, 0); u32(index, debut);
+        index += f.first;
+    }
+    const quint32 debutIndex = sortie.size();
+    sortie += index;
+    u32(sortie, 0x06054b50); u16(sortie, 0); u16(sortie, 0);
+    u16(sortie, fichiers.size()); u16(sortie, fichiers.size());
+    u32(sortie, index.size()); u32(sortie, debutIndex); u16(sortie, 0);
+    return sortie;
+}
+
+QByteArray classeur(const QStringList &noms, const QStringList &feuilles)
+{
+    const QString decl = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+    const QString rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const QString type = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+    QString ct = decl + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"" + type + "sheet.main+xml\"/>"
+                          "<Override PartName=\"/xl/styles.xml\" ContentType=\"" + type + "styles+xml\"/>";
+    QString wb = decl + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+                        "xmlns:r=\"" + rel + "\"><sheets>";
+    const QString debutRels = decl + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
+    QString liens = debutRels;
+    for (int i = 0; i < noms.size(); ++i) {
+        const QString n = QString::number(i + 1);
+        ct += "<Override PartName=\"/xl/worksheets/sheet" + n + ".xml\" ContentType=\"" + type + "worksheet+xml\"/>";
+        wb += "<sheet name=\"" + xml(noms[i]) + "\" sheetId=\"" + n + "\" r:id=\"rId" + n + "\"/>";
+        liens += "<Relationship Id=\"rId" + n + "\" Type=\"" + rel + "/worksheet\" Target=\"worksheets/sheet" + n + ".xml\"/>";
+    }
+    ct += "</Types>";
+    wb += "</sheets></workbook>";
+    liens += "<Relationship Id=\"rIdS\" Type=\"" + rel + "/styles\" Target=\"styles.xml\"/></Relationships>";
+    const QString racine = debutRels + "<Relationship Id=\"rId1\" Type=\"" + rel +
+                           "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>";
+
+    QList<QPair<QByteArray, QByteArray>> f = {
+                                               {"[Content_Types].xml", ct.toUtf8()},
+                                               {"_rels/.rels", racine.toUtf8()},
+                                               {"xl/workbook.xml", wb.toUtf8()},
+                                               {"xl/_rels/workbook.xml.rels", liens.toUtf8()},
+                                               {"xl/styles.xml", xlsxStyles().toUtf8()},
+                                               };
+    for (int i = 0; i < feuilles.size(); ++i)
+        f.append({"xl/worksheets/sheet" + QByteArray::number(i + 1) + ".xml", feuilles[i].toUtf8()});
+    return zip(f);
 }
 
 QTableWidgetItem *cellule(const QString &texte, bool droite = false, bool gras = false,
@@ -239,7 +390,7 @@ BilanPage::BilanPage(QWidget *parent) : QWidget(parent)
         "  padding:7px 18px; font-weight:bold; }"
         "QPushButton:hover { background:#711824; }";
     QPushButton *btnActualiser = new QPushButton("Actualiser");
-    QPushButton *btnExport = new QPushButton("Exporter Excel (.csv)");
+    QPushButton *btnExport = new QPushButton("Exporter Excel (.xlsx)");
     btnActualiser->setStyleSheet(styleBtn);
     btnExport->setStyleSheet(styleBtnExport);
     btnActualiser->setCursor(Qt::PointingHandCursor);
@@ -459,16 +610,16 @@ void BilanPage::rafraichir()
     }
 
     const QVector<QPair<QString, QString>> lignesSynthese = {
-        {"REVENUS — services facturés", dt(m_revenus)},
-        {"   dont encaissé (acomptes)", dt(m_encaisse)},
-        {"   reste à encaisser", dt(m_revenus - m_encaisse)},
-        {"DÉPENSES — facture d'achat (matières)", dt(m_achats)},
-        {"DÉPENSES — salaires", dt(m_salaires)},
-        {"TOTAL DÉPENSES", dt(depenses)},
-        {"RÉSULTAT NET", dt(resultat)},
-        {"Marge nette", QString::number(marge * 100, 'f', 1) + " %"},
-        {"Trésorerie (encaissé − dépenses)", dt(m_encaisse - depenses)},
-    };
+                                                              {"REVENUS — services facturés", dt(m_revenus)},
+                                                              {"   dont encaissé (acomptes)", dt(m_encaisse)},
+                                                              {"   reste à encaisser", dt(m_revenus - m_encaisse)},
+                                                              {"DÉPENSES — facture d'achat (matières)", dt(m_achats)},
+                                                              {"DÉPENSES — salaires", dt(m_salaires)},
+                                                              {"TOTAL DÉPENSES", dt(depenses)},
+                                                              {"RÉSULTAT NET", dt(resultat)},
+                                                              {"Marge nette", QString::number(marge * 100, 'f', 1) + " %"},
+                                                              {"Trésorerie (encaissé − dépenses)", dt(m_encaisse - depenses)},
+                                                              };
     m_tabSynthese->setRowCount(0);
     for (const auto &ls : lignesSynthese) {
         const int r = m_tabSynthese->rowCount();
@@ -483,54 +634,113 @@ void BilanPage::rafraichir()
 
 void BilanPage::exporter()
 {
-    const QString nom = "bilan_financier_" + QDate::currentDate().toString("yyyy-MM-dd") + ".csv";
-    const QString chemin = QFileDialog::getSaveFileName(this, "Exporter le bilan (Excel)", nom,
-                                                        "Fichier Excel (*.csv)");
+    const QString nom = "bilan_financier_" + QDate::currentDate().toString("yyyy-MM-dd") + ".xlsx";
+    QString chemin = QFileDialog::getSaveFileName(this, "Exporter le bilan (Excel)", nom,
+                                                  "Classeur Excel (*.xlsx)");
     if (chemin.isEmpty())
         return;
+    if (!chemin.endsWith(".xlsx", Qt::CaseInsensitive))
+        chemin += ".xlsx";
 
     const double depenses = m_achats + m_salaires;
     const double resultat = m_revenus - depenses;
     const double marge = m_revenus > 0 ? resultat / m_revenus : 0;
+    const QString titre = "Atelier Vintage Couture";
+    const QString date = "Exporté le " + QDate::currentDate().toString("dd/MM/yyyy");
 
-    QString t;
-    t += "Bilan financier - Atelier Vintage Couture\n";
-    t += "Date d'export;" + QDate::currentDate().toString("dd/MM/yyyy") + "\n\n";
+    auto entetes = [](int ligne, const QStringList &noms) {
+        QString c;
+        for (int i = 0; i < noms.size(); ++i)
+            c += cTexte(QChar('A' + i) + QString::number(ligne), noms[i], S_ENTETE);
+        return xlsxLigne(ligne, c, 22);
+    };
 
-    t += "REVENUS ET DEPENSES PAR SERVICE\n";
-    t += "Reference;Date;Client;Type;Employe;Revenu (tarif) DT;Facture d'achat DT;Salaire DT;Depense DT;Resultat DT\n";
+    // ---- feuille « Services » : entêtes en ligne 4, données à partir de la ligne 5 ----
+    QString sv = xlsxLigne(1, cTexte("A1", titre + " — Revenus et dépenses par service", S_TITRE), 26) +
+                 xlsxLigne(2, cTexte("A2", date, S_NOTE)) +
+                 entetes(4, {"Référence", "Date", "Client", "Type", "Employé", "Revenu (tarif)",
+                             "Facture d'achat", "Salaire", "Dépense", "Résultat"});
+    int r = 5;
     for (const LigneService &l : m_lignes) {
-        t += csvChamp(l.reference) + ";" + (l.date.isValid() ? l.date.toString("dd/MM/yyyy") : QString()) + ";" +
-             csvChamp(l.client) + ";" + csvChamp(l.type) + ";" + csvChamp(l.employe) + ";" +
-             csvNombre(l.tarif) + ";" + csvNombre(l.achats) + ";" + csvNombre(l.salaire) + ";" +
-             csvNombre(l.depense) + ";" + csvNombre(l.resultat) + "\n";
+        const QString n = QString::number(r);
+        QString c = cTexte("A" + n, l.reference, S_CADRE);
+        c += l.date.isValid() ? cNombre("B" + n, QDate(1899, 12, 30).daysTo(l.date), S_DATE)
+                              : cTexte("B" + n, QString(), S_CADRE);
+        c += cTexte("C" + n, l.client, S_CADRE) + cTexte("D" + n, l.type, S_CADRE) +
+             cTexte("E" + n, l.employe, S_CADRE) +
+             cNombre("F" + n, l.tarif, S_DT) + cNombre("G" + n, l.achats, S_DT) +
+             cNombre("H" + n, l.salaire, S_DT) +
+             cNombre("I" + n, l.depense, S_DT, "G" + n + "+H" + n) +
+             cNombre("J" + n, l.resultat, S_RESULTAT, "F" + n + "-I" + n);
+        sv += xlsxLigne(r++, c);
     }
-    t += "TOTAL;;;;;" + csvNombre(m_revenus) + ";" + csvNombre(m_achats) + ";" + csvNombre(m_salaires) + ";" +
-         csvNombre(depenses) + ";" + csvNombre(resultat) + "\n\n";
+    const int dernier = r - 1;
+    const int totalServices = r;
+    auto somme = [](const QString &col, int fin) {
+        return fin >= 5 ? "SUM(" + col + "5:" + col + QString::number(fin) + ")" : QString();
+    };
+    {
+        const QString n = QString::number(r);
+        QString c = cTexte("A" + n, "TOTAL", S_TOTAL);
+        for (const char *col : {"B", "C", "D", "E"})
+            c += cTexte(col + n, QString(), S_TOTAL);
+        c += cNombre("F" + n, m_revenus, S_TOTAL_DT, somme("F", dernier)) +
+             cNombre("G" + n, m_achats, S_TOTAL_DT, somme("G", dernier)) +
+             cNombre("H" + n, m_salaires, S_TOTAL_DT, somme("H", dernier)) +
+             cNombre("I" + n, depenses, S_TOTAL_DT, somme("I", dernier)) +
+             cNombre("J" + n, resultat, S_TOTAL_DT, somme("J", dernier));
+        sv += xlsxLigne(r, c, 20);
+    }
 
-    t += "MATIERES PREMIERES UTILISEES (facture d'achat)\n";
-    t += "Matiere;Quantite utilisee;Prix unitaire DT;Montant DT\n";
-    for (const LigneMatiere &m : m_matieres)
-        t += csvChamp(m.nom) + ";" + csvNombre(m.quantite) + ";" + csvNombre(m.prix) + ";" + csvNombre(m.montant) + "\n";
-    t += "\n";
+    // ---- feuille « Matières » ----
+    QString mt = xlsxLigne(1, cTexte("A1", titre + " — Matières premières utilisées", S_TITRE), 26) +
+                 xlsxLigne(2, cTexte("A2", date, S_NOTE)) +
+                 entetes(4, {"Matière première", "Quantité utilisée", "Prix unitaire", "Montant"});
+    r = 5;
+    for (const LigneMatiere &m : m_matieres) {
+        const QString n = QString::number(r);
+        mt += xlsxLigne(r++, cTexte("A" + n, m.nom, S_CADRE) + cNombre("B" + n, m.quantite, S_QTE) +
+                                 cNombre("C" + n, m.prix, S_DT) + cNombre("D" + n, m.montant, S_DT));
+    }
+    {
+        const QString n = QString::number(r);
+        mt += xlsxLigne(r, cTexte("A" + n, "TOTAL", S_TOTAL) + cTexte("B" + n, QString(), S_TOTAL) +
+                               cTexte("C" + n, QString(), S_TOTAL) +
+                               cNombre("D" + n, m_achats, S_TOTAL_DT, somme("D", r - 1)), 20);
+    }
 
-    t += "BILAN\n";
-    t += "Total revenus;" + csvNombre(m_revenus) + "\n";
-    t += "Encaisse;" + csvNombre(m_encaisse) + "\n";
-    t += "Facture d'achat (matieres);" + csvNombre(m_achats) + "\n";
-    t += "Salaires;" + csvNombre(m_salaires) + "\n";
-    t += "Total depenses;" + csvNombre(depenses) + "\n";
-    t += "Resultat net;" + csvNombre(resultat) + "\n";
-    t += "Marge nette (%);" + csvNombre(marge * 100) + "\n";
-    t += "Tresorerie (encaisse - depenses);" + csvNombre(m_encaisse - depenses) + "\n";
+    // ---- feuille « Synthèse » : liée aux totaux de « Services » ----
+    const QString t = QString::number(totalServices);
+    QString sy = xlsxLigne(1, cTexte("A1", titre + " — Bilan financier", S_TITRE), 26) +
+                 xlsxLigne(2, cTexte("A2", date, S_NOTE)) +
+                 entetes(4, {"Libellé", "Montant"});
+    auto ligne = [&sy](int n, const QString &libelle, double v, int style, const QString &formule, int styleTexte) {
+        const QString s = QString::number(n);
+        sy += xlsxLigne(n, cTexte("A" + s, libelle, styleTexte) + cNombre("B" + s, v, style, formule), 20);
+    };
+    ligne(5, "Revenus (services facturés)", m_revenus, S_DT, "Services!F" + t, S_CADRE);
+    ligne(6, "   dont encaissé (acomptes)", m_encaisse, S_DT, QString(), S_CADRE);
+    ligne(7, "   reste à encaisser", m_revenus - m_encaisse, S_DT, "B5-B6", S_CADRE);
+    ligne(8, "Facture d'achat (matières)", m_achats, S_DT, "Services!G" + t, S_CADRE);
+    ligne(9, "Salaires", m_salaires, S_DT, "Services!H" + t, S_CADRE);
+    ligne(10, "TOTAL DÉPENSES", depenses, S_TOTAL_DT, "B8+B9", S_TOTAL);
+    ligne(11, "RÉSULTAT NET", resultat, S_RESULTAT, "B5-B10", S_TOTAL);
+    ligne(12, "Marge nette", marge, S_PCT, "IF(B5>0,B11/B5,0)", S_CADRE);
+    ligne(13, "Trésorerie (encaissé − dépenses)", m_encaisse - depenses, S_RESULTAT, "B6-B10", S_CADRE);
+
+    const QByteArray donnees = classeur(
+        {"Synthèse", "Services", "Matières"},
+        {xlsxFeuille(sy, {42, 20}),
+         xlsxFeuille(sv, {18, 13, 22, 20, 22, 17, 17, 14, 14, 16}, 4,
+                     dernier >= 5 ? "A4:J" + QString::number(dernier) : QString()),
+         xlsxFeuille(mt, {32, 20, 18, 18}, 4)});
 
     QFile f(chemin);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, "Exporter le bilan", "Impossible d'écrire le fichier :\n" + chemin);
+    if (!f.open(QIODevice::WriteOnly) || f.write(donnees) != donnees.size()) {
+        QMessageBox::warning(this, "Exporter le bilan",
+                             "Impossible d'écrire le fichier (est-il déjà ouvert dans Excel ?) :\n" + chemin);
         return;
     }
-    f.write("\xEF\xBB\xBF");                    // BOM UTF-8 : Excel affiche correctement les accents
-    f.write(t.toUtf8());
     f.close();
     QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
 }
