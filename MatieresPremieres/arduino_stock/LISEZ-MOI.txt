@@ -1,0 +1,30 @@
+Écran de stock pour le module Matières premières
+================================================
+
+Matériel
+--------
+- Arduino Uno (ou compatible)
+- Écran LCD 16x2 avec adaptateur I2C
+- SDA de l'écran -> A4 ; SCL -> A5 ; VCC -> 5V ; GND -> GND
+- Bibliothèque Arduino LiquidCrystal_I2C installée
+
+Installation
+------------
+Ouvrir arduino_stock.ino dans l'IDE Arduino, choisir la carte et le port,
+puis téléverser le sketch. Le sketch détecte automatiquement l'adresse I2C
+de l'écran dans la plage 0x20 à 0x3F et écrit READY sur le port série quand
+l'écran est prêt.
+
+Utilisation dans SmartStitch
+----------------------------
+Ouvrir le module Matières premières. Dans la barre « Écran LCD », choisir le
+port série de l'Arduino et cliquer sur Connecter. Qt attend READY, puis envoie
+un résumé et jusqu'à 20 matières. Le résumé et les matières sont renvoyés
+après chaque changement de stock dans l'application.
+
+Le sketch et Qt utilisent 9600 bauds et des lignes terminées par LF :
+  S:total,disponible,faible,rupture
+  M:nom|statut
+
+Le compteur total couvre toutes les matières. Le détail affiché est limité
+aux 20 premières matières, comme la capacité mémoire du sketch.

@@ -1,0 +1,36 @@
+# --- Fichiers spécifiques à Qt Creator ---
+*.pro.user
+*.user
+*.autosave
+*.qbs.user
+*.creator.user
+.qtcreator/
+
+# --- Dossiers de compilation ---
+build/
+build-*/
+debug/
+release/
+bin/
+obj/
+
+# --- Sauvegardes et fichiers temporaires ---
+*.log
+*.tmp
+*.bak
+*.swp
+.DS_Store
+
+# --- Fichiers générés automatiquement ---
+Makefile*
+*.o
+*.a
+*.so
+*.dll
+*.exe
+
+# --- Database files ---
+*.dmp
+*.dbf
+*.sql
+!MatieresPremieres/gestion_matieres_oracle.sql
