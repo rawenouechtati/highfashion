@@ -119,6 +119,20 @@ static bool enregistrerClient(int idService, int idClient)
     return true;
 }
 
+static void enregistrerArticleLocal(const QString &reference, const QString &article)
+{
+    if (reference.isEmpty()) return;
+    QSettings st("AtelierVintageCouture", "Services");
+    st.setValue("article/" + reference, article);
+}
+
+static QString articleLocal(const QString &reference)
+{
+    if (reference.isEmpty()) return QString();
+    QSettings st("AtelierVintageCouture", "Services");
+    return st.value("article/" + reference).toString();
+}
+
 bool Service::ajouter()
 {
     QSqlDatabase db = QSqlDatabase::database();
@@ -164,6 +178,7 @@ bool Service::ajouter()
     id = QString::number(nouvelId);
     reference = nouvelleRef;
     enregistrerEmployeLocal(reference, employe);
+    enregistrerArticleLocal(reference, article);
     memoriserFinReelle(reference, statut);
     enregistrerCautionLocale(reference, type, caution);
     return true;
@@ -203,6 +218,7 @@ bool Service::modifier()
         return false;
     }
     enregistrerEmployeLocal(reference, employe);
+    enregistrerArticleLocal(reference, article);
     memoriserFinReelle(reference, statut);
     enregistrerCautionLocale(reference, type, caution);
     return true;
@@ -281,6 +297,7 @@ QVector<Service> Service::chargerDepuisDb()
             s.reference = construireReference(idNum, s.debut);
         s.idClient  = q.value(9).toInt();
         s.employe   = employeAssigneLocal(s.reference);
+        s.article   = articleLocal(s.reference);
         double cautionStockee = 0;
         if (lireCautionLocale(s.reference, cautionStockee))
             s.caution = cautionStockee;
