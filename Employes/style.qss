@@ -15,7 +15,6 @@ QLineEdit:focus, QComboBox:focus {
     border: 1px solid #B39B6A;
 }
 
-/* liste deroulante : pas de cadre epais a droite, le champ ressemble aux champs texte */
 QComboBox {
     padding-right: 30px;
 }

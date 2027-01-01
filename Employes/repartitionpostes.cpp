@@ -10,13 +10,10 @@
 #include <algorithm>
 
 namespace {
-
-// couleurs du mode courant (jour / nuit) : relues a chaque dessin
 QColor marine() { return ThemeGlobal::choisir(QColor("#1F3A4D"), QColor("#8FB8E8")); }
 QColor gris()   { return ThemeGlobal::choisir(QColor("#8A8375"), QColor("#8A97A6")); }
-QColor piste()  { return ThemeGlobal::choisir(QColor("#DDD0B5"), QColor("#2F3D52")); }   // fond de l'anneau et des barres
+QColor piste()  { return ThemeGlobal::choisir(QColor("#DDD0B5"), QColor("#2F3D52")); }
 
-// une couleur par poste, dans l'ordre
 const QList<QColor> &couleursSegments()
 {
     static const QList<QColor> jour = {
@@ -36,7 +33,7 @@ QString texteEmployes(int n)
     return n > 1 ? QString::fromUtf8("%1 employés").arg(n) : QString::fromUtf8("%1 employé").arg(n);
 }
 
-} // namespace
+}
 
 RepartitionPostes::RepartitionPostes(QWidget *parent)
     : QWidget(parent)
@@ -81,25 +78,23 @@ int RepartitionPostes::indexSous(const QPointF &position) const
 {
     const Geometrie g = calculerGeometrie();
 
-    // lignes de la legende
     for (int i = 0; i < g.lignes.size(); ++i)
         if (g.lignes[i].contains(position))
             return i;
 
-    // arcs de l'anneau
     const int t = total();
     if (t <= 0)
         return -1;
     const QPointF centre = g.anneau.center();
     const qreal dx = position.x() - centre.x();
-    const qreal dy = centre.y() - position.y();            // y vers le haut
+    const qreal dy = centre.y() - position.y();
     const qreal distance = std::hypot(dx, dy);
     const qreal rayonExt = g.anneau.width() / 2.0 + 2;
     const qreal rayonInt = rayonExt - g.epaisseur - 4;
     if (distance < rayonInt || distance > rayonExt)
         return -1;
-    qreal angle = qRadiansToDegrees(std::atan2(dy, dx));   // 0 = est, sens trigonometrique
-    qreal depuisHaut = 90 - angle;                         // sens horaire depuis le haut
+    qreal angle = qRadiansToDegrees(std::atan2(dy, dx));
+    qreal depuisHaut = 90 - angle;
     while (depuisHaut < 0)
         depuisHaut += 360;
     while (depuisHaut >= 360)
@@ -148,7 +143,6 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
     const int t = total();
     const Geometrie g = calculerGeometrie();
 
-    // --- anneau : piste de fond puis un arc par poste (departs en haut, sens horaire) ---
     const QRectF cadre = g.anneau.adjusted(g.epaisseur / 2, g.epaisseur / 2, -g.epaisseur / 2, -g.epaisseur / 2);
     QPen stylePiste(piste(), g.epaisseur, Qt::SolidLine, Qt::FlatCap);
     p.setPen(stylePiste);
@@ -156,10 +150,10 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
     p.drawEllipse(cadre);
 
     if (t > 0) {
-        qreal depart = 90;                                  // en degres, 0 = est ; 90 = haut
+        qreal depart = 90;
         const int nbNonNuls = int(std::count_if(m_parts.cbegin(), m_parts.cend(),
                                                 [](const QPair<QString, int> &x) { return x.second > 0; }));
-        const qreal ecart = nbNonNuls > 1 ? 2.5 : 0;        // petit espace entre deux arcs
+        const qreal ecart = nbNonNuls > 1 ? 2.5 : 0;
         for (int i = 0; i < m_parts.size(); ++i) {
             if (m_parts[i].second <= 0)
                 continue;
@@ -176,7 +170,6 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
         }
     }
 
-    // --- centre : nombre total d'employes (chiffre puis libelle, centres verticalement) ---
     QFont fonteNombre("Playfair Display");
     fonteNombre.setPointSizeF(g.anneau.width() > 100 ? 20 : 16);
     fonteNombre.setBold(true);
@@ -194,7 +187,6 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
     p.drawText(QRectF(c.x() - 50, haut + hNombre - 4, 100, hSous), Qt::AlignCenter,
                t > 1 ? QString::fromUtf8("employés") : QString::fromUtf8("employé"));
 
-    // --- legende : une ligne par poste (pastille, nom, barre de part, nombre, pourcentage) ---
     QFont fonteNom("Lato");
     fonteNom.setPointSizeF(10);
     QFont fonteNombreLigne("Lato");
@@ -221,18 +213,15 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
             p.drawRoundedRect(ligne.adjusted(-6, 1, 4, -1), 7, 7);
         }
 
-        // pastille
         p.setPen(Qt::NoPen);
         p.setBrush(vide ? ThemeGlobal::choisir(QColor("#D9CDB6"), QColor("#44546A")) : couleurPoste(i));
         p.drawEllipse(QRectF(ligne.left() + 2, ligne.center().y() - 5, 10, 10));
 
-        // nom du poste
         p.setFont(fonteNom);
         p.setPen(vide ? gris() : marine());
         const qreal xNom = ligne.left() + 20;
         p.drawText(QRectF(xNom, ligne.top(), largeurNom + 6, ligne.height()), Qt::AlignLeft | Qt::AlignVCenter, m_parts[i].first);
 
-        // pourcentage et nombre a droite
         const qreal largeurPct = 42, largeurN = 24;
         const QRectF zonePct(ligne.right() - largeurPct, ligne.top(), largeurPct, ligne.height());
         const QRectF zoneN(zonePct.left() - largeurN, ligne.top(), largeurN, ligne.height());
@@ -243,7 +232,6 @@ void RepartitionPostes::paintEvent(QPaintEvent *)
         p.setPen(vide ? gris() : marine());
         p.drawText(zoneN, Qt::AlignRight | Qt::AlignVCenter, QString::number(n));
 
-        // barre de part : entre le nom et le nombre, si la place le permet
         const qreal xBarre = xNom + largeurNom + 14;
         const qreal largeurBarre = zoneN.left() - 8 - xBarre;
         if (largeurBarre > 26) {

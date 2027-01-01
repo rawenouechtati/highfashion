@@ -2,7 +2,6 @@
 
 QStringList PosteTravail::tous()
 {
-    // Meme liste et meme orthographe que la contrainte CHECK de EMPLOYE.POSTE_TRAVAIL.
     return {"Couture 1", "Couture 2", "Nettoyage", "Pressing", "Controle qualite"};
 }
 
@@ -28,7 +27,7 @@ QString PosteTravail::libelleCourt(const QString &poste)
 {
     if (poste == "Controle qualite")
         return QString::fromUtf8("Contrôle qualité");
-    return poste;   // les autres postes portent deja un nom court
+    return poste;
 }
 
 QString PosteTravail::type(const QString &poste)

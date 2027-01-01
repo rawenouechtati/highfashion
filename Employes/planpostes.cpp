@@ -39,7 +39,7 @@ QLabel *pastille(const QPixmap &pixmap, int diametre, const QString &fond)
     return label;
 }
 
-} // namespace
+}
 
 PlanPostes::PlanPostes(bool actions, QWidget *parent)
     : QWidget(parent), m_actions(actions)
@@ -49,7 +49,6 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
     principal->setContentsMargins(4, 4, 4, 4);
     principal->setSpacing(12);
 
-    // --- en-tete : titre a gauche, 3 indicateurs a droite ---
     auto *entete = new QHBoxLayout();
     m_blocTitre = new QWidget();
     auto *titres = new QVBoxLayout(m_blocTitre);
@@ -69,7 +68,6 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
         entete->addWidget(tuile);
     principal->addLayout(entete);
 
-    // --- taux d'occupation + filtres ---
     auto *ligneFiltres = new QHBoxLayout();
     m_ligneFiltres = ligneFiltres;
     QFrame *cadreTaux = new QFrame();
@@ -125,7 +123,6 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
     ligneFiltres->addWidget(cadreFiltres);
     principal->addLayout(ligneFiltres);
 
-    // --- bascule de vue : plan 3D (par defaut) ou liste de cartes ---
     QFrame *cadreVue = new QFrame();
     m_cadreVue = cadreVue;
     cadreVue->setObjectName("cadreVue");
@@ -149,9 +146,8 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
         lVue->addWidget(bouton);
     }
     m_bouton3D->setChecked(true);
-    ligneFiltres->insertWidget(1, cadreVue);   // entre le taux d'occupation et les filtres
+    ligneFiltres->insertWidget(1, cadreVue);
 
-    // --- plan 3D et cartes (zone defilante : beaucoup de postes ou petite fenetre) ---
     m_vues = new QStackedWidget();
     m_atelier3d = new Atelier3D(m_actions);
     connect(m_atelier3d, &Atelier3D::changerPosteDemande, this, &PlanPostes::changerPosteDemande);
@@ -169,8 +165,6 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
     m_vues->addWidget(m_zoneCartes);
     principal->addWidget(m_vues, 1);
 
-    // Le bandeau « Plan 3D de l'atelier » (fiche du poste survolé / choisi) est posé tout en haut, au-dessus
-    // des boutons, du taux d'occupation et du plan 3D (il n'est utile que dans la vue 3D).
     m_bandeau = m_atelier3d->extraireBandeau();
     principal->insertWidget(0, m_bandeau);
 
@@ -181,7 +175,7 @@ PlanPostes::PlanPostes(bool actions, QWidget *parent)
     connect(m_boutonListe, &QPushButton::clicked, this, [this]() {
         m_vues->setCurrentWidget(m_zoneCartes);
         m_bandeau->hide();
-        reconstruireCartes();   // la largeur de la zone n'est connue qu'une fois la liste affichee
+        reconstruireCartes();
     });
 }
 
@@ -220,8 +214,6 @@ QFrame *PlanPostes::creerTuile(const QString &icone, QLabel **valeur, QLabel **l
 void PlanPostes::setDonnees(const QStringList &postes, const QMap<QString, Employe> &occupants,
                             const QString &monPoste)
 {
-    // Le plan est rafraichi toutes les 15 s : si rien n'a change, on ne touche pas aux cartes
-    // (sinon la zone defilante revient en haut et un clic en cours peut etre perdu).
     QString signature = "moi:" + monPoste;
     for (const QString &poste : postes) {
         const Employe occupant = occupants.value(poste);
@@ -270,17 +262,14 @@ void PlanPostes::setCompact(bool actif)
     m_compact = actif;
     for (QFrame *tuile : std::as_const(m_tuiles))
         tuile->setVisible(!actif);
-    m_blocTitre->setVisible(!actif);   // compact : une seule ligne (taux, vue, filtres), la place va au plan
+    m_blocTitre->setVisible(!actif);
 
-    // en compact, le titre disparait : taux, bascule de vue et filtres passent sur la ligne d'en-tete
     m_ligneFiltres->removeWidget(m_cadreTaux);
     m_ligneFiltres->removeWidget(m_cadreVue);
     m_ligneFiltres->removeWidget(m_cadreFiltres);
     m_entete->removeWidget(m_cadreTaux);
     if (actif) {
-        // compact : une seule ligne, côte à côte pour ne pas perdre de place :
-        // bascule de vue (3D / liste), filtre par statut, puis le taux d'occupation qui prend le reste de la largeur
-        m_entete->insertWidget(1, m_cadreVue);        // avant l'étirement : alignés à gauche
+        m_entete->insertWidget(1, m_cadreVue);
         m_entete->insertWidget(2, m_cadreFiltres);
         m_cadreTaux->setMinimumWidth(0);
         m_barre->setMinimumWidth(80);
@@ -294,7 +283,7 @@ void PlanPostes::setCompact(bool actif)
         m_ligneFiltres->addWidget(m_cadreVue);
         m_ligneFiltres->addWidget(m_cadreFiltres);
     }
-    m_signature.clear();   // force la reconstruction des cartes avec les nouvelles dimensions
+    m_signature.clear();
     reconstruireCartes();
 }
 
@@ -311,13 +300,11 @@ int PlanPostes::colonnesPour(int visibles) const
     const int maximum = qBound(1, largeur / 230, 6);
     const int n = qMax(1, visibles);
     const int lignes = (n + maximum - 1) / maximum;
-    return (n + lignes - 1) / lignes;   // cartes reparties a parts egales : 3 + 3 plutot que 4 + 2
+    return (n + lignes - 1) / lignes;
 }
 
 bool PlanPostes::eventFilter(QObject *objet, QEvent *evenement)
 {
-    // La largeur utile est celle de la zone defilante : on re-dispose les cartes quand
-    // elle change assez pour modifier le nombre de colonnes.
     if (objet == m_zoneCartes->viewport() && evenement->type() == QEvent::Resize
         && colonnesPour(m_visibles) != m_colonnes)
         reconstruireCartes();
@@ -335,9 +322,6 @@ QFrame *PlanPostes::creerCarte(const QString &poste)
     QFrame *carte = new QFrame();
     carte->setObjectName("carte");
     carte->setMinimumWidth(190);
-    // hauteur minimale : sans elle les cartes s'ecrasent (texte et bouton superposes)
-    // quand la zone est trop basse ; la zone defilante prend alors le relais.
-    // Les cartes grandissent avec la zone (jusqu'a 340 px) pour ne pas laisser de grand vide.
     carte->setMinimumHeight(m_actions ? 215 : 190);
     carte->setMaximumHeight(m_actions ? 300 : 210);
     carte->setStyleSheet(QString(
@@ -392,10 +376,8 @@ QFrame *PlanPostes::creerCarte(const QString &poste)
     }
     ligneOccupant->addLayout(textes, 1);
     colonne->addLayout(ligneOccupant);
-    colonne->addStretch(1);   // l'espace en trop reste en bas de la carte, le bouton s'y ancre
+    colonne->addStretch(1);
 
-    // Espace employe : prendre un poste libre, ou liberer le sien. Un poste occupe par
-    // quelqu'un d'autre n'a pas de bouton. Prendre un autre poste libere l'ancien.
     if (m_actions && (monPoste || !occupe)) {
         QPushButton *bouton = new QPushButton(monPoste ? QString::fromUtf8("Libérer mon poste") : "Prendre ce poste");
         bouton->setCursor(Qt::PointingHandCursor);
@@ -409,7 +391,6 @@ QFrame *PlanPostes::creerCarte(const QString &poste)
         connect(bouton, &QPushButton::clicked, this, [this, cible]() { emit changerPosteDemande(cible); });
         colonne->addWidget(bouton);
     } else if (m_actions) {
-        // poste pris par un collegue : une ligne d'information a la place du bouton, les cartes gardent la meme structure
         QLabel *info = etiquette(QString::fromUtf8("Poste occupé par un collègue"), QString(
             "background-color: #F6EFE6; color: %1; border-radius: 6px; padding: 6px 10px; font-size: 10pt;").arg(kGris));
         info->setAlignment(Qt::AlignCenter);
@@ -452,15 +433,12 @@ void PlanPostes::reconstruireCartes()
         m_zoneCartes->setMinimumHeight(0);
         m_zoneCartes->setMaximumHeight(QWIDGETSIZE_MAX);
     } else {
-        // hauteur exacte de toutes les cartes : c'est la page qui defile, pas cette zone
         const int hauteur = lignes * hauteurCarte + (lignes - 1) * m_grille->spacing() + 16;
         m_zoneCartes->setFixedHeight(hauteur);
     }
 
     for (int c = 0; c < m_colonnes; ++c)
         m_grille->setColumnStretch(c, 1);
-    // les lignes de cartes se partagent la hauteur ; une ligne vide en dessous absorbe le reste
-    // quand les cartes ont atteint leur hauteur maximale
     for (int r = 0; r < lignes; ++r)
         m_grille->setRowStretch(r, 100);
     m_grille->setRowStretch(lignes, 1);

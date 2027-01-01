@@ -40,7 +40,6 @@ const float kPasZ = 5.0f;
 
 QVector3D V(float x, float y, float z) { return QVector3D(x, y, z); }
 
-// position d'un evenement souris / molette dans le widget (Qt 5 et Qt 6)
 QPointF positionDe(const QMouseEvent *e)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -59,14 +58,12 @@ QPointF positionDe(const QWheelEvent *e)
 #endif
 }
 
-// couleur multipliee par un facteur d'eclairage (1 = inchangee)
 QColor nuance(const QColor &c, qreal k)
 {
     return QColor(qBound(0, int(c.red() * k), 255), qBound(0, int(c.green() * k), 255),
                   qBound(0, int(c.blue() * k), 255), c.alpha());
 }
 
-// sens de la lumiere : en haut a gauche, un peu de face
 const QVector3D kLumiere = QVector3D(-0.406f, 0.767f, 0.496f);
 
 Atelier3D::Face creerFace(const QVector<QVector3D> &pts, const QVector3D &centreSolide)
@@ -81,13 +78,11 @@ Atelier3D::Face creerFace(const QVector<QVector3D> &pts, const QVector3D &centre
     QVector3D n = QVector3D::crossProduct(pts[1] - pts[0], pts[pts.size() - 1] - pts[0]);
     n.normalize();
     if (QVector3D::dotProduct(n, c - centreSolide) < 0)
-        n = -n;                    // la normale regarde toujours vers l'exterieur du solide
+        n = -n;
     f.normale = n;
     return f;
 }
 
-// Prisme convexe : le polygone 'base' (plan XZ, relatif a (cx, cz)) est extrude de y0 a y1 ; le
-// dessus est reduit/agrandi de 'echelleHaut' (1 = prisme droit). Le dessous n'est jamais visible.
 Atelier3D::Solide prisme(const QVector<QPointF> &base, float cx, float cz, float y0, float y1,
                          float echelleHaut, const QColor &couleur)
 {
@@ -134,7 +129,6 @@ Atelier3D::Solide cylindre(float cx, float cz, float r, float y0, float y1, cons
     return prisme(base, cx, cz, y0, y1, echelleHaut, c);
 }
 
-// plateau + 4 pieds : table de travail
 void ajouterTable(QVector<Atelier3D::Solide> &d, float cx, float cz, float l, float p, float h, const QColor &bois)
 {
     const QColor pied = nuance(bois, 0.78);
@@ -152,20 +146,17 @@ QString initialesCourtes(const Employe &e)
     return e.prenom().trimmed() + (nom.isEmpty() ? QString() : " " + nom.left(1).toUpper() + ".");
 }
 
-} // namespace
+}
 
 struct Atelier3D::Element {
     float profondeur;
-    const Solide *solide;      // nullptr = tete d'un personnage
+    const Solide *solide;
     int poste;
     QVector3D tete;
     float alpha;
     QColor cheveux;
 };
 
-// ------------------------------------------------------------------------------------
-// Construction
-// ------------------------------------------------------------------------------------
 Atelier3D::Atelier3D(bool actions, QWidget *parent)
     : QWidget(parent), m_actions(actions)
 {
@@ -177,7 +168,6 @@ Atelier3D::Atelier3D(bool actions, QWidget *parent)
     m_depuisAction.start();
     m_horloge.start();
 
-    // --- bandeau du bas : fiche du poste survole / choisi ---
     m_bandeau = new QFrame(this);
     m_bandeau->setObjectName("bandeau3d");
     m_bandeau->setFixedHeight(kHauteurBandeau);
@@ -285,7 +275,7 @@ void Atelier3D::setDonnees(const QStringList &postes, const QMap<QString, Employ
                      + ";" + e.poste() + ";" + QString::number(e.idService());
     }
     if (signature == m_signature)
-        return;     // rien n'a change : on ne perturbe ni l'animation ni la selection
+        return;
     m_signature = signature;
 
     const QString selectionAvant = posteSelectionne();
@@ -298,7 +288,7 @@ void Atelier3D::setDonnees(const QStringList &postes, const QMap<QString, Employ
         construireScene();
     }
     m_selection = m_postes.indexOf(selectionAvant);
-    if (premiere) {         // premier affichage : les employes sont deja la, pas de fondu
+    if (premiere) {
         for (int i = 0; i < m_postes.size(); ++i)
             m_etats[i].presence = m_occupants.contains(m_postes[i]) ? 1.0 : 0.0;
         m_distance = distanceAjustee(m_yaw, m_pitch, zoneScene()) / m_zoom;
@@ -307,9 +297,6 @@ void Atelier3D::setDonnees(const QStringList &postes, const QMap<QString, Employ
     update();
 }
 
-// ------------------------------------------------------------------------------------
-// Scene : implantation des postes et objets fixes
-// ------------------------------------------------------------------------------------
 void Atelier3D::construireScene()
 {
     const int n = m_postes.size();
@@ -323,7 +310,6 @@ void Atelier3D::construireScene()
     m_centres = QVector<QVector3D>(n);
     for (int i = 0; i < n; ++i) {
         const int col = i % 3, lig = i / 3;
-        // la derniere rangee (incomplete : 5 postes = 3 + 2) est centree
         const int dansRangee = qMin(3, n - lig * 3);
         const float x = (col - (dansRangee - 1) / 2.0f) * kPasX;
         const float z = (lig - (lignes - 1) / 2.0f) * kPasZ;
@@ -341,50 +327,47 @@ void Atelier3D::construireDecorPoste(int index, const QString &type, const QVect
 
     if (type == "Couture") {
         ajouterTable(d, x, z + 0.3f, 3.3f, 1.7f, 1.5f, bois);
-        d << boite(x - 0.15f, z + 0.3f, 1.35f, 0.75f, 1.5f, 1.68f, metal);            // socle de la machine
-        d << boite(x + 0.38f, z + 0.3f, 0.34f, 0.42f, 1.68f, 2.6f, acier);            // colonne
-        d << boite(x - 0.1f, z + 0.3f, 1.2f, 0.42f, 2.3f, 2.62f, acier);              // bras
-        d << boite(x - 0.62f, z + 0.3f, 0.32f, 0.4f, 1.68f, 2.62f, nuance(acier, 0.82)); // tete
-        d << cylindre(x + 0.1f, z + 0.3f, 0.15f, 2.62f, 2.95f, rouge, 1.0f, 10);      // bobine
-        d << boite(x - 1.2f, z + 0.5f, 0.95f, 1.0f, 1.5f, 1.56f, rouge);              // tissu en cours
-        d << boite(x + 1.15f, z + 0.55f, 0.5f, 0.5f, 1.5f, 1.72f, creme);             // pelote de fil
+        d << boite(x - 0.15f, z + 0.3f, 1.35f, 0.75f, 1.5f, 1.68f, metal);
+        d << boite(x + 0.38f, z + 0.3f, 0.34f, 0.42f, 1.68f, 2.6f, acier);
+        d << boite(x - 0.1f, z + 0.3f, 1.2f, 0.42f, 2.3f, 2.62f, acier);
+        d << boite(x - 0.62f, z + 0.3f, 0.32f, 0.4f, 1.68f, 2.62f, nuance(acier, 0.82));
+        d << cylindre(x + 0.1f, z + 0.3f, 0.15f, 2.62f, 2.95f, rouge, 1.0f, 10);
+        d << boite(x - 1.2f, z + 0.5f, 0.95f, 1.0f, 1.5f, 1.56f, rouge);
+        d << boite(x + 1.15f, z + 0.55f, 0.5f, 0.5f, 1.5f, 1.72f, creme);
     } else if (type == "Nettoyage") {
-        d << boite(x, z + 0.2f, 2.4f, 1.8f, 0, 2.4f, QColor("#DDE3E8"));              // lave-linge industriel
-        d << boite(x, z - 0.55f, 2.4f, 0.5f, 2.4f, 2.65f, QColor("#B9C2CA"));         // tableau de commande
-        d << boite(x, z + 1.12f, 1.1f, 0.1f, 0.85f, 1.95f, QColor("#35566B"));        // hublot
-        d << boite(x - 0.7f, z + 1.12f, 0.35f, 0.12f, 2.05f, 2.25f, QColor("#C0443E")); // voyant
-        d << boite(x + 1.85f, z + 0.5f, 0.95f, 0.85f, 0, 0.7f, QColor("#D98C3F"));    // panier a linge
+        d << boite(x, z + 0.2f, 2.4f, 1.8f, 0, 2.4f, QColor("#DDE3E8"));
+        d << boite(x, z - 0.55f, 2.4f, 0.5f, 2.4f, 2.65f, QColor("#B9C2CA"));
+        d << boite(x, z + 1.12f, 1.1f, 0.1f, 0.85f, 1.95f, QColor("#35566B"));
+        d << boite(x - 0.7f, z + 1.12f, 0.35f, 0.12f, 2.05f, 2.25f, QColor("#C0443E"));
+        d << boite(x + 1.85f, z + 0.5f, 0.95f, 0.85f, 0, 0.7f, QColor("#D98C3F"));
         d << boite(x + 1.85f, z + 0.5f, 0.78f, 0.7f, 0.7f, 0.85f, QColor("#F3EBDC"));
-        d << boite(x - 1.9f, z + 0.9f, 0.8f, 0.7f, 0, 0.45f, QColor("#8FB4C9"));      // bac
+        d << boite(x - 1.9f, z + 0.9f, 0.8f, 0.7f, 0, 0.45f, QColor("#8FB4C9"));
     } else if (type == "Pressing") {
-        d << boite(x, z + 0.3f, 3.5f, 1.2f, 1.35f, 1.48f, QColor("#EDE7DA"));          // planche a repasser
-        d << boite(x - 1.15f, z + 0.3f, 0.12f, 1.0f, 0, 1.35f, metal, 0.35f);          // pieds
+        d << boite(x, z + 0.3f, 3.5f, 1.2f, 1.35f, 1.48f, QColor("#EDE7DA"));
+        d << boite(x - 1.15f, z + 0.3f, 0.12f, 1.0f, 0, 1.35f, metal, 0.35f);
         d << boite(x + 1.15f, z + 0.3f, 0.12f, 1.0f, 0, 1.35f, metal, -0.35f);
-        d << boite(x - 0.4f, z + 0.3f, 1.9f, 0.95f, 1.48f, 1.54f, bleu);                // chemise
-        d << boite(x - 1.35f, z + 0.3f, 0.7f, 0.4f, 1.48f, 1.56f, nuance(bleu, 0.9f));  // manche
+        d << boite(x - 0.4f, z + 0.3f, 1.9f, 0.95f, 1.48f, 1.54f, bleu);
+        d << boite(x - 1.35f, z + 0.3f, 0.7f, 0.4f, 1.48f, 1.56f, nuance(bleu, 0.9f));
         QVector<QPointF> fer;
         fer << QPointF(-0.5, -0.27) << QPointF(0.35, -0.27) << QPointF(0.62, 0) << QPointF(0.35, 0.27) << QPointF(-0.5, 0.27);
-        d << prisme(fer, x + 1.05f, z + 0.3f, 1.48f, 1.82f, 0.82f, QColor("#C9CED6"));  // fer
-        d << boite(x + 0.95f, z + 0.3f, 0.6f, 0.12f, 1.82f, 2.05f, metal);              // poignee
-        d << boite(x + 1.3f, z - 1.0f, 0.5f, 0.5f, 0, 1.0f, QColor("#9FB8C8"));         // cuve de vapeur
+        d << prisme(fer, x + 1.05f, z + 0.3f, 1.48f, 1.82f, 0.82f, QColor("#C9CED6"));
+        d << boite(x + 0.95f, z + 0.3f, 0.6f, 0.12f, 1.82f, 2.05f, metal);
+        d << boite(x + 1.3f, z - 1.0f, 0.5f, 0.5f, 0, 1.0f, QColor("#9FB8C8"));
     } else if (type == "Controle qualite") {
-        d << cylindre(x - 1.2f, z + 0.3f, 0.55f, 0, 0.12f, metal, 1.0f, 16);            // mannequin : socle
-        d << cylindre(x - 1.2f, z + 0.3f, 0.07f, 0.12f, 1.5f, metal, 1.0f, 8);          // mat
-        d << cylindre(x - 1.2f, z + 0.3f, 0.95f, 0.9f, 2.0f, QColor("#9B2D3F"), 0.52f, 16); // jupe
-        d << cylindre(x - 1.2f, z + 0.3f, 0.5f, 2.0f, 2.85f, QColor("#9B2D3F"), 1.25f, 14); // buste habille
-        d << cylindre(x - 1.2f, z + 0.3f, 0.14f, 2.85f, 3.15f, QColor("#E7D6B8"), 1.0f, 8); // cou
+        d << cylindre(x - 1.2f, z + 0.3f, 0.55f, 0, 0.12f, metal, 1.0f, 16);
+        d << cylindre(x - 1.2f, z + 0.3f, 0.07f, 0.12f, 1.5f, metal, 1.0f, 8);
+        d << cylindre(x - 1.2f, z + 0.3f, 0.95f, 0.9f, 2.0f, QColor("#9B2D3F"), 0.52f, 16);
+        d << cylindre(x - 1.2f, z + 0.3f, 0.5f, 2.0f, 2.85f, QColor("#9B2D3F"), 1.25f, 14);
+        d << cylindre(x - 1.2f, z + 0.3f, 0.14f, 2.85f, 3.15f, QColor("#E7D6B8"), 1.0f, 8);
         d << cylindre(x - 1.2f, z + 0.3f, 0.2f, 3.15f, 3.3f, QColor("#E7D6B8"), 0.4f, 8);
         ajouterTable(d, x + 1.15f, z + 0.35f, 1.9f, 1.3f, 1.5f, bois);
-        d << boite(x + 1.15f, z + 0.3f, 0.75f, 1.0f, 1.5f, 1.55f, QColor("#FBF8F2"));    // fiche de controle
-        d << boite(x + 1.15f, z + 0.1f, 0.3f, 0.12f, 1.55f, 1.6f, QColor(kVert));         // coche
+        d << boite(x + 1.15f, z + 0.3f, 0.75f, 1.0f, 1.5f, 1.55f, QColor("#FBF8F2"));
+        d << boite(x + 1.15f, z + 0.1f, 0.3f, 0.12f, 1.55f, 1.6f, QColor(kVert));
     } else {
         ajouterTable(d, x, z + 0.3f, 3.0f, 1.6f, 1.5f, bois);
     }
 }
 
-// ------------------------------------------------------------------------------------
-// Personnage : un employe qui occupe un poste (jambes, buste, bras ; la tete est dessinee a part)
-// ------------------------------------------------------------------------------------
 QVector<Atelier3D::Solide> Atelier3D::personnage(int, const QVector3D &c, qreal montee, qreal balancement,
                                                  const QColor &tenue) const
 {
@@ -412,12 +395,9 @@ QColor Atelier3D::couleurAccent(int poste) const
     return m_occupants.contains(m_postes[poste]) ? QColor(kBordeaux) : QColor(kVert);
 }
 
-// ------------------------------------------------------------------------------------
-// Camera
-// ------------------------------------------------------------------------------------
 QRectF Atelier3D::zoneScene() const
 {
-    const int reserve = m_bandeauExterne ? 0 : kHauteurBandeau + 8;   // bandeau au-dessus : toute la hauteur au plan
+    const int reserve = m_bandeauExterne ? 0 : kHauteurBandeau + 8;
     return QRectF(0, 0, width(), qMax(60, height() - reserve));
 }
 
@@ -425,7 +405,7 @@ QFrame *Atelier3D::extraireBandeau()
 {
     if (layout())
         layout()->removeWidget(m_bandeau);
-    m_bandeau->setParent(nullptr);        // l'appelant le replace aussitôt dans sa propre mise en page
+    m_bandeau->setParent(nullptr);
     m_bandeauExterne = true;
     m_distance = distanceAjustee(m_yaw, m_pitch, zoneScene()) / m_zoom;
     update();
@@ -467,7 +447,6 @@ bool Atelier3D::projeter(const Camera &cam, const QVector3D &point, QPointF *ecr
     return true;
 }
 
-// rectangle (ecran) qui englobe le sol, les personnages et leurs etiquettes
 QRectF Atelier3D::encombrement(const Camera &cam) const
 {
     QVector<QVector3D> pts;
@@ -486,7 +465,6 @@ QRectF Atelier3D::encombrement(const Camera &cam) const
     return QRectF(QPointF(x0, y0), QPointF(x1, y1));
 }
 
-// distance de la camera pour laquelle toute la scene tient dans la zone (recherche par dichotomie)
 qreal Atelier3D::distanceAjustee(qreal yaw, qreal pitch, const QRectF &zone) const
 {
     const QRectF utile = zone.adjusted(14, 40, -14, -30);
@@ -504,9 +482,6 @@ qreal Atelier3D::distanceAjustee(qreal yaw, qreal pitch, const QRectF &zone) con
     return haut;
 }
 
-// ------------------------------------------------------------------------------------
-// Dessin
-// ------------------------------------------------------------------------------------
 void Atelier3D::dessinerFond(QPainter &p, const QRectF &zone) const
 {
     QLinearGradient degrade(zone.topLeft(), zone.bottomLeft());
@@ -520,7 +495,7 @@ void Atelier3D::dessinerSolide(QPainter &p, const Solide &solide, int poste, qre
     for (int f = 0; f < solide.faces.size(); ++f) {
         const Face &face = solide.faces[f];
         if (QVector3D::dotProduct(face.normale, m_camera.oeil - face.centre) <= 0)
-            continue;                                   // face tournee de l'autre cote
+            continue;
         QPolygonF poly;
         bool ok = true;
         for (int i = 0; i < face.points.size(); ++i) {
@@ -546,9 +521,7 @@ void Atelier3D::dessinerSolide(QPainter &p, const Solide &solide, int poste, qre
 void Atelier3D::dessinerSol(QPainter &p)
 {
     const float hx = float(m_demiLargeur), hz = float(m_demiProfondeur);
-    // dalle : tranche visible + dessus
     dessinerSolide(p, boite(0, 0, 2 * hx, 2 * hz, -0.35f, 0, ThemeGlobal::choisir(QColor("#CDBFA8"), QColor("#3A4A5E"))), -1, 1, 0);
-    // carrelage en damier (carreaux de 2 unites ; trait de meme couleur pour cacher les raccords)
     const int nx = int(std::ceil(hx)), nz = int(std::ceil(hz));
     for (int ix = 0; ix < nx; ++ix) {
         for (int iz = 0; iz < nz; ++iz) {
@@ -574,7 +547,6 @@ void Atelier3D::dessinerSol(QPainter &p)
         const QVector3D c = m_centres[i];
         const Etat &etat = m_etats[i];
         p.setOpacity(etat.visibilite);
-        // ombre portee douce autour de l'ilot
         QPointF a, b, cc, d;
         const float ox = 0.35f, oz = 0.3f, mx = kLargeurPad / 2 + 0.25f, mz = kProfondeurPad / 2 + 0.25f;
         if (projeter(m_camera, V(c.x() - mx + ox, 0.01f, c.z() - mz + oz), &a)
@@ -587,7 +559,6 @@ void Atelier3D::dessinerSol(QPainter &p)
             p.setPen(Qt::NoPen);
             p.drawPolygon(ombre);
         }
-        // tapis du poste : vert = libre, bordeaux = occupe, marine = mon poste
         const bool occupe = m_occupants.contains(m_postes[i]);
         const bool moi = !m_monPoste.isEmpty() && m_postes[i] == m_monPoste;
         QColor tapis = ThemeGlobal::sombre() ? (moi ? QColor("#2C4A63") : (occupe ? QColor("#5A2F38") : QColor("#2F5A45")))
@@ -595,7 +566,6 @@ void Atelier3D::dessinerSol(QPainter &p)
         const qreal respiration = occupe ? 0 : 0.035 * std::sin(m_temps * 2.4 + i);
         dessinerSolide(p, boite(c.x(), c.z(), kLargeurPad, kProfondeurPad, 0, kEpaisseurPad, tapis), i, 1,
                        etat.survol * 0.10 + respiration);
-        // ombre de l'employe sur le tapis
         if (etat.presence > 0.02) {
             QPolygonF tache;
             bool ok = true;
@@ -615,7 +585,6 @@ void Atelier3D::dessinerSol(QPainter &p)
         p.setOpacity(1);
     }
 
-    // anneau dore autour du poste choisi
     if (m_selection >= 0 && m_selection < m_postes.size()) {
         const QVector3D c = m_centres[m_selection];
         const float mx = kLargeurPad / 2 + 0.12f, mz = kProfondeurPad / 2 + 0.12f, y = kEpaisseurPad + 0.02f;
@@ -637,7 +606,6 @@ void Atelier3D::dessinerEtiquettes(QPainter &p)
     const int n = m_postes.size();
     m_rectEtiquettes = QVector<QRectF>(n);
 
-    // du plus proche au plus lointain : le plus proche garde sa place, les autres montent si besoin
     struct Ordre { float profondeur; int index; };
     QVector<Ordre> ordre;
     for (int i = 0; i < n; ++i) {
@@ -648,7 +616,6 @@ void Atelier3D::dessinerEtiquettes(QPainter &p)
     }
     std::sort(ordre.begin(), ordre.end(), [](const Ordre &a, const Ordre &b) { return a.profondeur < b.profondeur; });
 
-    // les etiquettes grandissent un peu avec la zone (grand ecran), sans devenir enormes
     const qreal e = qBound<qreal>(1.0, m_camera.zone.height() / 470.0, 1.45);
     QFont gras = p.font();
     gras.setPointSizeF(8.5 * e);
@@ -668,7 +635,7 @@ void Atelier3D::dessinerEtiquettes(QPainter &p)
         QPointF ancre;
         const bool occupe = m_occupants.contains(m_postes[i]);
         const bool moi = !m_monPoste.isEmpty() && m_postes[i] == m_monPoste;
-        const float haut = occupe ? 4.35f : 3.2f;       // un poste vide : l'etiquette descend vers le tapis
+        const float haut = occupe ? 4.35f : 3.2f;
         if (!projeter(m_camera, V(c.x(), haut, c.z() - 1.0f), &ancre))
             continue;
         Pose &po = poses[i];
@@ -680,7 +647,7 @@ void Atelier3D::dessinerEtiquettes(QPainter &p)
             l += 10 * e + mn.horizontalAdvance(po.suite);
         QRectF rect(ancre.x() - l / 2, ancre.y() - hauteur - 8 * e, l, hauteur);
         rect.moveLeft(qBound(m_camera.zone.left() + 4, rect.left(), qMax(m_camera.zone.left() + 4, m_camera.zone.right() - 4 - l)));
-        for (int essai = 0; essai < 12; ++essai) {      // pas de chevauchement entre etiquettes
+        for (int essai = 0; essai < 12; ++essai) {
             bool gene = false;
             for (int d = 0; d < deja.size(); ++d) {
                 if (deja[d].adjusted(-3, -2, 3, 2).intersects(rect)) {
@@ -699,7 +666,7 @@ void Atelier3D::dessinerEtiquettes(QPainter &p)
         m_rectEtiquettes[i] = rect;
     }
 
-    for (int k = ordre.size() - 1; k >= 0; --k) {      // on dessine du plus lointain au plus proche
+    for (int k = ordre.size() - 1; k >= 0; --k) {
         const int i = ordre[k].index;
         const Pose &po = poses[i];
         if (po.rect.isEmpty())
@@ -775,7 +742,6 @@ void Atelier3D::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::TextAntialiasing);
     const QRectF zone = zoneScene();
 
-    // cadre arrondi de la scene
     QPainterPath cadre;
     cadre.addRoundedRect(zone.adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
     p.setClipPath(cadre);
@@ -793,9 +759,8 @@ void Atelier3D::paintEvent(QPaintEvent *)
 
     dessinerSol(p);
 
-    // personnages (recalcules a chaque image : apparition en fondu et petit balancement)
     m_dyn.clear();
-    QVector<int> ownerSolide;       // poste de chaque solide de m_dyn
+    QVector<int> ownerSolide;
     for (int i = 0; i < m_postes.size(); ++i) {
         const Etat &e = m_etats[i];
         if (e.presence < 0.02)
@@ -854,7 +819,6 @@ void Atelier3D::paintEvent(QPaintEvent *)
         if (el.solide) {
             dessinerSolide(p, *el.solide, el.poste, 1, etat.survol * 0.10 + (el.poste == m_selection ? 0.05 : 0));
         } else {
-            // tete : sphere simulee par un disque ombre, avec la coupe de cheveux
             QPointF centre, bord;
             if (projeter(m_camera, el.tete, &centre) && projeter(m_camera, el.tete + m_camera.droite * 0.42f, &bord)) {
                 const qreal r = std::hypot(bord.x() - centre.x(), bord.y() - centre.y());
@@ -875,7 +839,6 @@ void Atelier3D::paintEvent(QPaintEvent *)
     dessinerEtiquettes(p);
     dessinerLegende(p, zone);
 
-    // aide, a gauche du bouton "Vue d'ensemble"
     QFont f = p.font();
     f.setPointSizeF(8);
     p.setFont(f);
@@ -889,9 +852,6 @@ void Atelier3D::paintEvent(QPaintEvent *)
     p.drawRoundedRect(zone.adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
 }
 
-// ------------------------------------------------------------------------------------
-// Animation
-// ------------------------------------------------------------------------------------
 void Atelier3D::surTic()
 {
     qreal dt = m_horloge.restart() / 1000.0;
@@ -903,7 +863,6 @@ void Atelier3D::surTic()
     m_pitch += (m_pitchCible - m_pitch) * facile;
     m_zoom += (m_zoomCible - m_zoom) * facile;
 
-    // quand personne ne touche a la scene, elle oscille doucement pour donner du relief
     const bool calme = !m_appui && m_depuisAction.elapsed() > 6000;
     m_balayageForce += ((calme ? 1.0 : 0.0) - m_balayageForce) * qMin<qreal>(1, dt * 1.4);
     m_balayage = m_balayageForce * 14.0 * std::sin(m_temps * 0.5);
@@ -927,7 +886,6 @@ void Atelier3D::surTic()
             || qAbs((i == m_survolePoste ? 1.0 : 0.0) - e.survol) > 0.01)
             mouvement = true;
     }
-    // plein regime pendant un mouvement ; au repos, seules les pulsations douces tournent (moins de calcul)
     const int intervalle = mouvement ? 33 : 66;
     if (m_minuteur->interval() != intervalle)
         m_minuteur->setInterval(intervalle);
@@ -954,12 +912,9 @@ void Atelier3D::resizeEvent(QResizeEvent *e)
     m_boutonVue->adjustSize();
     m_boutonVue->move(int(zone.right()) - m_boutonVue->width() - 10, int(zone.bottom()) - m_boutonVue->height() - 8);
     if (!m_postes.isEmpty())
-        m_distance = distanceAjustee(m_yaw + m_balayage, m_pitch, zone) / m_zoom;   // pas de glissement au redimensionnement
+        m_distance = distanceAjustee(m_yaw + m_balayage, m_pitch, zone) / m_zoom;
 }
 
-// ------------------------------------------------------------------------------------
-// Souris
-// ------------------------------------------------------------------------------------
 int Atelier3D::posteSous(const QPointF &position) const
 {
     for (int i = m_rectEtiquettes.size() - 1; i >= 0; --i)
@@ -1013,7 +968,7 @@ void Atelier3D::mouseReleaseEvent(QMouseEvent *e)
         return;
     m_appui = false;
     setCursor(m_survolePoste >= 0 ? Qt::PointingHandCursor : Qt::OpenHandCursor);
-    if (!m_glisse) {                                    // simple clic : choisir (ou lever la selection)
+    if (!m_glisse) {
         const int sous = posteSous(positionDe(e));
         m_selection = sous;
         majBandeau();
@@ -1050,9 +1005,6 @@ void Atelier3D::leaveEvent(QEvent *e)
     }
 }
 
-// ------------------------------------------------------------------------------------
-// Bandeau d'information
-// ------------------------------------------------------------------------------------
 void Atelier3D::majBandeau()
 {
     const int i = m_selection >= 0 ? m_selection : m_survolePoste;
@@ -1091,7 +1043,6 @@ void Atelier3D::majBandeau()
                                .arg(occupe ? kBordeaux : kVert));
     m_badge->show();
 
-    // espace employe : prendre un poste libre ou liberer le sien ; un poste occupe par un autre n'a pas de bouton
     if (m_actions && m_selection >= 0 && (moi || !occupe)) {
         m_action->setText(moi ? QString::fromUtf8("Libérer mon poste") : "Prendre ce poste");
         m_action->setStyleSheet(QString(

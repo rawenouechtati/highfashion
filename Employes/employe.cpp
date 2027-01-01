@@ -46,6 +46,12 @@ void Employe::setTelephone(const QString &telephone) { m_telephone = telephone; 
 QString Employe::statut() const { return m_statut; }
 void Employe::setStatut(const QString &statut) { m_statut = statut; }
 
+bool Employe::estGerant() const
+{
+    return m_poste.compare("Gérant", Qt::CaseInsensitive) == 0
+           || m_poste.compare("Gerant", Qt::CaseInsensitive) == 0;
+}
+
 QString Employe::motDePasse() const { return m_motDePasse; }
 void Employe::setMotDePasse(const QString &motDePasse) { m_motDePasse = motDePasse; }
 
@@ -63,8 +69,6 @@ void Employe::setPresence(const QString &presence) { m_presence = presence; }
 
 QDateTime Employe::dernierPointage() const { return m_dernierPointage; }
 void Employe::setDernierPointage(const QDateTime &dernierPointage) { m_dernierPointage = dernierPointage; }
-
-// --- Acces base de donnees ---------------------------------------------------------
 
 QList<Employe> Employe::chargerTous(QString *erreur)
 {
@@ -89,16 +93,14 @@ QList<Employe> Employe::chargerTous(QString *erreur)
             requete.value(5).toString(),
             requete.value(6).toString(),
             requete.value(7).toString(),
-            posteBrut.toString(), // NULL -> chaine vide = aucun poste
+            posteBrut.toString(),
             requete.value(9).isNull() ? -1 : requete.value(9).toInt()
             ));
     }
 
-    // Pointage par badge : lu a part, pour que le module continue de fonctionner si la base n'a
-    // pas encore les colonnes ID_BADGE / PRESENCE / DERNIER_POINTAGE (script SQL pas encore lance).
     QSqlQuery pointages;
     if (pointages.exec("SELECT ID, ID_BADGE, PRESENCE, DERNIER_POINTAGE FROM EMPLOYE")) {
-        QMap<int, int> position;                       // ID -> rang dans la liste
+        QMap<int, int> position;
         for (int i = 0; i < employes.size(); ++i)
             position.insert(employes.at(i).m_id, i);
         while (pointages.next()) {
@@ -106,7 +108,7 @@ QList<Employe> Employe::chargerTous(QString *erreur)
             if (trouve == position.constEnd())
                 continue;
             Employe &e = employes[trouve.value()];
-            e.m_idBadge = pointages.value(1).toString();          // NULL -> chaine vide = pas de badge
+            e.m_idBadge = pointages.value(1).toString();
             e.m_presence = pointages.value(2).toString();
             e.m_dernierPointage = pointages.value(3).toDateTime();
         }
@@ -147,7 +149,7 @@ bool Employe::authentifier(const QString &email, const QString &motDePasseClair,
     QSqlQuery requete;
     requete.prepare("SELECT ID, NOM, PRENOM, POSTE, EMAIL, TELEPHONE, STATUT, MOT_DE_PASSE, "
                      "POSTE_TRAVAIL, ID_SERVICE FROM EMPLOYE WHERE LOWER(EMAIL) = LOWER(:email)");
-    requete.bindValue(":email", email.trimmed()); // majuscules/minuscules sans importance pour l'identifiant
+    requete.bindValue(":email", email.trimmed());
 
     if (!requete.exec()) {
         if (erreur)
@@ -156,15 +158,10 @@ bool Employe::authentifier(const QString &email, const QString &motDePasseClair,
     }
 
     if (!requete.next()) {
-        // message generique cote Vue (on ne dit pas a l'utilisateur lequel des deux est faux),
-        // mais la cause exacte est ecrite dans la sortie de l'application pour le debogage
         qWarning() << "Connexion refusee : aucun employe avec l'email" << email.trimmed();
         return false;
     }
 
-    // Un hash hexadecimal s'ecrit en majuscules ou en minuscules selon l'outil qui l'a
-    // produit (Oracle RAWTOHEX donne des majuscules, Qt des minuscules) : la casse ne doit
-    // pas compter. On ne garde pas d'espaces parasites autour de la valeur stockee.
     const QString motDePasseHacheStocke = requete.value(7).toString().trimmed();
     if (hacherMotDePasse(motDePasseClair).compare(motDePasseHacheStocke, Qt::CaseInsensitive) != 0) {
         qWarning() << "Connexion refusee : mot de passe different pour" << email.trimmed()
@@ -183,16 +180,12 @@ bool Employe::authentifier(const QString &email, const QString &motDePasseClair,
         requete.value(5).toString(),
         requete.value(6).toString(),
         motDePasseHacheStocke,
-        posteBrut.toString(), // NULL -> chaine vide = aucun poste
+        posteBrut.toString(),
         requete.value(9).isNull() ? -1 : requete.value(9).toInt()
         );
     return true;
 }
 
-// Pre-controle d'unicite : un poste de travail n'a qu'un occupant a la fois. Le message
-// propre vient de ce SELECT (la contrainte UNIQUE en base reste le filet de securite).
-// "m_id" est exclu pour qu'une modification ne se bloque pas sur l'employe lui-meme
-// (en ajout m_id vaut -1, aucun employe n'a cet ID).
 bool Employe::posteDejaOccupe(QString *erreur) const
 {
     if (m_posteTravail.isEmpty())
@@ -206,7 +199,7 @@ bool Employe::posteDejaOccupe(QString *erreur) const
     if (!requete.exec()) {
         if (erreur)
             *erreur = erreurLisible(requete.lastError());
-        return true; // dans le doute on n'ecrit pas ; *erreur explique pourquoi
+        return true;
     }
     if (requete.next()) {
         if (erreur)
@@ -222,7 +215,6 @@ bool Employe::ajouter(QString *erreur, QString *champ)
     if (!valider(erreur, champ, true))
         return false;
 
-    // Un employe inactif ne garde pas de poste : il redevient libre.
     if (m_statut.compare("Inactif", Qt::CaseInsensitive) == 0)
         m_posteTravail.clear();
 
@@ -233,13 +225,11 @@ bool Employe::ajouter(QString *erreur, QString *champ)
     }
 
     QSqlQuery requete;
-    // ID n'est pas insere : le trigger EMPLOYE_TRG le remplit (sequence EMPLOYE_SEQ).
     requete.prepare("INSERT INTO EMPLOYE (NOM, PRENOM, POSTE, EMAIL, TELEPHONE, STATUT, MOT_DE_PASSE, "
                      "POSTE_TRAVAIL, ID_SERVICE) "
                      "VALUES (:nom, :prenom, :poste, :email, :telephone, :statut, :motDePasse, "
                      ":posteTravail, :idService)");
     requete.bindValue(":idService", m_idService);
-    // QVariant vide (type int) -> vrai NULL en base quand aucun poste n'est affecte
     requete.bindValue(":posteTravail", m_posteTravail.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
                                                                : QVariant(m_posteTravail));
     requete.bindValue(":nom", m_nom);
@@ -248,7 +238,7 @@ bool Employe::ajouter(QString *erreur, QString *champ)
     requete.bindValue(":email", m_email);
     requete.bindValue(":telephone", m_telephone);
     requete.bindValue(":statut", m_statut);
-    requete.bindValue(":motDePasse", hacherMotDePasse(m_motDePasse)); // jamais en clair en base
+    requete.bindValue(":motDePasse", hacherMotDePasse(m_motDePasse));
 
     if (!requete.exec()) {
         if (erreur)
@@ -256,7 +246,6 @@ bool Employe::ajouter(QString *erreur, QString *champ)
         return false;
     }
 
-    // Recupere l'ID genere par la sequence, pour que *this reste coherent avec la base.
     QSqlQuery requeteId;
     if (requeteId.exec("SELECT EMPLOYE_SEQ.CURRVAL FROM DUAL") && requeteId.next())
         m_id = requeteId.value(0).toInt();
@@ -266,11 +255,9 @@ bool Employe::ajouter(QString *erreur, QString *champ)
 
 bool Employe::modifier(QString *erreur, QString *champ)
 {
-    if (!valider(erreur, champ, false))
+    if (!valider(erreur, champ, true))
         return false;
 
-    // Un employe inactif ne garde pas de poste : il redevient libre, meme si le
-    // formulaire affichait encore un poste.
     if (m_statut.compare("Inactif", Qt::CaseInsensitive) == 0)
         m_posteTravail.clear();
 
@@ -281,18 +268,10 @@ bool Employe::modifier(QString *erreur, QString *champ)
     }
 
     QSqlQuery requete;
-    if (!m_motDePasse.isEmpty()) {
-        requete.prepare("UPDATE EMPLOYE SET NOM=:nom, PRENOM=:prenom, POSTE=:poste, EMAIL=:email, "
-                         "TELEPHONE=:telephone, STATUT=:statut, POSTE_TRAVAIL=:posteTravail, "
-                         "ID_SERVICE=:idService, MOT_DE_PASSE=:motDePasse WHERE ID=:id");
-        requete.bindValue(":motDePasse", hacherMotDePasse(m_motDePasse)); // jamais en clair
-    } else {
-        // mot de passe laisse vide par l'appelant : on garde l'ancien mot de passe en base
-        requete.prepare("UPDATE EMPLOYE SET NOM=:nom, PRENOM=:prenom, POSTE=:poste, EMAIL=:email, "
-                         "TELEPHONE=:telephone, STATUT=:statut, POSTE_TRAVAIL=:posteTravail, "
-                         "ID_SERVICE=:idService WHERE ID=:id");
-    }
-    // QVariant vide (type int) -> vrai NULL en base quand aucun poste n'est affecte
+    requete.prepare("UPDATE EMPLOYE SET NOM=:nom, PRENOM=:prenom, POSTE=:poste, EMAIL=:email, "
+                     "TELEPHONE=:telephone, STATUT=:statut, POSTE_TRAVAIL=:posteTravail, "
+                     "ID_SERVICE=:idService, MOT_DE_PASSE=:motDePasse WHERE ID=:id");
+    requete.bindValue(":motDePasse", hacherMotDePasse(m_motDePasse));
     requete.bindValue(":posteTravail", m_posteTravail.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
                                                                : QVariant(m_posteTravail));
     requete.bindValue(":nom", m_nom);
@@ -328,7 +307,6 @@ bool Employe::supprimer(QString *erreur)
 
 bool Employe::changerPosteTravail(const QString &poste, QString *erreur)
 {
-    // Un employe inactif ne garde pas de poste (cf. modifier()).
     const QString nouveauPoste = m_statut.compare("Inactif", Qt::CaseInsensitive) == 0 ? QString() : poste;
 
     const QString ancienPoste = m_posteTravail;
@@ -353,13 +331,40 @@ bool Employe::changerPosteTravail(const QString &poste, QString *erreur)
     return true;
 }
 
+namespace {
+bool s_protegerBadgeExistant = false;
+}
+
+void Employe::protegerBadgeExistant(bool actif)
+{
+    s_protegerBadgeExistant = actif;
+}
+
+bool Employe::badgeConnu(const QString &badge)
+{
+    const QString numero = normaliserBadge(badge);
+    if (numero.isEmpty())
+        return false;
+    QSqlQuery recherche;
+    recherche.prepare("SELECT 1 FROM EMPLOYE "
+                      "WHERE REPLACE(REPLACE(REPLACE(UPPER(ID_BADGE), ' ', ''), ':', ''), '-', '') = :badge");
+    recherche.bindValue(":badge", numero);
+    return recherche.exec() && recherche.next();
+}
+
 bool Employe::attribuerBadge(const QString &badge, QString *erreur)
 {
     const QString numero = normaliserBadge(badge);
     if (!numero.isEmpty() && !badgeValide(numero, erreur))
         return false;
 
-    // Meme pre-controle d'unicite que posteDejaOccupe() : message precis avant d'ecrire.
+    if (s_protegerBadgeExistant && !numero.isEmpty() && !m_idBadge.isEmpty()
+            && normaliserBadge(m_idBadge) != numero) {
+        if (erreur)
+            *erreur = "Cet employé a déjà un badge";
+        return false;
+    }
+
     if (!numero.isEmpty()) {
         QSqlQuery autre;
         autre.prepare("SELECT PRENOM, NOM FROM EMPLOYE WHERE REPLACE(REPLACE(REPLACE(UPPER(ID_BADGE), ' ', ''), ':', ''), '-', '') = :badge AND ID != :monId");
@@ -430,14 +435,11 @@ Employe::ResultatPointage Employe::pointerBadge(const QString &badge, Employe *e
     if (employe)
         *employe = trouve;
 
-    // Seuls les employes actifs franchissent la porte.
     if (trouve.statut().compare("Actif", Qt::CaseInsensitive) != 0) {
         dire(nomComplet + " n'est pas actif : accès refusé");
         return ResultatPointage::EmployeInactif;
     }
 
-    // Absent -> Present (entree), Present -> Absent (sortie). Un seul UPDATE : l'etat et l'heure
-    // du pointage sont toujours enregistres ensemble.
     const bool etaitPresent = trouve.presence() == "Present";
     const QString nouvellePresence = etaitPresent ? "Absent" : "Present";
 
@@ -459,16 +461,14 @@ Employe::ResultatPointage Employe::pointerBadge(const QString &badge, Employe *e
     return etaitPresent ? ResultatPointage::Sortie : ResultatPointage::Entree;
 }
 
-// --- Regles de validation ----------------------------------------------------------
-
 QStringList Employe::postes()
 {
-    return {"Gerant", "Couturier", "Vendeur", "Styliste"};   // = CHECK sur EMPLOYE.POSTE
+    return {"Gerant", "Couturier", "Vendeur", "Styliste"};
 }
 
 QStringList Employe::statuts()
 {
-    return {"Actif", "Inactif", "Conge"};                    // = CHECK sur EMPLOYE.STATUT
+    return {"Actif", "Inactif", "Conge"};
 }
 
 QString Employe::normaliserBadge(const QString &badge)
@@ -480,7 +480,7 @@ QString Employe::normaliserBadge(const QString &badge)
 
 bool Employe::badgeValide(const QString &badge, QString *erreur)
 {
-    static const QRegularExpression format("\\A[0-9A-F]{8,20}\\z");   // = CK_EMPLOYE_ID_BADGE
+    static const QRegularExpression format("\\A[0-9A-F]{8,20}\\z");
     if (!format.match(badge).hasMatch()) {
         if (erreur)
             *erreur = "Le badge doit contenir de 8 à 20 chiffres ou lettres A à F (exemple 04A31B2C)";
@@ -506,14 +506,13 @@ bool nomOuPrenomValide(const QString &texte, const QString &libelle, const QStri
     if (propre.size() > 100)
         return echec(article + libelle + " ne doit pas dépasser 100 caractères");
 
-    // lettres (accents compris), espaces, apostrophe, tiret
     static const QRegularExpression format(QStringLiteral("^[\\p{L} '\\-]+$"));
     if (!format.match(propre).hasMatch())
         return echec(article + libelle + " ne doit contenir que des lettres, espaces, apostrophes et tirets");
     return true;
 }
 
-} // namespace
+}
 
 bool Employe::nomValide(const QString &nom, QString *erreur)
 {
@@ -652,7 +651,6 @@ QSqlQueryModel *Employe::listerServices(QString *erreur)
 
 bool Employe::valider(QString *erreur, QString *champ, bool motDePasseObligatoire) const
 {
-    // Meme controle que la Vue a la frappe : ici c'est le filet de securite avant l'ecriture.
     struct Controle { const char *champ; bool ok; QString message; };
     QString message;
     auto verifie = [&](const char *nomChamp, bool ok) {
