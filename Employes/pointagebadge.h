@@ -6,7 +6,6 @@
 #include <QString>
 #include "employe.h"
 
-class QLineEdit;
 class QPushButton;
 class QLabel;
 class QComboBox;
@@ -32,14 +31,13 @@ signals:
     void pointageEffectue(const Employe &employe, Employe::ResultatPointage resultat,
                           const QString &message);
     void attributionDemandee(const QString &badge);
+    void retraitBadgeDemande();
     void borneDetectee(const QString &port);
 
 protected:
     void showEvent(QShowEvent *event) override;
 
 private slots:
-    void onPasserBadge();
-    void onAttribuer();
     void onBasculerPorte();
     void onBasculerLecteur();
     void onLigneLecteur(const QString &ligne);
@@ -62,15 +60,13 @@ private:
     void afficherEtatPorte(const QString &texte, bool ok);
     void afficherEtatLecteur(const QString &texte, bool ok);
     void majEtat();
-    void traiterBadgeLecteur(const QString &brut);
+    void traiterBadgeLecteur(const QString &brut, Arduino *repondreA = nullptr);
+    void passerEnCarteUnique();
     void remplirPorts(QComboBox *combo);
     static QString connecterCarte(Arduino *carte, const Arduino *autre, const QComboBox *combo,
                                   const QString &nom, bool *ok);
     static QString portChoisi(const QComboBox *combo);
 
-    QLineEdit   *m_champBadge = nullptr;
-    QPushButton *m_btnPasser = nullptr;
-    QPushButton *m_btnAttribuer = nullptr;
     QLabel      *m_lblMessage = nullptr;
     QWidget     *m_zoneCartes = nullptr;
     QPushButton *m_btnCartes = nullptr;
@@ -95,6 +91,7 @@ private:
     QTimer      *m_minuterieCartes = nullptr;
     QTimer      *m_delaiSonde = nullptr;
     bool         m_porteNonConfirmee = false;
+    bool         m_carteUnique = false;
     QByteArray   m_dernierRecuPorte;
     QPlainTextEdit *m_journal = nullptr;
     bool         m_automatique = true;

@@ -5,7 +5,6 @@
 #include <QDebug>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
@@ -29,32 +28,23 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
 {
     setObjectName("pointageBadge");
     setStyleSheet(
-        "QWidget#pointageBadge QPushButton#btnPasserBadge { background:#8B1E2D; color:white; border:none; }"
-        "QWidget#pointageBadge QPushButton#btnPasserBadge:hover { background:#711824; }"
-        "QWidget#pointageBadge QPushButton#btnAttribuerBadge { background:#1F3A4D; color:white; border:none; }"
-        "QWidget#pointageBadge QPushButton#btnAttribuerBadge:hover { background:#2B4F68; }"
         "QWidget#pointageBadge QPushButton#btnLecteurPointage, "
         "QWidget#pointageBadge QPushButton#btnPortePointage { background:white; color:#1F3A4D; border:1px solid #1F3A4D; }"
         "QWidget#pointageBadge QPushButton#btnLecteurPointage:hover, "
-        "QWidget#pointageBadge QPushButton#btnPortePointage:hover { background:#EEF1F4; }");
+        "QWidget#pointageBadge QPushButton#btnPortePointage:hover { background:#EEF1F4; }"
+        "QWidget#pointageBadge QPushButton#btnRetirerBadge { background:white; color:#8B1E2D; border:1px solid #8B1E2D; }"
+        "QWidget#pointageBadge QPushButton#btnRetirerBadge:hover { background:#F8ECEE; }");
 
-    m_champBadge = new QLineEdit(this);
-    m_champBadge->setPlaceholderText("Badge simulé — exemple 04A31B2C");
-    m_champBadge->setMaxLength(32);
-    m_champBadge->setMinimumHeight(36);
-    m_champBadge->setToolTip("Numéro de la puce, en hexadécimal (8 à 20 caractères). "
-                             "Remplace le lecteur RFID pour tester la porte.");
+    auto *consigne = new QLabel("Passe le badge devant le lecteur pour pointer. Badge jamais utilisé : sélectionne dans le tableau "
+                                "un employé qui n'a pas encore de badge, puis passe le badge pour le lui attribuer.", this);
+    consigne->setWordWrap(true);
+    consigne->setStyleSheet("color:#5F707D;");
 
-    m_btnPasser = new QPushButton("Passer le badge", this);
-    m_btnPasser->setObjectName("btnPasserBadge");
-    m_btnPasser->setMinimumHeight(36);
-    m_btnPasser->setCursor(Qt::PointingHandCursor);
-
-    m_btnAttribuer = new QPushButton("Attribuer à l'employé sélectionné", this);
-    m_btnAttribuer->setObjectName("btnAttribuerBadge");
-    m_btnAttribuer->setMinimumHeight(36);
-    m_btnAttribuer->setCursor(Qt::PointingHandCursor);
-    m_btnAttribuer->setToolTip("Sélectionne un employé dans le tableau, tape le numéro de son badge, puis clique ici.");
+    auto *btnRetirer = new QPushButton("Retirer le badge", this);
+    btnRetirer->setObjectName("btnRetirerBadge");
+    btnRetirer->setCursor(Qt::PointingHandCursor);
+    btnRetirer->setToolTip("Retire le badge de l'employé sélectionné dans le tableau, pour pouvoir l'attribuer à quelqu'un d'autre");
+    connect(btnRetirer, &QPushButton::clicked, this, &PointageBadge::retraitBadgeDemande);
 
     m_lblMessage = new QLabel(this);
     m_lblMessage->setWordWrap(true);
@@ -89,12 +79,6 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
         b->setFixedWidth(200);
         b->setCursor(Qt::PointingHandCursor);
     }
-
-    auto *ligneBadge = new QHBoxLayout();
-    ligneBadge->setSpacing(10);
-    ligneBadge->addWidget(m_champBadge, 1);
-    ligneBadge->addWidget(m_btnPasser);
-    ligneBadge->addWidget(m_btnAttribuer);
 
     auto *ligneLecteur = new QHBoxLayout();
     ligneLecteur->setSpacing(10);
@@ -150,15 +134,17 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
     auto *principal = new QVBoxLayout(this);
     principal->setContentsMargins(0, 4, 0, 0);
     principal->setSpacing(6);
-    principal->addLayout(ligneBadge);
+    auto *ligneConsigne = new QHBoxLayout();
+    ligneConsigne->setContentsMargins(0, 0, 0, 0);
+    ligneConsigne->setSpacing(10);
+    ligneConsigne->addWidget(consigne, 1);
+    ligneConsigne->addWidget(btnRetirer, 0, Qt::AlignTop);
+    principal->addLayout(ligneConsigne);
     principal->addWidget(m_lblEtat);
     principal->addWidget(m_lblMessage);
     principal->addWidget(m_btnCartes, 0, Qt::AlignLeft);
     principal->addWidget(m_zoneCartes);
 
-    connect(m_btnPasser, &QPushButton::clicked, this, &PointageBadge::onPasserBadge);
-    connect(m_champBadge, &QLineEdit::returnPressed, this, &PointageBadge::onPasserBadge);
-    connect(m_btnAttribuer, &QPushButton::clicked, this, &PointageBadge::onAttribuer);
     connect(m_btnTesterPorte, &QPushButton::clicked, this, &PointageBadge::onTesterPorte);
 
     m_lecteur = new Arduino(this);
@@ -184,6 +170,7 @@ PointageBadge::PointageBadge(QWidget *parent) : QWidget(parent)
         if (!connecte) {
             m_sonde = Sonde::Aucune;
             m_porteNonConfirmee = false;
+            m_carteUnique = false;
             m_dernierRecuPorte.clear();
             m_delaiSonde->stop();
             afficherEtatPorte("Porte : carte non connectée", false);
@@ -308,7 +295,10 @@ void PointageBadge::majEtat()
     } else {
         porte = "connectée (" + m_arduino->portUtilise() + ")";
     }
-    lecteur = m_lecteur->estConnecte() ? "connecté (" + m_lecteur->portUtilise() + ")" : "non connecté";
+    if (m_carteUnique && m_arduino->estConnecte())
+        lecteur = "sur la même carte (" + m_arduino->portUtilise() + ")";
+    else
+        lecteur = m_lecteur->estConnecte() ? "connecté (" + m_lecteur->portUtilise() + ")" : "non connecté";
 
     QString texte = "Porte : " + porte + "  ·  Lecteur : " + lecteur;
     if (!m_dernierBadge.isEmpty())
@@ -360,7 +350,7 @@ bool PointageBadge::commanderPorte(const QString &commande)
 void PointageBadge::scruterCartes()
 {
 #ifdef SMARTSTITCH_WITH_SERIALPORT
-    if (!m_automatique || m_sonde != Sonde::Aucune)
+    if (!m_automatique || m_sonde != Sonde::Aucune || m_carteUnique)
         return;
     if (m_arduino->estConnecte() && m_lecteur->estConnecte())
         return;
@@ -521,7 +511,7 @@ void PointageBadge::onLigneLecteur(const QString &ligne)
     traiterBadgeLecteur(ligne.mid(prefixe.size()));
 }
 
-void PointageBadge::traiterBadgeLecteur(const QString &brut)
+void PointageBadge::traiterBadgeLecteur(const QString &brut, Arduino *repondreA)
 {
     const QString recu = brut.trimmed();
     const QString numero = Employe::normaliserBadge(recu);
@@ -531,11 +521,9 @@ void PointageBadge::traiterBadgeLecteur(const QString &brut)
     const Employe::ResultatPointage resultat = traiterBadge(recu);
 
     if (resultat == Employe::ResultatPointage::BadgeInconnu) {
-        m_champBadge->setText(numero);
-        afficherMessage("Badge inconnu : " + numero + " — sélectionne l'employé dans le tableau puis clique sur "
-                        "« Attribuer à l'employé sélectionné ».", true);
+        afficherMessage("Badge inconnu : " + numero + " — sélectionne dans le tableau un employé qui n'a pas encore "
+                        "de badge, puis repasse le badge pour le lui attribuer.", true);
     } else if (resultat == Employe::ResultatPointage::BadgeInvalide) {
-        m_champBadge->setText(recu);
         afficherMessage("Le lecteur a envoyé « " + recu + " » : numéro illisible (il faut 8 à 20 caractères "
                         "0-9 et A-F, sans séparateur ; vérifie le sketch du lecteur : un 0 manque souvent devant "
                         "les octets inférieurs à 0x10).", true);
@@ -547,8 +535,9 @@ void PointageBadge::traiterBadgeLecteur(const QString &brut)
         reponse = "OK;ENTREE";
     else if (resultat == Employe::ResultatPointage::Sortie)
         reponse = "OK;SORTIE";
-    journaliser("→", m_lecteur->portUtilise(), reponse.toLatin1());
-    m_lecteur->write_to_arduino((reponse + "\n").toLatin1());
+    Arduino *carte = repondreA ? repondreA : m_lecteur;
+    journaliser("→", carte->portUtilise(), reponse.toLatin1());
+    carte->write_to_arduino((reponse + "\n").toLatin1());
 }
 
 void PointageBadge::update_label()
@@ -572,6 +561,8 @@ void PointageBadge::update_label_porte()
             afficherEtatPorte("Porte : prête (" + m_arduino->portUtilise() + ")", true);
             if ((m_sonde == Sonde::Attente || m_sonde == Sonde::Question) && m_essaisSonde < 6)
                 poserQuestion();
+        } else if (data == "CARTE:UNIQUE") {
+            passerEnCarteUnique();
         } else if (data == "OK") {
             afficherEtatPorte("Porte : commande exécutée (" + m_arduino->portUtilise() + ")", true);
             m_porteNonConfirmee = false;
@@ -591,10 +582,23 @@ void PointageBadge::update_label_porte()
                 echangerEnLecteur(data);
                 return;
             }
+            if (data.startsWith("BADGE:")) {
+                passerEnCarteUnique();
+                traiterBadgeLecteur(QString::fromLatin1(data.mid(6)), m_arduino);
+            }
         } else if (m_porteNonConfirmee) {
             majEtat();
         }
     }
+}
+
+void PointageBadge::passerEnCarteUnique()
+{
+    if (m_carteUnique)
+        return;
+    m_carteUnique = true;
+    qDebug() << "[carte unique] la carte" << m_arduino->portUtilise() << "est a la fois la porte et le lecteur";
+    afficherEtatLecteur("Lecteur : sur la même carte que la porte (" + m_arduino->portUtilise() + ")", true);
 }
 
 void PointageBadge::echangerEnLecteur(const QByteArray &premiereLigne)
@@ -674,24 +678,15 @@ void PointageBadge::journaliser(const QString &sens, const QString &port, const 
         m_journal->appendPlainText(sens + " " + port + " : " + QString::fromLatin1(texte));
 }
 
-void PointageBadge::onPasserBadge()
-{
-    traiterBadge(m_champBadge->text());
-}
-
-void PointageBadge::onAttribuer()
-{
-    const QString numero = Employe::normaliserBadge(m_champBadge->text());
-    QString erreur;
-    if (!Employe::badgeValide(numero, &erreur)) {
-        afficherMessage(erreur, true);
-        return;
-    }
-    emit attributionDemandee(numero);
-}
-
 Employe::ResultatPointage PointageBadge::traiterBadge(const QString &numero)
 {
+    const QString badgeNormalise = Employe::normaliserBadge(numero);
+    if (!badgeNormalise.isEmpty() && !Employe::badgeConnu(badgeNormalise)) {
+        Employe::protegerBadgeExistant(true);
+        emit attributionDemandee(badgeNormalise);
+        Employe::protegerBadgeExistant(false);
+    }
+
     Employe employe;
     QString message;
     const Employe::ResultatPointage resultat = Employe::pointerBadge(numero, &employe, &message);
@@ -707,8 +702,6 @@ Employe::ResultatPointage PointageBadge::traiterBadge(const QString &numero)
                                   : (acces ? " · porte ouverte" : " · porte fermée");
     afficherMessage(message + suite, !acces);
 
-    if (resultat != Employe::ResultatPointage::BadgeInvalide)
-        m_champBadge->clear();
     emit pointageEffectue(employe, resultat, message);
     return resultat;
 }

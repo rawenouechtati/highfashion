@@ -46,6 +46,12 @@ void Employe::setTelephone(const QString &telephone) { m_telephone = telephone; 
 QString Employe::statut() const { return m_statut; }
 void Employe::setStatut(const QString &statut) { m_statut = statut; }
 
+bool Employe::estGerant() const
+{
+    return m_poste.compare("Gérant", Qt::CaseInsensitive) == 0
+           || m_poste.compare("Gerant", Qt::CaseInsensitive) == 0;
+}
+
 QString Employe::motDePasse() const { return m_motDePasse; }
 void Employe::setMotDePasse(const QString &motDePasse) { m_motDePasse = motDePasse; }
 
@@ -249,7 +255,7 @@ bool Employe::ajouter(QString *erreur, QString *champ)
 
 bool Employe::modifier(QString *erreur, QString *champ)
 {
-    if (!valider(erreur, champ, false))
+    if (!valider(erreur, champ, true))
         return false;
 
     if (m_statut.compare("Inactif", Qt::CaseInsensitive) == 0)
@@ -262,16 +268,10 @@ bool Employe::modifier(QString *erreur, QString *champ)
     }
 
     QSqlQuery requete;
-    if (!m_motDePasse.isEmpty()) {
-        requete.prepare("UPDATE EMPLOYE SET NOM=:nom, PRENOM=:prenom, POSTE=:poste, EMAIL=:email, "
-                         "TELEPHONE=:telephone, STATUT=:statut, POSTE_TRAVAIL=:posteTravail, "
-                         "ID_SERVICE=:idService, MOT_DE_PASSE=:motDePasse WHERE ID=:id");
-        requete.bindValue(":motDePasse", hacherMotDePasse(m_motDePasse));
-    } else {
-        requete.prepare("UPDATE EMPLOYE SET NOM=:nom, PRENOM=:prenom, POSTE=:poste, EMAIL=:email, "
-                         "TELEPHONE=:telephone, STATUT=:statut, POSTE_TRAVAIL=:posteTravail, "
-                         "ID_SERVICE=:idService WHERE ID=:id");
-    }
+    requete.prepare("UPDATE EMPLOYE SET NOM=:nom, PRENOM=:prenom, POSTE=:poste, EMAIL=:email, "
+                     "TELEPHONE=:telephone, STATUT=:statut, POSTE_TRAVAIL=:posteTravail, "
+                     "ID_SERVICE=:idService, MOT_DE_PASSE=:motDePasse WHERE ID=:id");
+    requete.bindValue(":motDePasse", hacherMotDePasse(m_motDePasse));
     requete.bindValue(":posteTravail", m_posteTravail.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
                                                                : QVariant(m_posteTravail));
     requete.bindValue(":nom", m_nom);
@@ -331,11 +331,39 @@ bool Employe::changerPosteTravail(const QString &poste, QString *erreur)
     return true;
 }
 
+namespace {
+bool s_protegerBadgeExistant = false;
+}
+
+void Employe::protegerBadgeExistant(bool actif)
+{
+    s_protegerBadgeExistant = actif;
+}
+
+bool Employe::badgeConnu(const QString &badge)
+{
+    const QString numero = normaliserBadge(badge);
+    if (numero.isEmpty())
+        return false;
+    QSqlQuery recherche;
+    recherche.prepare("SELECT 1 FROM EMPLOYE "
+                      "WHERE REPLACE(REPLACE(REPLACE(UPPER(ID_BADGE), ' ', ''), ':', ''), '-', '') = :badge");
+    recherche.bindValue(":badge", numero);
+    return recherche.exec() && recherche.next();
+}
+
 bool Employe::attribuerBadge(const QString &badge, QString *erreur)
 {
     const QString numero = normaliserBadge(badge);
     if (!numero.isEmpty() && !badgeValide(numero, erreur))
         return false;
+
+    if (s_protegerBadgeExistant && !numero.isEmpty() && !m_idBadge.isEmpty()
+            && normaliserBadge(m_idBadge) != numero) {
+        if (erreur)
+            *erreur = "Cet employé a déjà un badge";
+        return false;
+    }
 
     if (!numero.isEmpty()) {
         QSqlQuery autre;

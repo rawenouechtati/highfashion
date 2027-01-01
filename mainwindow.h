@@ -203,7 +203,7 @@ private:
     void viderFormulaireEmploye();
     void chargerFormulaireDepuisEmploye(const Employe &e);
     void chargerEmployesDepuisBase();
-    void appliquerRestrictionsSelonPosteEmploye();
+    void initialiserEspaceGerant();
     void chargerPostesTravailDepuisBase();
     void construirePlanDisponibilitePostes();
     void configurerFormulaireEmploye();
@@ -211,8 +211,7 @@ private:
     void adapterMiseEnPageEmploye();
     void remplirComboServicesEmploye();
     void remplirComboPostesTravail();
-    void changerMonPosteTravail(const QString &poste);
-    void construireRadarStatistiques();
+    void mettreAJourEmployeConge();
     void rafraichirPostesTravail();
     void construireGraphiqueStatistiquesEmploye();
 
@@ -228,7 +227,7 @@ private:
     ValidationFormulaire *m_validationEmploye = nullptr;
     RepartitionPostes *m_repartition = nullptr;
     PlanPostes *m_planPostesGerant = nullptr;
-    PlanPostes *m_planPostesEmploye = nullptr;
+    QLabel *m_lblEmployeConge = nullptr;
     QPushButton *m_boutonMonPoste = nullptr;
     QLabel *m_pictoMonPoste = nullptr;
     QLabel *m_titreMonPoste = nullptr;

@@ -1,6 +1,8 @@
 LECTEUR RFID/NFC (ARDUINO) - contrat avec l'application Qt - moitie de Rawen
 ==============================================================================
 
+VERSION INTEGREE (une seule carte : lecteur RC522 + servo) : voir ../arduino_carte_unique/LISEZ-MOI.txt
+
 Le sketch du lecteur est celui de Rawen (a ajouter dans ce dossier avec ses propres commits).
 Pour que les deux demi-scenarios s'assemblent sans rien changer cote Qt, la carte du lecteur doit respecter :
 

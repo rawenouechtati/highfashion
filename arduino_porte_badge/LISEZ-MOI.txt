@@ -1,6 +1,8 @@
 PORTE A BADGE (ARDUINO) - Atelier Vintage Couture - module Employes + Services
 ==============================================================================
 
+VERSION INTEGREE (une seule carte : lecteur RC522 + servo) : voir ../arduino_carte_unique/LISEZ-MOI.txt
+
 LE SCENARIO (deux cartes Arduino, deux moities)
   1. LECTEUR RFID (entree, moitie de Rawen) : la carte lit le badge et envoie a l'application Qt la ligne
         BADGE:04A31B2C

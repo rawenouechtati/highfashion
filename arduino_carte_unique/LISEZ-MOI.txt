@@ -1,0 +1,106 @@
+CARTE UNIQUE : LECTEUR DE BADGES + PORTE SUR UNE SEULE ARDUINO - Atelier Vintage Couture
+=======================================================================================
+
+POURQUOI
+  Avant, le lecteur RFID (Rawen) et la porte (Maysam) etaient deux montages separes, sur deux cartes.
+  Ici, un SEUL montage et UN SEUL sketch : le badge est lu par le RC522, l'application Qt cherche l'employe
+  dans Oracle, puis le servo de la porte s'active sur la meme carte. Rien a configurer cote Qt.
+
+SCENARIO COMPLET
+  1. Le badge passe devant le RC522            -> la carte envoie  BADGE:04A31B2C  a l'application.
+  2. Qt (Employes/pointagebadge.cpp)           -> Employe::pointerBadge() cherche EMPLOYE.ID_BADGE dans Oracle,
+                                                  inverse EMPLOYE.PRESENCE (entree / sortie) et note l'heure.
+  3. Qt repond sur le meme cable USB           -> OUVRIR (badge reconnu et employe Actif) ou REFUSER,
+                                                  puis OK;ENTREE, OK;SORTIE ou INCONNU.
+  4. La carte execute                          -> servo : la porte s'ouvre 3 s puis se ferme ;
+                                                  refus : la porte tremble 3 fois (LED rouge et bips si elles sont branchees).
+
+MATERIEL
+  - 1 Arduino Uno + cable USB
+  - 1 module RFID RC522 + 1 badge ou carte MIFARE
+  - 1 servo SG90 (la porte)
+  - fils de connexion, plaque d'essai (breadboard)
+
+CABLAGE (schemas : schema_cablage_carte_unique.png = vue d'ensemble ; schema_cablage_broches.png = broche par broche)
+  Debrancher l'USB pendant le cablage. Pour televerser le sketch : retirer les fils, televerser, remettre les fils.
+  Pieges : RESET est voisin de 3V3 (un fil sur RESET empeche le televersement) ; D0 et D1 (TX/RX) ne doivent rien porter.
+  RC522      Arduino Uno
+  3.3V    -> 3V3        (JAMAIS 5V : le module serait detruit)
+  GND     -> GND
+  RST     -> D9
+  SDA(SS) -> D10
+  MOSI    -> D11
+  MISO    -> D12
+  SCK     -> D13
+  IRQ     -> non branche
+
+  Servo SG90
+  fil ORANGE (signal) -> D6        (et non D9 : D9 est pris par le RST du RC522)
+  fil ROUGE           -> 5V
+  fil MARRON          -> GND
+
+  OPTION, PAS NECESSAIRE : retour visuel et sonore (le sketch fonctionne tres bien sans)
+  LED verte  -> D4 (resistance 220 ohms en serie, autre patte sur GND)
+  LED rouge  -> D3 (resistance 220 ohms en serie, autre patte sur GND)
+  Buzzer     -> D2 (autre patte sur GND)
+  Ces trois composants viennent de l'exemple de Rawen (lecteur_badge_rc522.ino). Si rien n'est branche sur D2, D3, D4,
+  la porte et le lecteur marchent exactement pareil.
+
+  Un condensateur de 220 uF entre 5V et GND, pres du servo, evite que la carte redemarre quand le servo bouge.
+
+TELEVERSER
+  1. IDE Arduino : Outils > Gerer les bibliotheques > installer « MFRC522 » (GithubCommunity).
+     Servo et SPI sont fournies avec l'IDE.
+  2. Fichier > Ouvrir > arduino_sketch/carte_unique/carte_unique.ino
+     (le dossier et le fichier portent le meme nom).
+  3. Outils > Type de carte > Arduino Uno ; Outils > Port > le port COM de la carte ; Televerser.
+
+TEST EN 2 MINUTES, SANS QT (Moniteur serie : 9600 bauds, « Nouvelle ligne »)
+  - A l'ouverture la carte affiche READY, CARTE:UNIQUE puis l'etat du RC522 :
+        RC522:OK version 0x92 (ou 0x91) : le module repond, le cablage SPI est bon.
+        RC522:ABSENT : le module ne repond pas (voir DEPANNAGE RC522 plus bas).
+  - Passer le badge (apres 3 secondes de demarrage) : le moniteur affiche  BADGE:04A31B2C  (8 a 14 caracteres 0-9 A-F).
+  - Taper OUVRIR + Entree : le servo ouvre la porte 3 s puis la ferme, la carte repond OK.
+  - Taper REFUSER : la porte tremble 3 fois, OK.  Taper FERMER : OK.
+  - FERMER le moniteur serie avant de lancer Qt (un seul programme par port).
+
+DANS L'APPLICATION QT
+  1. Brancher la carte AVANT ou APRES le lancement : elle est trouvee toute seule (environ 3 a 6 secondes).
+  2. Page Employes, ligne grise sous le champ de saisie :
+        Porte : connectee (COMx)  ·  Lecteur : sur la meme carte (COMx)  ·  dernier badge lu : ...
+     La ligne « sur la meme carte » apparait des que la carte annonce CARTE:UNIQUE (une seconde apres le demarrage).
+  3. Attribuer un badge : passer le badge inconnu devant le lecteur, son numero s'ecrit dans le champ de saisie ;
+     selectionner l'employe dans le tableau puis « Attribuer a l'employe selectionne ».
+  4. Passer le badge : la colonne Presence change, la porte s'ouvre. Badge inconnu ou employe inactif :
+     la porte tremble et rien ne change dans la base.
+  5. Sans carte, le champ « Badge simule » de la page Employes remplace le RC522 (la porte n'est alors pas commandee).
+  6. Depannage : Ctrl+Maj+A ouvre le journal serie (-> envoye, <- recu).
+
+COMMENT QT RECONNAIT LA CARTE UNIQUE
+  Qt envoie FERMER a toute carte libre. Une carte qui repond OK est la porte. Au demarrage la carte annonce aussi
+  CARTE:UNIQUE (et, de toute facon, des qu'elle envoie BADGE:xxxx) : Qt sait alors qu'elle porte aussi le lecteur,
+  traite le badge et repond sur le meme port (PointageBadge::passerEnCarteUnique). Le montage a deux cartes separees (arduino_lecteur_badge +
+  arduino_porte_badge) continue de fonctionner.
+
+PROTOCOLE (USB, 9600 bauds, une ligne terminee par '\n')
+  carte -> PC : READY | CARTE:UNIQUE | BADGE:<numero hexadecimal> | OK (apres OUVRIR, REFUSER, FERMER) | ERREUR (ligne inconnue)
+  PC -> carte : OUVRIR | REFUSER | FERMER | OK;ENTREE | OK;SORTIE | INCONNU
+
+BASE DE DONNEES
+  EMPLOYE doit avoir ID_BADGE, PRESENCE et DERNIER_POINTAGE (script SQL de l'equipe, jamais sur GitHub).
+
+DEPANNAGE RC522 (le servo marche mais le badge n'est pas lu)
+  1. Moniteur serie, reset : lire la ligne RC522:... apres READY.
+        RC522:ABSENT -> verifier les 7 fils un par un : 3.3V sur 3V3 (pas 5V), GND, RST=D9, SDA=D10, MOSI=D11,
+        MISO=D12, SCK=D13 ; fils bien enfonces, broches du module bien soudees ; MOSI et MISO pas inverses.
+        RC522:OK     -> le cablage est bon : le probleme vient du badge ou de sa position.
+  2. Badge : 13,56 MHz (carte blanche ou porte-cles bleu MIFARE du kit). Un badge 125 kHz ne marche pas.
+     Le poser a plat, a 1 ou 2 cm du circuit imprime du module, sans bouger. Attendre 3 secondes apres le demarrage.
+  3. Si la carte redemarre quand le servo bouge (READY reapparait), ajouter un condensateur 220 uF entre 5V et GND.
+
+LIMITES CONNUES
+  - Teste avec une carte simulee (pseudo-port serie) et en syntaxe ; a essayer sur le vrai montage.
+  - Les montages du clavier (Clients) et de la borne (Evenements) restent des cartes separees.
+
+
+Si un fil du RC522 se decolle puis se remet (contact fragile), le sketch relance tout seul le lecteur dans la seconde qui suit.

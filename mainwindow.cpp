@@ -2491,9 +2491,6 @@ void MainWindow::initialiserModuleEmploye()
 
     m_planPostesGerant = new PlanPostes(false);
     m_planPostesGerant->setDefilementInterne(false);
-    m_planPostesEmploye = new PlanPostes(true);
-    m_planPostesEmploye->setDefilementInterne(false);
-    connect(m_planPostesEmploye, &PlanPostes::changerPosteDemande, this, &MainWindow::changerMonPosteTravail);
     adapterMiseEnPageEmploye();
     configurerFormulaireEmploye();
     connect(ui->btnExporterDocument, &QPushButton::clicked, this, &MainWindow::onExporterDocumentRHClicked);
@@ -2511,56 +2508,37 @@ void MainWindow::initialiserModuleEmploye()
     ui->tableEmployes->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
     ui->tableEmployes->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
 
-    appliquerRestrictionsSelonPosteEmploye();
+    initialiserEspaceGerant();
 }
 
-void MainWindow::appliquerRestrictionsSelonPosteEmploye()
+void MainWindow::initialiserEspaceGerant()
 {
-    const QString poste = m_employeConnecte.poste();
-
-    const bool estGerant = poste.compare("Gérant", Qt::CaseInsensitive) == 0
-                            || poste.compare("Gerant", Qt::CaseInsensitive) == 0;
-
     ui->labelUtilisateurEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
     if (m_lblRoleEmpl)
-        m_lblRoleEmpl->setText(poste);
+        m_lblRoleEmpl->setText(m_employeConnecte.poste());
 
-    if (estGerant) {
-        ui->SMEmpl->setCurrentIndex(0);
-        ui->labelTitreEmpl->setText("Gestion des employés");
-        if (auto *sous = ui->PEmpl->findChild<QLabel *>("sousTitreEmpl"))
-            sous->setText("Personnel de l'atelier, présence, postes de travail et statistiques");
-        return;
-    }
-
-    ui->navArticlesEmpl->hide();
-    ui->navServicesEmpl->hide();
-    ui->navClientsEmpl->hide();
-    ui->navEvenementsEmpl->hide();
-    ui->navMatieresEmpl->hide();
-    ui->SMEmpl->setCurrentIndex(1);
-    ui->labelTitreEmpl->setText("Mon espace — " + poste);
+    ui->SMEmpl->setCurrentIndex(0);
+    ui->labelTitreEmpl->setText("Gestion des employés");
     if (auto *sous = ui->PEmpl->findChild<QLabel *>("sousTitreEmpl"))
-        sous->setText("Votre profil, vos documents RH et vos statistiques");
-
-    ui->lineProfilNomEmpl->setText(m_employeConnecte.prenom() + " " + m_employeConnecte.nom());
-    ui->lineProfilNomEmpl->setReadOnly(true);
-    if (ui->comboProfilPosteEmpl->findText(poste) < 0)
-        ui->comboProfilPosteEmpl->addItem(poste);
-    ui->comboProfilPosteEmpl->setCurrentText(poste);
-    ui->comboProfilPosteEmpl->setEnabled(false);
-    ui->lineProfilEmailEmpl->setText(m_employeConnecte.email());
-    ui->lineProfilEmailEmpl->setToolTip(m_employeConnecte.email());
-    ui->lineProfilEmailEmpl->setReadOnly(true);
-    ui->lineProfilTelEmpl->setText(m_employeConnecte.telephone());
-    ui->lineProfilTelEmpl->setReadOnly(true);
+        sous->setText("Personnel de l'atelier, présence, postes de travail, statistiques et documents RH");
 
     ui->dateDebutConge->setMinimumDate(QDate::currentDate());
     ui->dateDebutConge->setDate(QDate::currentDate().addDays(1));
     ui->dateFinConge->setMinimumDate(QDate::currentDate());
     ui->dateFinConge->setDate(QDate::currentDate().addDays(5));
+    mettreAJourEmployeConge();
+}
 
-    construireRadarStatistiques();
+void MainWindow::mettreAJourEmployeConge()
+{
+    if (!m_lblEmployeConge)
+        return;
+    if (m_ligneEmployeSelectionnee >= 0 && m_ligneEmployeSelectionnee < m_employes.size()) {
+        const Employe &e = m_employes.at(m_ligneEmployeSelectionnee);
+        m_lblEmployeConge->setText("Employé : " + e.prenom() + " " + e.nom() + " (" + e.poste() + ")");
+    } else {
+        m_lblEmployeConge->setText("Employé : aucun (sélectionne-le dans le tableau)");
+    }
 }
 
 void MainWindow::construireGraphiqueStatistiquesEmploye()
@@ -2591,6 +2569,7 @@ void MainWindow::chargerEmployesDepuisBase()
 
     actualiserTableauEmployes();
     construireGraphiqueStatistiquesEmploye();
+    mettreAJourEmployeConge();
 }
 
 void MainWindow::actualiserTableauEmployes()
@@ -2629,7 +2608,9 @@ void MainWindow::viderFormulaireEmploye()
     ui->champMotDePasse->clear();
     m_ligneEmployeSelectionnee = -1;
     m_modeModificationEmploye = false;
+    ui->champMotDePasse->setPlaceholderText("Obligatoire (4 caractères minimum)");
     ui->tableEmployes->clearSelection();
+    mettreAJourEmployeConge();
 
     if (m_validationEmploye) {
         m_validationEmploye->effacerMessages();
@@ -2654,6 +2635,7 @@ void MainWindow::chargerFormulaireDepuisEmploye(const Employe &e)
 void MainWindow::onLigneEmployeSelectionnee(int row, int )
 {
     m_ligneEmployeSelectionnee = row;
+    mettreAJourEmployeConge();
 }
 
 void MainWindow::onAjouterEmployeClicked()
@@ -2670,6 +2652,7 @@ void MainWindow::onModifierEmployeClicked()
     }
     chargerFormulaireDepuisEmploye(m_employes.at(m_ligneEmployeSelectionnee));
     m_modeModificationEmploye = true;
+    ui->champMotDePasse->setPlaceholderText("Obligatoire : nouveau mot de passe ou identique à l'actuel");
     m_validationEmploye->revalider();
 }
 
@@ -2803,7 +2786,12 @@ void MainWindow::configurerFormulaireEmploye()
     m_validationEmploye->attacherCombo(ui->comboPosteTravail, [](const QString &v, QString *e) { return Employe::posteTravailValide(v, e); }, erreurPosteTravail);
 
     m_validationEmploye->attacherChamp(ui->champMotDePasse, [this](const QString &v, QString *e) {
-        return Employe::motDePasseValide(v, e, !m_modeModificationEmploye);
+        if (v.isEmpty() && m_modeModificationEmploye) {
+            if (e)
+                *e = "Saisis le mot de passe (nouveau ou identique)";
+            return false;
+        }
+        return Employe::motDePasseValide(v, e, true);
     });
 
     connect(m_validationEmploye, &ValidationFormulaire::etatChange, ui->btnEnregistrerEmploye, &QPushButton::setEnabled);
@@ -2894,7 +2882,6 @@ void MainWindow::rafraichirPostesTravail()
 void MainWindow::construirePlanDisponibilitePostes()
 {
     m_planPostesGerant->setDonnees(PosteTravail::tous(), m_occupants, QString());
-    m_planPostesEmploye->setDonnees(PosteTravail::tous(), m_occupants, m_employeConnecte.posteTravail());
 }
 
 static QWidget *creerCellule(QLabel *libelle, QWidget *champ)
@@ -3040,6 +3027,35 @@ void MainWindow::adapterMiseEnPageEmploye()
         chargerEmployesDepuisBase();
         m_pointage->afficherMessage("Badge attribué à " + e.prenom() + " " + e.nom(), false);
     });
+    connect(m_pointage, &PointageBadge::retraitBadgeDemande, this, [this]() {
+        if (m_ligneEmployeSelectionnee < 0 || m_ligneEmployeSelectionnee >= m_employes.size()) {
+            m_pointage->afficherMessage("Sélectionne dans le tableau l'employé dont tu veux retirer le badge.", true);
+            return;
+        }
+        Employe e = m_employes.at(m_ligneEmployeSelectionnee);
+        const QString nomComplet = e.prenom() + " " + e.nom();
+        if (e.idBadge().trimmed().isEmpty()) {
+            m_pointage->afficherMessage(nomComplet + " n'a pas de badge.", true);
+            return;
+        }
+        const auto reponse = QMessageBox::question(this, "Retirer le badge",
+            "Retirer le badge " + e.idBadge() + " de " + nomComplet + " ?\n\n"
+            "Il pourra ensuite être attribué à un autre employé : sélectionne-le dans le tableau, "
+            "puis passe le badge devant le lecteur.");
+        if (reponse != QMessageBox::Yes)
+            return;
+        QString erreur;
+        if (!e.attribuerBadge(QString(), &erreur)) {
+            m_pointage->afficherMessage(erreur, true);
+            return;
+        }
+        chargerEmployesDepuisBase();
+        ui->tableEmployes->clearSelection();
+        m_ligneEmployeSelectionnee = -1;
+        mettreAJourEmployeConge();
+        m_pointage->afficherMessage("Badge retiré à " + nomComplet
+                                    + ". Sélectionne le nouvel employé, puis passe le badge.", false);
+    });
     ui->tableEmployes->setMinimumHeight(170);
     ui->tableEmployes->verticalHeader()->setDefaultSectionSize(34);
     QFrame *carteEmployes = creerCarteSection("Liste des employés", contenuEmployes);
@@ -3111,7 +3127,7 @@ void MainWindow::adapterMiseEnPageEmploye()
     grille->setVerticalSpacing(16);
     grille->addWidget(carteEmployes, 0, 0);
     grille->addWidget(carteStatistiques, 1, 0);
-    grille->addWidget(carteFiche, 0, 1, 2, 1);
+    grille->addWidget(carteFiche, 0, 1);
     grille->addWidget(m_planPostesGerant, 2, 0, 1, 2);
     grille->setColumnStretch(0, 3);
     grille->setColumnStretch(1, 2);
@@ -3121,7 +3137,6 @@ void MainWindow::adapterMiseEnPageEmploye()
     construireGraphiqueStatistiquesEmploye();
 
     ui->groupFileAttenteEmpl->hide();
-    m_planPostesEmploye->setCompact(true);
 
     auto neutraliser = [](QGroupBox *groupe) {
         groupe->setTitle(QString());
@@ -3135,28 +3150,21 @@ void MainWindow::adapterMiseEnPageEmploye()
         return g;
     };
 
-    neutraliser(ui->groupProfilEmpl);
-    auto *profil = grilleDe(ui->groupProfilEmpl);
-    profil->addWidget(creerCellule(ui->labelProfilNomEmpl, ui->lineProfilNomEmpl), 0, 0);
-    profil->addWidget(creerCellule(ui->labelProfilPosteEmpl, ui->comboProfilPosteEmpl), 0, 1);
-    profil->addWidget(creerCellule(ui->labelProfilEmailEmpl, ui->lineProfilEmailEmpl), 1, 0, 1, 2);
-    profil->addWidget(creerCellule(ui->labelProfilTelEmpl, ui->lineProfilTelEmpl), 2, 0, 1, 2);
-
     neutraliser(ui->groupDocumentsRHEmpl);
     ui->labelDocumentRHEmpl->hide();
+    ui->comboDocumentRHEmpl->hide();
+    m_lblEmployeConge = new QLabel(ui->groupDocumentsRHEmpl);
+    m_lblEmployeConge->setWordWrap(true);
+    m_lblEmployeConge->setStyleSheet("color: #1F3A4D; font-weight: bold; font-size: 10pt; "
+                                     "background: transparent; border: none;");
     auto *documents = grilleDe(ui->groupDocumentsRHEmpl);
-    documents->addWidget(ui->comboDocumentRHEmpl, 0, 0, 1, 2);
+    documents->addWidget(m_lblEmployeConge, 0, 0, 1, 2);
     documents->addWidget(creerCellule(ui->labelDebutConge, ui->dateDebutConge), 1, 0);
     documents->addWidget(creerCellule(ui->labelFinConge, ui->dateFinConge), 1, 1);
     documents->addWidget(ui->champMotifConge, 2, 0, 1, 2);
     documents->addWidget(ui->btnExporterDocument, 3, 0, 1, 2);
 
-    neutraliser(ui->groupStatistiquesEmployeEmpl);
-    if (ui->groupStatistiquesEmployeEmpl->layout())
-        ui->groupStatistiquesEmployeEmpl->layout()->setContentsMargins(0, 0, 0, 0);
-
     for (QWidget *champ : std::initializer_list<QWidget *>{
-             ui->lineProfilNomEmpl, ui->comboProfilPosteEmpl, ui->lineProfilEmailEmpl, ui->lineProfilTelEmpl, ui->comboDocumentRHEmpl,
              ui->dateDebutConge, ui->dateFinConge, ui->champMotifConge})
     {
         champ->setMinimumHeight(38);
@@ -3167,62 +3175,18 @@ void MainWindow::adapterMiseEnPageEmploye()
     ui->btnExporterDocument->setMaximumHeight(64);
     ui->btnExporterDocument->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    QFrame *carteProfil = creerCarteSection("Mon profil", ui->groupProfilEmpl, true);
-    QFrame *carteDocuments = creerCarteSection("Mes documents RH", ui->groupDocumentsRHEmpl, true);
-    QFrame *carteStatsEmploye = creerCarteSection("Mes statistiques", ui->groupStatistiquesEmployeEmpl, true);
-
-    auto *lEmploye = new QGridLayout(ui->pageEspaceEmpl);
-    lEmploye->setContentsMargins(0, 4, 8, 8);
-    lEmploye->setHorizontalSpacing(16);
-    lEmploye->setVerticalSpacing(14);
-    lEmploye->addWidget(m_planPostesEmploye, 0, 0, 1, 3);
-    lEmploye->addWidget(carteProfil, 1, 0);
-    lEmploye->addWidget(carteDocuments, 1, 1);
-    lEmploye->addWidget(carteStatsEmploye, 1, 2);
-    lEmploye->setColumnStretch(0, 3);
-    lEmploye->setColumnStretch(1, 3);
-    lEmploye->setColumnStretch(2, 4);
-    lEmploye->setRowStretch(0, 0);
-    lEmploye->setRowStretch(1, 1);
-}
-
-void MainWindow::changerMonPosteTravail(const QString &poste)
-{
-    QString erreur;
-    if (!m_employeConnecte.changerPosteTravail(poste, &erreur)) {
-        QMessageBox::warning(this, "Poste de travail", erreur);
-    }
-    rafraichirPostesTravail();
-}
-
-void MainWindow::construireRadarStatistiques()
-{
-    QString erreur;
-    const QMap<QString, int> parType = Employe::compterServicesParType(m_employeConnecte.id(), &erreur);
-    if (!erreur.isEmpty()) {
-        QMessageBox::warning(this, "Statistiques", "Impossible de charger les statistiques : " + erreur);
-    }
-
-    int total = 0;
-    for (int n : parType)
-        total += n;
-
-    while (QLayoutItem *item = ui->layoutStatistiquesEmploye->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-
-    auto *vue = new QChartView(creerDiagrammeAraignee(
-        total == 0 ? "Aucun service pour l'instant" : "Mes services par type",
-        Employe::typesService(), parType));
-    vue->setRenderHint(QPainter::Antialiasing);
-    vue->setStyleSheet("background: transparent;");
-    vue->setMinimumHeight(150);
-    ui->layoutStatistiquesEmploye->addWidget(vue);
+    QFrame *carteConge = creerCarteSection("Demande de congé", ui->groupDocumentsRHEmpl, true);
+    grille->addWidget(carteConge, 1, 1);
 }
 
 void MainWindow::onExporterDocumentRHClicked()
 {
+    if (m_ligneEmployeSelectionnee < 0 || m_ligneEmployeSelectionnee >= m_employes.size()) {
+        QMessageBox::warning(this, "Demande de congé", "Sélectionne d'abord un employé dans le tableau.");
+        return;
+    }
+    const Employe employe = m_employes.at(m_ligneEmployeSelectionnee);
+
     const QDate debut = ui->dateDebutConge->date();
     const QDate fin = ui->dateFinConge->date();
     if (fin < debut) {
@@ -3232,7 +3196,7 @@ void MainWindow::onExporterDocumentRHClicked()
         return;
     }
 
-    const QString nomFichier = "Demande_conge_" + m_employeConnecte.nom() + "_"
+    const QString nomFichier = "Demande_conge_" + employe.nom() + "_"
                                + debut.toString("yyyyMMdd") + ".pdf";
     const QString chemin = QFileDialog::getSaveFileName(
         this, "Exporter la demande de congé", QDir::home().filePath(nomFichier), "Documents PDF (*.pdf)");
@@ -3240,7 +3204,7 @@ void MainWindow::onExporterDocumentRHClicked()
         return;
 
     QString erreur;
-    if (!DocumentRH::exporterDemandeConge(m_employeConnecte, debut, fin,
+    if (!DocumentRH::exporterDemandeConge(employe, debut, fin,
                                           ui->champMotifConge->text(), chemin, &erreur)) {
         QMessageBox::warning(this, "Demande de congé", "Échec de l'export : " + erreur);
         return;

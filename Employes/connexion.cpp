@@ -244,6 +244,13 @@ void Connexion::onSeConnecterClicked()
         return;
     }
 
+    if (!employeTrouve.estGerant()) {
+        m_labelErreur->setText("Accès réservé au gérant. Cette application est un outil de gestion de l'atelier, "
+                               "elle n'est pas destinée aux employés.");
+        m_labelErreur->show();
+        return;
+    }
+
     if (employeTrouve.statut().compare("Inactif", Qt::CaseInsensitive) == 0) {
         m_labelErreur->setText("Ce compte est désactivé. Contacte un administrateur.");
         m_labelErreur->show();

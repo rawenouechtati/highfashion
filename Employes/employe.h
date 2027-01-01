@@ -48,6 +48,8 @@ public:
     int idService() const;
     void setIdService(int idService);
 
+    bool estGerant() const;
+
     QString idBadge() const;
     void setIdBadge(const QString &idBadge);
     QString presence() const;
@@ -66,6 +68,8 @@ public:
     static bool serviceValide(const QString &idService, QString *erreur = nullptr);
     static bool badgeValide(const QString &badge, QString *erreur = nullptr);
     static QString normaliserBadge(const QString &badge);
+    static bool badgeConnu(const QString &badge);
+    static void protegerBadgeExistant(bool actif);
     static QStringList postes();
     static QStringList statuts();
 
